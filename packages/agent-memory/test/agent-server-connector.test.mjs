@@ -1,0 +1,240 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { ConversationClient } from "@openhands/typescript-client/clients";
+import { createAgentServerClient } from "../src/connectors/agent-server.mjs";
+import { memoryFixture, sampleSource, readerAccess } from "./helpers.mjs";
+
+const message = (id, text, role = "assistant", timestamp = "2026-12-08T12:00:00Z") => ({ kind: "MessageEvent", id, source: role === "user" ? "user" : "agent", parent_id: null, timestamp, llm_message: { role, content: [{ type: "text", text }], reasoning_content: "hidden reasoning", thinking_blocks: [], tool_calls: null }, extended_content: [{ type: "text", text: "hidden extended context" }] });
+const conversation = (id, agentKind = "ACPAgent") => ({ id, execution_status: "IDLE", confirmation_policy: { kind: "NeverConfirm" }, activated_knowledge_skills: [], agent: { kind: agentKind }, workspace: { kind: "LocalWorkspace", working_dir: "/approved" }, persistence_dir: "/artificial", title: "Artificial catalog", created_at: "2026-12-08T11:00:00Z", updated_at: "2026-12-08T12:00:00Z", leaf_event_id: null });
+
+async function fixture(t, handle) {
+  const f = await memoryFixture(t);
+  const requests = [];
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    requests.push({ path: url.pathname, params: Object.fromEntries(url.searchParams), key: req.headers["x-session-api-key"] });
+    const result = handle(url);
+    res.statusCode = result?.status ?? 200;
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(result?.body ?? result));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  f.cleanup(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); });
+  const client = createAgentServerClient({ host: `http://127.0.0.1:${server.address().port}`, apiKey: "artificial-runtime-key" });
+  const source = { ...sampleSource(), kind: "agent_server", approvedRoots: ["/approved"] };
+  f.store.setSource(source);
+  return { ...f, client, source, requests };
+}
+
+test("published events from unknown ACP and native agents use the same visible-text projection", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const f = await fixture(t, (url) => {
+    if (url.pathname.endsWith("/conversations/search")) return { items: [conversation("session-a", "ACPAgent"), conversation("native", "Agent")], next_page_id: null };
+    return { items: [message("u1", "用户可见文本", "user", "2026-12-08T11:59:00Z"), message("a1", "助手可见文本"), message("system", "hidden system", "system"), message("tool", "hidden tool", "tool")], next_page_id: null };
+  });
+  const batch = await syncAgentServer({ source: f.source, client: f.client, cursor: null });
+  f.store.ingest(f.source.id, batch);
+  assert.deepEqual(batch.messages.map((item) => item.text), ["用户可见文本", "助手可见文本", "用户可见文本", "助手可见文本"]);
+  assert.equal(JSON.stringify(batch).includes("hidden"), false);
+  assert.equal(f.requests.every((request) => request.key === "artificial-runtime-key"), true);
+});
+
+test("agent identity filtering distinguishes launched profiles on the same physical Agent Server", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const { searchConversations } = await import("../src/search.mjs");
+  const f = await fixture(t, (url) => {
+    if (url.pathname.endsWith("/conversations/search")) return { items: [{ ...conversation("session-a"), launched_agent_profile: { agent_profile_id: "profile-a", revision: 1 } }, { ...conversation("native", "Agent"), launched_agent_profile: { agent_profile_id: "profile-b", revision: 1 } }], next_page_id: null };
+    if (url.pathname === "/api/agent-profiles") return { profiles: [{ id: "profile-a", name: "Unbranded Alpha", agent_kind: "acp", revision: 1, llm_profile_ref: null, mcp_server_refs: [], apiKey: "not-public-profile-metadata" }, { id: "profile-b", name: "Native Beta", agent_kind: "openhands", revision: 1, llm_profile_ref: "native", mcp_server_refs: [] }], active_agent_profile_id: null };
+    const sessionId = url.pathname.split("/").at(-3);
+    return { items: [message(`event-${sessionId}`, `message ${sessionId}`)], next_page_id: null };
+  });
+  const source = { ...f.source, scopeMappings: [{ root: "/approved", scope: { kind: "project", projectId: "project-a" } }] };
+  f.store.setSource(source);
+  const batch = await syncAgentServer({ source, client: f.client, cursor: null });
+  f.store.ingest("source-a", batch);
+  const access = { ...readerAccess(), sessionGrants: [{ sourceId: "source-a", sessions: { mode: "all" } }] };
+  const result = searchConversations(f.store, { query: "", sort: "recent", agentIdentityId: "profile-a", limit: 1 }, access);
+  assert.deepEqual(result.hits.map((hit) => hit.text), ["message session-a"]);
+  assert.equal(result.hits[0].agentIdentity.name, "Unbranded Alpha");
+  assert.equal(JSON.stringify(batch).includes("not-public-profile-metadata"), false);
+});
+
+test("overlapping reconciliation captures append-only old conversations without duplicating published identities", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  let appended = false;
+  const f = await fixture(t, (url) => {
+    if (url.pathname.endsWith("/conversations/search")) return { items: [conversation("session-a")], next_page_id: null };
+    return { items: [message("first", "最初文本"), ...(appended ? [message("later", "断线期间持久化的文本", "assistant", "2026-12-08T12:00:03Z")] : [])], next_page_id: null };
+  });
+  const first = await syncAgentServer({ source: f.source, client: f.client, cursor: null });
+  f.store.ingest("source-a", first);
+  appended = true;
+  const second = await syncAgentServer({ source: f.source, client: f.client, cursor: first.nextCursor });
+  f.store.ingest("source-a", second);
+  f.store.ingest("source-a", second);
+  assert.equal(f.store.findMessages({ query: "", includeArchivedSegments: true }).length, 2);
+  assert.equal(second.segments[0].id, first.segments[0].id);
+});
+
+test("source session and root approval are checked before fetching private event bodies", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const f = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("session-a"), conversation("private"), { ...conversation("wrong-root"), workspace: { kind: "LocalWorkspace", working_dir: "/denied" } }], next_page_id: null } : { items: [message("a1", "approved text")], next_page_id: null });
+  f.source.approvedSessions = { mode: "selected", sessionIds: ["session-a", "wrong-root"] };
+  const batch = await syncAgentServer({ source: f.source, client: f.client, cursor: null });
+  assert.deepEqual(batch.conversations.map((item) => item.sessionId), ["session-a"]);
+  assert.equal(f.requests.some((request) => request.path.includes("/private/") || request.path.includes("/wrong-root/")), false);
+});
+
+test("missing stable published identity and pagination cycles fail closed", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const missing = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("session-a")], next_page_id: null } : { items: [{ ...message("a1", "text"), id: undefined }], next_page_id: null });
+  await assert.rejects(syncAgentServer({ source: missing.source, client: missing.client, cursor: null }), { code: "UNSUPPORTED_SOURCE" });
+  const cyclic = await fixture(t, () => ({ items: [], next_page_id: "same-page" }));
+  await assert.rejects(syncAgentServer({ source: cyclic.source, client: cyclic.client, cursor: null }), { code: "UNSUPPORTED_SOURCE" });
+});
+
+test("remote source and revoked runtime credentials never produce a fabricated empty batch", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const f = await fixture(t, () => ({ status: 401, body: { detail: "artificial-secret-error-body" } }));
+  await assert.rejects(syncAgentServer({ source: f.source, client: f.client, cursor: null }), (error) => error.code === "UNAUTHORIZED" && !error.message.includes("artificial-secret"));
+  const remote = new ConversationClient({ host: "https://remote.invalid", timeout: 2000 });
+  await assert.rejects(syncAgentServer({ source: f.source, client: remote, cursor: null }), { code: "UNSUPPORTED_SOURCE" });
+});
+
+test("old event revisions cannot overwrite a published visible-message edit", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const original = message("a1", "original visible text");
+  let edited = true;
+  const f = await fixture(t, (url) => {
+    if (url.pathname.endsWith("/conversations/search")) return { items: [conversation("session-a")], next_page_id: null };
+    if (url.pathname.endsWith("/events/a1")) return original;
+    return { items: [original, ...(edited ? [{ kind: "MessageEditEvent", id: "edit-1", target_event_id: "a1", text: "corrected visible text", timestamp: "2026-12-08T12:00:01Z", source: "agent", parent_id: "a1" }] : [])], next_page_id: null };
+  });
+  const first = await syncAgentServer({ source: f.source, client: f.client, cursor: null, scopeForConversation: () => ({ kind: "project", projectId: "project-a" }) });
+  f.store.ingest("source-a", first);
+  edited = false;
+  f.store.ingest("source-a", await syncAgentServer({ source: f.source, client: f.client, cursor: first.nextCursor, scopeForConversation: () => ({ kind: "project", projectId: "project-a" }) }));
+  assert.deepEqual(f.store.findMessages().map((item) => item.text), ["corrected visible text"]);
+  assert.equal(f.store.findMessages()[0].revision, "edit-1");
+});
+
+test("new persisted messages are captured while older native pages are still backfilling", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const events = Array.from({ length: 80 }, (_, i) => message(`m${i}`, `history ${i}`, "assistant", new Date(Date.parse("2026-12-08T11:00:00Z") + i * 1000).toISOString()));
+  const f = await fixture(t, (url) => {
+    if (url.pathname.endsWith("/conversations/search")) return { items: [conversation("session-a")], next_page_id: null };
+    const filtered = events.filter((event) => !url.searchParams.has("timestamp__gte") || event.timestamp >= url.searchParams.get("timestamp__gte")).toSorted((a, b) => b.timestamp.localeCompare(a.timestamp));
+    const offset = url.searchParams.has("page_id") ? filtered.findIndex((event) => event.id === url.searchParams.get("page_id")) + 1 : 0;
+    const limit = Number(url.searchParams.get("limit"));
+    const items = filtered.slice(offset, offset + limit);
+    return { items, next_page_id: offset + limit < filtered.length ? items.at(-1).id : null };
+  });
+  let cursor = null;
+  const sync = async () => { const batch = await syncAgentServer({ source: f.source, client: f.client, cursor }); assert.ok(batch.messages.length <= 100); f.store.ingest("source-a", batch); cursor = batch.nextCursor; return batch; };
+  assert.equal((await sync()).syncState, "syncing");
+  events.push(message("new", "new while backfilling", "assistant", "2026-12-08T12:01:00Z"));
+  await sync();
+  assert.equal(f.store.findMessages({ query: "new while" }).length, 1);
+  await sync();
+  assert.equal(f.store.findMessages({ limit: 100 }).length, 81);
+});
+
+test("explicit scope mapping cannot expand the source project authorization", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const f = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("session-a")], next_page_id: null } : { items: [message("a1", "approved")], next_page_id: null });
+  await assert.rejects(syncAgentServer({ source: f.source, client: f.client, cursor: null, scopeForConversation: () => ({ kind: "project", projectId: "unapproved-project" }) }), { code: "FORBIDDEN" });
+  assert.equal(f.requests.some((request) => request.path.includes("/events/")), false);
+});
+
+test("persisted root-to-scope configuration is reused without browser state or a heuristic mapper", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const f = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("session-a")], next_page_id: null } : { items: [message("a1", "approved project memory")], next_page_id: null });
+  f.store.setSource({ ...f.source, scopeMappings: [{ root: "/approved", scope: { kind: "project", projectId: "project-a" } }] });
+  const batch = await syncAgentServer({ source: f.store.getSource("source-a"), client: f.client, cursor: null });
+  assert.equal(batch.conversations[0].scopeMapping, "project");
+  assert.equal(batch.conversations[0].projectId, "project-a");
+});
+
+test("collector refuses unbounded typed clients rather than claiming a two-second cancellation drain", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const f = await fixture(t, () => ({ items: [], next_page_id: null }));
+  const unbounded = new ConversationClient({ host: f.client.host });
+  await assert.rejects(syncAgentServer({ source: f.source, client: unbounded, cursor: null }), { code: "UNSUPPORTED_SOURCE" });
+});
+
+test("published FinishAction captures only the final user-facing answer, never tool arguments or thoughts", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const finish = { kind: "ActionEvent", id: "finish-1", source: "agent", timestamp: "2026-12-08T12:00:00Z", parent_id: null, action: { kind: "FinishAction", message: "用户最终答案" }, llm_response_id: "response", tool_name: "finish", tool_call_id: "tool-1", tool_call: { id: "tool-1", name: "finish", arguments: "hidden raw arguments" }, thought: [{ type: "text", text: "hidden thought" }], reasoning_content: "hidden reasoning" };
+  const f = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("session-a", "Agent")], next_page_id: null } : { items: [finish, { ...finish, id: "other-tool", action: { kind: "TerminalAction", command: "hidden command" } }, { kind: "ObservationEvent", id: "observation", observation: { kind: "FinishObservation", content: [{ type: "text", text: "hidden observation" }] } }], next_page_id: null });
+  const batch = await syncAgentServer({ source: f.source, client: f.client, cursor: null });
+  assert.deepEqual(batch.messages.map((item) => item.text), ["用户最终答案"]);
+  assert.equal(batch.messages[0].messageId, "finish-1");
+  assert.equal(JSON.stringify(batch).includes("hidden"), false);
+});
+
+test("missing required visible message content is unsupported rather than silently complete", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const f = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("session-a")], next_page_id: null } : { items: [{ ...message("a1", "text"), llm_message: null }], next_page_id: null });
+  await assert.rejects(syncAgentServer({ source: f.source, client: f.client, cursor: null }), { code: "UNSUPPORTED_SOURCE" });
+});
+
+test("timezone-less source timestamps remain unknown rather than acquiring the collector timezone", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const f = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("session-a")], next_page_id: null } : { items: [message("a1", "text", "assistant", "2026-12-08T12:00:00")], next_page_id: null });
+  const batch = await syncAgentServer({ source: f.source, client: f.client, cursor: null });
+  assert.equal(batch.messages[0].sourceTime, null);
+});
+
+test("separate visible content blocks retain a boundary rather than merging words", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const event = message("a1", "first");
+  event.llm_message.content.push({ type: "text", text: "second" });
+  const f = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("session-a")], next_page_id: null } : { items: [event], next_page_id: null });
+  const batch = await syncAgentServer({ source: f.source, client: f.client, cursor: null });
+  assert.equal(batch.messages[0].text, "first\nsecond");
+});
+
+test("current root authorization is rechecked before each typed event read", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const f = await fixture(t, (url) => {
+    if (url.pathname.endsWith("/conversations/search")) {
+      f.store.setSource({ ...f.source, approvedRoots: [] });
+      return { items: [conversation("session-a")], next_page_id: null };
+    }
+    return { items: [message("a1", "now revoked")], next_page_id: null };
+  });
+  await assert.rejects(syncAgentServer({ source: f.source, client: f.client, cursor: null, getCurrentSource: () => f.store.getSource("source-a") }), { code: "FORBIDDEN" });
+  assert.equal(f.requests.some((request) => request.path.includes("/events/")), false);
+});
+
+test("noncanonical path identities cannot redirect a typed event read into another API", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const f = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("../settings/secrets?ignored")], next_page_id: null } : { items: [], next_page_id: null });
+  await assert.rejects(syncAgentServer({ source: f.source, client: f.client, cursor: null }), { code: "UNSUPPORTED_SOURCE" });
+  assert.equal(f.requests.length, 1);
+});
+
+test("cancelled typed-client reads drain within the configured deadline without starting another request", { timeout: 6000 }, async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  let opened;
+  const started = new Promise((resolve) => { opened = resolve; });
+  let requests = 0;
+  const server = createServer(() => { requests++; opened(); });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); });
+  const client = createAgentServerClient({ host: `http://127.0.0.1:${server.address().port}` });
+  const source = { ...sampleSource(), kind: "agent_server", approvedRoots: ["/approved"] };
+  const control = new AbortController();
+  const before = Date.now();
+  const pending = syncAgentServer({ source, client, cursor: null, signal: control.signal });
+  const rejected = assert.rejects(pending, { code: "UNAVAILABLE" });
+  await started;
+  control.abort();
+  await rejected;
+  assert.ok(Date.now() - before < 3000);
+  assert.equal(requests, 1);
+});

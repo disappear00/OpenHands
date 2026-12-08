@@ -1,0 +1,199 @@
+const PREFIX = "/api/agent-memory/v1";
+const MAX_BYTES = 1024 * 1024;
+const MESSAGES = {
+  VALIDATION: "Invalid memory service data.",
+  UNAUTHORIZED: "Memory service authentication required.",
+  FORBIDDEN: "Memory access is not authorized.",
+  CONFLICT: "Memory state changed; refresh before retrying.",
+  UNAVAILABLE: "Memory service is unavailable.",
+  UNSUPPORTED_SOURCE: "Memory protocol is not supported.",
+};
+
+export class MemoryError extends Error {
+  constructor(code, status) {
+    super(MESSAGES[code] ?? MESSAGES.UNAVAILABLE);
+    this.name = "MemoryError";
+    this.code = Object.hasOwn(MESSAGES, code) ? code : "UNAVAILABLE";
+    this.status = status;
+  }
+}
+
+const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const string = (value) => typeof value === "string";
+const id = (value) => string(value) && value.length > 0;
+const nullableString = (value) => value === null || string(value);
+const refValid = (value) => object(value) && ["sourceId", "sessionId", "segmentId", "messageId", "revision"].every((key) => id(value[key]));
+const scopeValid = (value) => object(value) && (value.kind === "personal" || (value.kind === "project" && id(value.projectId)));
+const identityValid = (value) => object(value) && id(value.id) && string(value.name) && nullableString(value.version) && (value.protocolVersion === null || Number.isInteger(value.protocolVersion));
+const hitValid = (value) => object(value) && refValid(value.ref) && identityValid(value.agentIdentity) && string(value.title) && nullableString(value.projectId) && nullableString(value.sourceTime) && string(value.capturedAt) && string(value.text) && ["active", "archived", "unknown"].includes(value.branchStatus) && typeof value.truncated === "boolean";
+const pageValid = (value) => object(value) && Array.isArray(value.hits) && value.hits.every(hitValid) && nullableString(value.nextCursor) && typeof value.truncated === "boolean";
+const excerptValid = (value) => object(value) && Array.isArray(value.messages) && value.messages.every(hitValid) && typeof value.truncated === "boolean";
+const categoryValid = (value) => ["preference", "project_fact", "decision", "lesson"].includes(value);
+const memoryValid = (value) => object(value) && id(value.id) && scopeValid(value.scope) && categoryValid(value.category) && string(value.text) && ["candidate", "confirmed", "rejected", "superseded", "invalidated"].includes(value.status) && id(value.revision) && Array.isArray(value.sourceRefs) && value.sourceRefs.every(refValid) && string(value.createdAt) && string(value.updatedAt) && nullableString(value.supersedesId) && ["user", "agent"].includes(value.authorship);
+
+function endpoint(baseUrl) {
+  try {
+    const url = new URL(baseUrl);
+    if (url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.username || url.password || url.search || url.hash || !["/", PREFIX, `${PREFIX}/`].includes(url.pathname)) {
+      throw new MemoryError("VALIDATION");
+    }
+    return `${url.origin}${PREFIX}`;
+  } catch {
+    throw new MemoryError("VALIDATION");
+  }
+}
+
+async function readJson(response) {
+  if (!response.body) throw new MemoryError("VALIDATION", response.status);
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BYTES) {
+        await reader.cancel();
+        throw new MemoryError("VALIDATION", response.status);
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let position = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, position);
+      position += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch (error) {
+    if (error instanceof MemoryError) throw error;
+    if (error?.name === "AbortError" || error?.name === "TimeoutError") throw new MemoryError("UNAVAILABLE");
+    throw new MemoryError("VALIDATION", response.status);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function statusCode(status) {
+  if (status === 401) return "UNAUTHORIZED";
+  if (status === 403) return "FORBIDDEN";
+  if (status === 409) return "CONFLICT";
+  if ([400, 413, 422].includes(status)) return "VALIDATION";
+  if (status === 426) return "UNSUPPORTED_SOURCE";
+  return "UNAVAILABLE";
+}
+
+/** Local companion client. Never includes untrusted response bodies in errors. */
+function transport({ baseUrl, token, timeoutMs = 2000 }, anonymous = false) {
+  const base = endpoint(baseUrl);
+  if ((!anonymous && (!id(token) || /[\r\n]/.test(token))) || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) throw new MemoryError("VALIDATION");
+  let verified = false;
+  const headers = { "content-type": "application/json", ...(anonymous ? {} : { authorization: `Bearer ${token}` }) };
+
+  async function exchange(path, body, signal, method = body === undefined ? "GET" : "POST") {
+    let response;
+    try {
+      response = await fetch(`${base}${path}`, {
+        method, headers,
+        ...(body === undefined ? {} : { body }), signal, redirect: "error",
+      });
+    } catch {
+      throw new MemoryError("UNAVAILABLE");
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new MemoryError(statusCode(response.status), response.status);
+    }
+    return response.status === 204 ? null : readJson(response);
+  }
+
+  async function request(path, body, valid, method = body === undefined ? "GET" : "POST", externalSignal) {
+    let encoded;
+    try {
+      encoded = JSON.stringify(body);
+    } catch {
+      throw new MemoryError("VALIDATION");
+    }
+    if ((body !== undefined && encoded === undefined) || (encoded !== undefined && new TextEncoder().encode(encoded).byteLength > MAX_BYTES)) throw new MemoryError("VALIDATION");
+    const deadline = AbortSignal.timeout(timeoutMs);
+    const signal = externalSignal ? AbortSignal.any([deadline, externalSignal]) : deadline;
+    if (!verified) {
+      const info = await exchange("/healthz", undefined, signal);
+      if (!object(info) || !Number.isInteger(info.protocolVersion)) throw new MemoryError("VALIDATION");
+      if (info.protocolVersion !== 1) throw new MemoryError("UNSUPPORTED_SOURCE");
+      verified = true;
+    }
+    const result = await exchange(path, encoded, signal, method);
+    if (!valid(result)) throw new MemoryError("VALIDATION");
+    return result;
+  }
+
+  return request;
+}
+
+export async function pairMemoryService(options) {
+  if (!id(options?.code) || options.code.length > 512) throw new MemoryError("VALIDATION");
+  return transport(options, true)("/pair", { code: options.code }, (value) => object(value) && id(value.token) && id(value.tokenId) && id(value.credentialFile));
+}
+
+export function createMemoryClient(options) {
+  const request = transport(options);
+  return Object.freeze({
+    async searchConversations(input, options = {}) {
+      if (!object(input) || !string(input.query) || !["recent", "relevance"].includes(input.sort)) throw new MemoryError("VALIDATION");
+      return request("/conversations/search", input, pageValid, "POST", options.signal);
+    },
+    async getExcerpt(ref, options = {}) {
+      if (!refValid(ref)) throw new MemoryError("VALIDATION");
+      return request("/conversations/excerpt", ref, excerptValid, "POST", options.signal);
+    },
+    async searchMemory(scope, query, options = {}) {
+      if (!scopeValid(scope) || !string(query)) throw new MemoryError("VALIDATION");
+      return request("/memories/search", { scope, query }, (value) => Array.isArray(value) && value.every(memoryValid), "POST", options.signal);
+    },
+    async proposeMemory(input, options = {}) {
+      if (!object(input) || !scopeValid(input.scope) || !categoryValid(input.category) || !string(input.text) || !Array.isArray(input.sourceRefs) || !input.sourceRefs.every(refValid)) throw new MemoryError("VALIDATION");
+      return request("/memories/proposals", input, memoryValid, "POST", options.signal);
+    },
+  });
+}
+
+const sourceViewValid = (value) => object(value) && object(value.config) && id(value.config.id) && identityValid(value.config.agentIdentity) && typeof value.config.enabled === "boolean" && object(value.status) && value.status.sourceId === value.config.id && ["paused", "syncing", "ready", "unavailable", "unsupported", "capture_gap", "completeness_unknown"].includes(value.status.state);
+const empty = (value) => value === null;
+export function createMemoryAdminClient(options) {
+  const request = transport(options);
+  return Object.freeze({
+    ...createMemoryClient(options),
+    listSources: () => request("/sources", undefined, (value) => Array.isArray(value) && value.every(sourceViewValid)),
+    setSource(input) {
+      if (!object(input) || !id(input.id)) throw new MemoryError("VALIDATION");
+      return request("/sources", input, sourceViewValid);
+    },
+    pauseSource(sourceId, paused) {
+      if (!id(sourceId) || typeof paused !== "boolean") throw new MemoryError("VALIDATION");
+      return request(`/sources/${encodeURIComponent(sourceId)}`, { enabled: !paused }, sourceViewValid, "PATCH");
+    },
+    revokeToken(tokenId) {
+      if (!id(tokenId)) throw new MemoryError("VALIDATION");
+      return request(`/tokens/${encodeURIComponent(tokenId)}`, undefined, empty, "DELETE").then(() => undefined);
+    },
+    listMemories(scope, status) {
+      if (!scopeValid(scope) || !["candidate", "confirmed", "rejected", "superseded", "invalidated"].includes(status)) throw new MemoryError("VALIDATION");
+      const query = new URLSearchParams({ kind: scope.kind, ...(scope.kind === "project" ? { projectId: scope.projectId } : {}), status });
+      return request(`/memories?${query}`, undefined, (value) => Array.isArray(value) && value.every(memoryValid));
+    },
+    changeMemory(memoryId, input) {
+      if (!id(memoryId) || !object(input) || !id(input.expectedRevision) || !["confirm", "edit", "reject", "supersede"].includes(input.action)) throw new MemoryError("VALIDATION");
+      return request(`/memories/${encodeURIComponent(memoryId)}`, input, memoryValid, "PATCH");
+    },
+    forgetMemory(memoryId, expectedRevision) {
+      if (!id(memoryId) || !id(expectedRevision)) throw new MemoryError("VALIDATION");
+      return request(`/memories/${encodeURIComponent(memoryId)}`, { expectedRevision }, empty, "DELETE").then(() => undefined);
+    },
+    createManualMemory(input) {
+      if (!object(input) || !scopeValid(input.scope) || !categoryValid(input.category) || !string(input.text)) throw new MemoryError("VALIDATION");
+      return request("/memories/manual", input, memoryValid);
+    },
+  });
+}
