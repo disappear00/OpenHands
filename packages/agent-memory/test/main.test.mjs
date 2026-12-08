@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { memoryFixture, sampleSource } from "./helpers.mjs";
+import { buildCollectorSource } from "../src/main.mjs";
 
 const entry = fileURLToPath(new URL("../src/main.mjs", import.meta.url));
 const run = promisify(execFile);
@@ -91,4 +92,19 @@ test("ordinary restart does not recreate pairing after the admin code was consum
   await first.stop();
   const second = await start(f);
   assert.equal(existsSync(second.ready.pairCodePath), false);
+});
+
+test("collector source is generic, explicitly scoped, and independent of Agent brand", () => {
+  const source = buildCollectorSource({ id: "local-agent-server", agentServerUrl: "http://127.0.0.1:18000", allowedProjects: ["project-a"], allowPersonal: false, approvedRoots: ["C:/workspace"] });
+  assert.deepEqual(source, {
+    id: "local-agent-server",
+    agentIdentity: { id: "agent-server", name: "OpenHands Agent Server", version: null, protocolVersion: 1 },
+    connectionId: "http://127.0.0.1:18000",
+    kind: "agent_server",
+    enabled: true,
+    approvedSessions: { mode: "all" },
+    allowedProjects: ["project-a"],
+    allowPersonal: false,
+    approvedRoots: ["C:/workspace"],
+  });
 });

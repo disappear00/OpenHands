@@ -537,6 +537,11 @@ async function buildConfig(args, env = process.env) {
     OH_CANVAS_SAFE_VSCODE_PORT: vscodePort.toString(),
   });
   const sessionApiKey = safeConfig.sessionApiKey;
+  if (memoryLaunch.enabled) {
+    memoryLaunch.agentServerUrl = `http://127.0.0.1:${preferredBackendPort}`;
+    memoryLaunch.agentServerKey = sessionApiKey;
+    memoryLaunch.approvedRoots = [safeConfig.workingDir];
+  }
 
   if (isPublic) {
     logService(
@@ -2049,13 +2054,7 @@ async function main(options = {}) {
       spawnService: async (launch) => {
         const child = spawn(
           process.execPath,
-          [
-            launch.entryPath,
-            "--state-dir",
-            launch.stateDir,
-            "--port",
-            String(launch.port),
-          ],
+          [launch.entryPath, "--state-dir", launch.stateDir, "--port", String(launch.port), "--agent-server-url", launch.agentServerUrl, "--agent-server-key", launch.agentServerKey, "--agent-root", ...(launch.approvedRoots ?? [])],
           { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
         );
         let resolved = false;

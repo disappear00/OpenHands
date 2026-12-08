@@ -6,6 +6,8 @@ import { createMemoryAuth } from "./auth.mjs";
 import { startMemoryServer } from "./server.mjs";
 import { ensurePrivateDirectory } from "./permissions.mjs";
 import { MemoryError } from "./client.mjs";
+import { createAgentServerClient, syncAgentServer } from "./connectors/agent-server.mjs";
+import { startCollectors } from "./connectors/scheduler.mjs";
 
 function options(argv) {
   const result = { port: 0, allowedOrigins: [], reset: false };
@@ -15,6 +17,12 @@ function options(argv) {
     else if (flag === "--state-dir") result.stateDir = argv[++i];
     else if (flag === "--port") result.port = Number(argv[++i]);
     else if (flag === "--allowed-origin") result.allowedOrigins.push(argv[++i]);
+    else if (flag === "--agent-server-url") result.agentServerUrl = argv[++i];
+    else if (flag === "--agent-server-key") result.agentServerKey = argv[++i];
+    else if (flag === "--source-id") result.sourceId = argv[++i];
+    else if (flag === "--agent-root") (result.approvedRoots ??= []).push(argv[++i]);
+    else if (flag === "--allowed-project") (result.allowedProjects ??= []).push(argv[++i]);
+    else if (flag === "--allow-personal") result.allowPersonal = true;
     else throw new MemoryError("VALIDATION");
   }
   if (typeof result.stateDir !== "string" || !result.stateDir || !Number.isInteger(result.port) || result.port < 0 || result.port > 65535) throw new MemoryError("VALIDATION");
@@ -41,6 +49,11 @@ function ownedDirectory(directory) {
   if (!existsSync(marker)) writeFileSync(marker, JSON.stringify({ owner: "agent-memory-companion", version: 1 }), { flag: "wx", mode: 0o600 });
 }
 
+export function buildCollectorSource({ id = "local-agent-server", agentServerUrl, allowedProjects = [], allowPersonal = false, approvedRoots = [] }) {
+  if (typeof agentServerUrl !== "string" || !agentServerUrl) throw new MemoryError("VALIDATION");
+  return { id, agentIdentity: { id: "agent-server", name: "OpenHands Agent Server", version: null, protocolVersion: 1 }, connectionId: agentServerUrl, kind: "agent_server", enabled: true, approvedSessions: { mode: "all" }, allowedProjects: [...allowedProjects], allowPersonal, approvedRoots: [...approvedRoots] };
+}
+
 /** Started only by an explicit command/launcher; never by a client or MCP bridge. */
 export async function main(argv = process.argv.slice(2)) {
   const config = options(argv);
@@ -55,6 +68,13 @@ export async function main(argv = process.argv.slice(2)) {
       console.log(JSON.stringify({ type: "auth-reset", pairCodePath: auth.pairCodePath }));
       return;
     }
+    let collector;
+    if (config.agentServerUrl && config.agentServerKey) {
+      const source = buildCollectorSource({ id: config.sourceId, agentServerUrl: config.agentServerUrl, allowedProjects: config.allowedProjects, allowPersonal: config.allowPersonal, approvedRoots: config.approvedRoots });
+      store.setSource(source);
+      const agentClient = createAgentServerClient({ host: config.agentServerUrl, apiKey: config.agentServerKey });
+      collector = startCollectors({ sources: [source], store, connectors: { agent_server: (input) => syncAgentServer({ ...input, source, client: agentClient }) }, intervalMs: 5000, signal: new AbortController().signal });
+    }
     const api = await startMemoryServer({ store, auth, host: "127.0.0.1", port: config.port, allowedOrigins: config.allowedOrigins });
     const ready = { type: "ready", url: api.url, protocolVersion: 1, pairCodePath: auth.pairCodePath };
     writeFileSync(join(config.stateDir, "discovery.json"), JSON.stringify({ url: api.url, protocolVersion: 1 }), { mode: 0o600 });
@@ -64,13 +84,14 @@ export async function main(argv = process.argv.slice(2)) {
     const shutdown = async () => {
       if (stopping) return;
       stopping = true;
+      await collector?.stop();
       await api.close();
       store.close();
       process.exit(0);
     };
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, shutdown);
     if (process.channel) process.on("disconnect", shutdown);
-    return { ...api, close: async () => { await api.close(); store.close(); } };
+    return { ...api, close: async () => { await collector?.stop(); await api.close(); store.close(); } };
   } catch (error) {
     store.close();
     throw error;
