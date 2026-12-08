@@ -21,6 +21,9 @@ vi.mock("#/hooks/query/use-memories", () => ({
 vi.mock("#/hooks/query/use-memory-candidates", () => ({
   useMemoryCandidates: () => ({ data: [] }),
 }));
+vi.mock("#/hooks/mutation/use-memory-actions", () => ({
+  useMemoryActions: () => ({ confirmOrChange: { mutate: vi.fn() } }),
+}));
 
 describe("memory management page", () => {
   it("shows four memory management tabs and the unavailable state without backend coupling", () => {

@@ -10,6 +10,7 @@ import { MemorySources } from "./memory-sources";
 import { useMemorySearch } from "#/hooks/query/use-memory-search";
 import { useMemories } from "#/hooks/query/use-memories";
 import { useMemoryCandidates } from "#/hooks/query/use-memory-candidates";
+import { useMemoryActions } from "#/hooks/mutation/use-memory-actions";
 
 const TABS = ["history", "memories", "candidates", "sources"] as const;
 type MemoryTab = (typeof TABS)[number];
@@ -29,6 +30,7 @@ export function MemoryPage() {
   const search = useMemorySearch({ query, sort: "recent" });
   const memories = useMemories({ kind: "personal" }, query);
   const candidates = useMemoryCandidates();
+  const actions = useMemoryActions();
   const unavailable = Boolean(status.error || sources.error);
 
   return (
@@ -94,6 +96,19 @@ export function MemoryPage() {
             emptyText={
               candidates.data?.map((memory) => memory.text).join("\n") ||
               t(I18nKey.MEMORY$SELECT_FILTER, { ns: OPENHANDS_I18N_NAMESPACE })
+            }
+            candidates={candidates.data}
+            confirmLabel={t(I18nKey.MEMORY$CONFIRM, {
+              ns: OPENHANDS_I18N_NAMESPACE,
+            })}
+            onConfirm={(candidate) =>
+              actions.confirmOrChange.mutate({
+                id: candidate.id,
+                change: {
+                  action: "confirm",
+                  expectedRevision: candidate.revision,
+                },
+              })
             }
           />
         )}

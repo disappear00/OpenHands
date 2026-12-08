@@ -71,6 +71,24 @@
     "ca": "Tria filtres per revisar aquesta secció.",
     "id": "Pilih filter untuk meninjau bagian ini."
   },
+  "MEMORY$CONFIRM": {
+    "en": "Confirm",
+    "ja": "確認",
+    "zh-CN": "确认",
+    "zh-TW": "確認",
+    "ko-KR": "확인",
+    "no": "Bekreft",
+    "it": "Conferma",
+    "pt": "Confirmar",
+    "es": "Confirmar",
+    "ar": "تأكيد",
+    "fr": "Confirmer",
+    "tr": "Onayla",
+    "de": "Bestätigen",
+    "uk": "Підтвердити",
+    "ca": "Confirma",
+    "id": "Konfirmasi"
+  },
   "MEMORY$TAB_HISTORY": {
     "en": "History",
     "ja": "履歴",
