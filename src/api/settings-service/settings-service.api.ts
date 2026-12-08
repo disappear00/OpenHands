@@ -1,5 +1,6 @@
 import { SettingsClient } from "@openhands/typescript-client/clients";
 import type {
+  MCPConfig,
   MCPConfigPatch,
   MCPServer,
   MCPServerPatch,
@@ -12,6 +13,11 @@ import {
   stringRecord,
 } from "#/utils/mcp-config";
 import type { SkillEnablement } from "#/utils/skill-enablement";
+import {
+  buildOptInMemoryMcpConfig,
+  mergeMemoryMcpConfig,
+  type ManagedMemoryMcpOptions,
+} from "#/utils/memory-mcp-config";
 import { getActiveBackend } from "../backend-registry/active-store";
 import {
   fetchCloudConversationSettingsSchema,
@@ -571,6 +577,17 @@ const syncDerivedSettings = (settings: Partial<Settings>): Settings => {
 
   return merged;
 };
+
+/** Build the narrow patch owned by the explicit local memory opt-in flow. */
+export function buildManagedMemoryMcpPatch(
+  existing: MCPConfig,
+  options: ManagedMemoryMcpOptions,
+): MCPConfigPatch {
+  const memory = buildOptInMemoryMcpConfig(options);
+  if (Object.keys(memory).length === 0) return {};
+  mergeMemoryMcpConfig(existing, memory);
+  return memory;
+}
 
 class SettingsService {
   /**

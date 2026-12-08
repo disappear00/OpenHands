@@ -10,6 +10,7 @@ import {
 } from "./agent-server-adapter";
 import { getActiveBackend } from "./backend-registry/active-store";
 import { callCloudProxy } from "./cloud/proxy";
+import { mergeMemoryMcpConfig } from "#/utils/memory-mcp-config";
 
 // Temporary mirrors of software-agent-sdk endpoints until its TypeScript client is published.
 export interface AddConversationMcpServersRequest {
@@ -36,6 +37,14 @@ export function selectConversationMcpServers(
     if (server) selected[ref] = server;
   }
   return selected;
+}
+
+/** Explicit opt-in merge used by the local managed-memory owner. */
+export function mergeManagedMemoryMcpServers(
+  existing: MCPConfig,
+  memory: MCPConfig,
+): MCPConfig {
+  return mergeMemoryMcpConfig(existing, memory);
 }
 
 export async function addConversationMcpServers(

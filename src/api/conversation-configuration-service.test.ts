@@ -8,6 +8,7 @@ import { getActiveBackend } from "./backend-registry/active-store";
 import { callCloudProxy } from "./cloud/proxy";
 import {
   addConversationMcpServers,
+  mergeManagedMemoryMcpServers,
   addConversationSecretRefs,
   updateConversationSecrets,
 } from "./conversation-configuration-service";
@@ -50,6 +51,33 @@ vi.mock("@openhands/typescript-client/clients", () => ({
 }));
 
 describe("conversation-configuration-service", () => {
+  it("merges the managed memory entry only through the explicit named-server owner", () => {
+    const existing = {
+      linear: {
+        transport: "stdio" as const,
+        command: "/usr/bin/linear",
+        args: [],
+        env: {},
+        cwd: undefined,
+      },
+    };
+    const memory = {
+      "agent-memory": {
+        transport: "stdio" as const,
+        command: "/usr/bin/node",
+        args: [],
+        env: {},
+        cwd: undefined,
+      },
+    };
+    expect(mergeManagedMemoryMcpServers(existing, memory)).toMatchObject({
+      linear: existing.linear,
+      "agent-memory": memory["agent-memory"],
+    });
+    expect(() =>
+      mergeManagedMemoryMcpServers({ "agent-memory": existing.linear }, memory),
+    ).toThrow(/agent-memory/);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.backend = {
