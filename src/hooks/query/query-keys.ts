@@ -10,6 +10,20 @@ export const QUERY_KEYS = {
   WEB_CLIENT_CONFIG: ["web-client-config"] as const,
   /** Same-origin OpenHands app cookie authentication status */
   MAIN_APP_COOKIE_AUTH: ["main-app-cookie-auth"] as const,
+  /** Fixed local memory companion instance; never includes active backend id. */
+  AGENT_MEMORY: (instanceId: string) => ["agent-memory", instanceId] as const,
+} as const;
+
+export const MEMORY_QUERY_KEYS = {
+  root: (instanceId: string) => QUERY_KEYS.AGENT_MEMORY(instanceId),
+  status: (instanceId: string) =>
+    [...QUERY_KEYS.AGENT_MEMORY(instanceId), "status"] as const,
+  sources: (instanceId: string) =>
+    [...QUERY_KEYS.AGENT_MEMORY(instanceId), "sources"] as const,
+  search: (instanceId: string, input: unknown) =>
+    [...QUERY_KEYS.AGENT_MEMORY(instanceId), "search", input] as const,
+  memories: (instanceId: string, scope: unknown, query: string) =>
+    [...QUERY_KEYS.AGENT_MEMORY(instanceId), "memories", scope, query] as const,
 } as const;
 
 export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {
