@@ -2054,7 +2054,19 @@ async function main(options = {}) {
       spawnService: async (launch) => {
         const child = spawn(
           process.execPath,
-          [launch.entryPath, "--state-dir", launch.stateDir, "--port", String(launch.port), "--agent-server-url", launch.agentServerUrl, "--agent-server-key", launch.agentServerKey, "--agent-root", ...(launch.approvedRoots ?? [])],
+          [
+            launch.entryPath,
+            "--state-dir",
+            launch.stateDir,
+            "--port",
+            String(launch.port),
+            "--agent-server-url",
+            launch.agentServerUrl,
+            "--agent-server-key",
+            launch.agentServerKey,
+            "--agent-root",
+            ...(launch.approvedRoots ?? []),
+          ],
           { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
         );
         let resolved = false;
