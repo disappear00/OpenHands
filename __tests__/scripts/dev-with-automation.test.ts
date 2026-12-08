@@ -76,6 +76,18 @@ type RuntimeServicesInfo = {
   services: Record<string, { url_from_agent: string }>;
 };
 
+describe("managed memory ingress route", () => {
+  it("routes memory before the broad agent API only after readiness", () => {
+    expect(getLocalServiceRoutes({ launchAutomation: false, launchAgentServer: true, vscodeBasePath: null, memoryReady: { ready: true, url: "http://127.0.0.1:18002" }, agentServerPort: 18000 })).toContainEqual(["/api/agent-memory/v1", "http://127.0.0.1:18002"]);
+    expect(getLocalServiceRoutes({ launchAutomation: false, launchAgentServer: true, vscodeBasePath: null, memoryReady: { ready: false, url: null }, agentServerPort: 18000 })).not.toContainEqual(["/api/agent-memory/v1", "http://127.0.0.1:18002"]);
+  });
+
+  it("rejects unavailable memory requests instead of serving the SPA shell", () => {
+    expect(getRejectPrefixes({ launchAutomation: true, launchAgentServer: true, memoryLaunch: { enabled: true }, memoryReady: { ready: false, url: null } })).toContain("/api/agent-memory/v1");
+    expect(getRejectPrefixes({ launchAutomation: true, launchAgentServer: true, memoryLaunch: { enabled: true }, memoryReady: { ready: true, url: "http://127.0.0.1:18002" } })).not.toContain("/api/agent-memory/v1");
+  });
+});
+
 describe("buildAutomationRuntimeServicesInfo", () => {
   const config = {
     mode: "agent-canvas",

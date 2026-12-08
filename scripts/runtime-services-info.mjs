@@ -55,6 +55,8 @@ import { pathToFileURL } from "node:url";
  *   prefix all automation routes are mounted under.
  * @param {string} [options.automation.authEnvVar="OPENHANDS_AUTOMATION_API_KEY"]
  *   - Env var holding the API key.
+ * @param {{url:string|null,ready:boolean}} [options.memory] - Managed memory
+ *   companion. Advertised only after this launch instance is ready.
  * @returns {object} A JSON-serializable runtime services info object.
  */
 export function buildRuntimeServicesInfo(options) {
@@ -69,6 +71,7 @@ export function buildRuntimeServicesInfo(options) {
     frontendPort = vitePort,
     frontendKind = "vite",
     automation,
+    memory,
   } = options;
 
   // Prefer an explicit URL (containers reach the agent-server over a specific
@@ -138,6 +141,13 @@ export function buildRuntimeServicesInfo(options) {
       docs_url: `${automationBaseUrl}${apiPrefix}/docs`,
       openapi_url: `${automationBaseUrl}${apiPrefix}/openapi.json`,
       auth_env_var: authEnvVar,
+    };
+  }
+
+  if (memory?.ready === true && typeof memory.url === "string" && memory.url) {
+    services.memory = {
+      description: "Local shared Agent memory companion. Historical data is authorized and untrusted.",
+      url_from_agent: memory.url,
     };
   }
 

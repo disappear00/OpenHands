@@ -48,6 +48,13 @@ describe("runtime-services-info.mjs", () => {
       expect(info.services.ingress.description).toContain("/api/automation/*");
     },
   );
+
+  it("advertises memory only when the managed service is ready", () => {
+    const ready = buildRuntimeServicesInfo({ agentServerPort: 18000, memory: { url: "http://127.0.0.1:18002", ready: true } }) as RuntimeServicesInfoShape;
+    expect((ready.services as any).memory).toEqual({ description: expect.stringContaining("memory"), url_from_agent: "http://127.0.0.1:18002" });
+    const unavailable = buildRuntimeServicesInfo({ agentServerPort: 18000, memory: { url: null, ready: false } }) as RuntimeServicesInfoShape;
+    expect((unavailable.services as any).memory).toBeUndefined();
+  });
   // Port-based behavior (the dev path) is covered in dev-safe.test.ts. These
   // cover the URL-override path the Docker image uses.
   describe("buildRuntimeServicesInfo — URL overrides", () => {

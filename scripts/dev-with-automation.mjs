@@ -99,6 +99,7 @@ import {
   isLoopbackBind,
   resolveBindHost,
 } from "./bind-host.mjs";
+import { resolveMemoryLaunch, startManagedMemory } from "./memory-service.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(__dirname, "..");
@@ -114,6 +115,7 @@ const DEFAULT_AUTOMATION_VERSION = SHARED_DEFAULTS.versions.automation;
 const DEFAULT_AUTOMATION_SDK_VERSION = SHARED_DEFAULTS.versions.agentServer;
 const DEFAULT_BACKEND_PORT = SHARED_DEFAULTS.ports.agentServer;
 const DEFAULT_AUTOMATION_PORT = SHARED_DEFAULTS.ports.automation;
+const DEFAULT_MEMORY_PORT = SHARED_DEFAULTS.ports.memory;
 const DEFAULT_POSTHOG_API_KEY = SHARED_DEFAULTS.telemetry.posthogApiKey;
 const DEFAULT_POSTHOG_HOST = SHARED_DEFAULTS.telemetry.posthogHost;
 
@@ -486,6 +488,8 @@ async function buildConfig(args, env = process.env) {
     parseInt(env.OH_CANVAS_SAFE_BACKEND_PORT, 10) || DEFAULT_BACKEND_PORT;
   const preferredAutomationPort =
     parseInt(env.OH_CANVAS_SAFE_AUTOMATION_PORT, 10) || DEFAULT_AUTOMATION_PORT;
+  const preferredMemoryPort =
+    parseInt(env.OH_MEMORY_PORT, 10) || DEFAULT_MEMORY_PORT;
   const preferredVitePort = parseInt(env.OH_CANVAS_SAFE_VITE_PORT, 10) || 3001;
 
   // Fail fast if any preferred port for a service in this mode is already in
@@ -497,6 +501,13 @@ async function buildConfig(args, env = process.env) {
   if (launchAutomation) {
     requiredPorts.push({ name: "automation", port: preferredAutomationPort });
   }
+  const memoryLaunch = resolveMemoryLaunch({
+    rootDir: projectRoot,
+    stateDir: join(env.OH_CANVAS_SAFE_STATE_DIR || join(homedir(), ".openhands", "agent-canvas"), "memory"),
+    entryPath: env.OH_MEMORY_ENTRY,
+    port: preferredMemoryPort,
+  }, env);
+  if (memoryLaunch.enabled) requiredPorts.push({ name: "memory", port: memoryLaunch.port });
 
   logStep("ports", "Checking ports...");
   await assertPortsFree(requiredPorts);
@@ -576,6 +587,8 @@ async function buildConfig(args, env = process.env) {
     // Service ports (internal)
     agentServerPort: preferredBackendPort,
     autoBackendPort: preferredAutomationPort,
+    memoryPort: preferredMemoryPort,
+    memoryLaunch,
     vitePort,
     vscodePort,
     // Prefix the editor is served under on the ingress origin. Carried on the
@@ -886,6 +899,10 @@ function getLocalServiceRoutes(config) {
     }
   }
 
+  if (config.memoryReady?.ready === true && config.memoryReady.url) {
+    routes.push(["/api/agent-memory/v1", config.memoryReady.url]);
+  }
+
   return routes;
 }
 
@@ -939,6 +956,9 @@ function getRejectPrefixes(config) {
     if (config.vscodeBasePath) {
       prefixes.push(config.vscodeBasePath);
     }
+  }
+  if (config.memoryLaunch?.enabled && config.memoryReady?.ready !== true) {
+    prefixes.push("/api/agent-memory/v1");
   }
   return prefixes;
 }
@@ -1556,7 +1576,8 @@ export function buildAutomationRuntimeServicesInfo(config, env = process.env) {
       ? dockerConversationRuntime
         ? { url: `http://${agentHostAlias}:${config.ingressPort}` }
         : { port: config.autoBackendPort }
-      : undefined,
+        : undefined,
+    memory: config.memoryReady,
   });
 }
 
@@ -2011,6 +2032,30 @@ async function main(options = {}) {
       `${getAgentServerBaseUrl(config)}/server_info`,
       agentServerReadyTimeoutMs,
     );
+  }
+
+  let memoryReady = { ready: false, url: null };
+  if (config.memoryLaunch.enabled) {
+    memoryReady = await startManagedMemory(config.memoryLaunch, {
+      spawnService: async (launch) => {
+        const child = spawn(process.execPath, [launch.entryPath, "--state-dir", launch.stateDir, "--port", String(launch.port)], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+        let resolved = false;
+        const readyPromise = new Promise((resolveReady) => {
+          child.stdout.setEncoding("utf8");
+          child.stdout.on("data", (chunk) => {
+            for (const line of chunk.split(/\r?\n/).filter(Boolean)) {
+              try { const message = JSON.parse(line); if (message.type === "ready" && !resolved) { resolved = true; launch.onReady({ url: message.url }); resolveReady(); } } catch { /* readiness logs are not protocol data */ }
+            }
+          });
+        });
+        child.stderr.on("data", (chunk) => emitServiceLog("memory", chunk.toString().trim(), "stderr"));
+        await Promise.race([readyPromise, delay(15000)]);
+        return { stop: async () => { if (!child.killed) child.kill(); await new Promise((resolve) => child.once("exit", resolve)); } };
+      },
+      registerShutdownHook,
+    });
+    config.memoryReady = memoryReady;
+    if (!memoryReady.ready) logService("memory", "Unavailable; ordinary OpenHands startup continues", c.yellow);
   }
 
   // 2. Seed automation API key into agent-server secrets
