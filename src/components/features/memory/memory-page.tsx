@@ -7,6 +7,9 @@ import { MemoryHistory } from "./memory-history";
 import { MemoryEditor } from "./memory-editor";
 import { MemoryCandidates } from "./memory-candidates";
 import { MemorySources } from "./memory-sources";
+import { useMemorySearch } from "#/hooks/query/use-memory-search";
+import { useMemories } from "#/hooks/query/use-memories";
+import { useMemoryCandidates } from "#/hooks/query/use-memory-candidates";
 
 const TABS = ["history", "memories", "candidates", "sources"] as const;
 type MemoryTab = (typeof TABS)[number];
@@ -22,6 +25,10 @@ export function MemoryPage() {
   const [tab, setTab] = useState<MemoryTab>("history");
   const status = useMemoryStatus();
   const sources = useMemorySources();
+  const [query, setQuery] = useState("");
+  const search = useMemorySearch({ query, sort: "recent" });
+  const memories = useMemories({ kind: "personal" }, query);
+  const candidates = useMemoryCandidates();
   const unavailable = Boolean(status.error || sources.error);
 
   return (
@@ -58,25 +65,36 @@ export function MemoryPage() {
         ))}
       </div>
       <section aria-label={`${tab} content`} className="min-h-0 flex-1">
+        <input
+          aria-label={t(I18nKey.MEMORY$TITLE, { ns: OPENHANDS_I18N_NAMESPACE })}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t(I18nKey.MEMORY$SELECT_FILTER, {
+            ns: OPENHANDS_I18N_NAMESPACE,
+          })}
+        />
         {tab === "history" && (
           <MemoryHistory
-            emptyText={t(I18nKey.MEMORY$SELECT_FILTER, {
-              ns: OPENHANDS_I18N_NAMESPACE,
-            })}
+            emptyText={
+              search.data?.hits.map((hit) => hit.text).join("\n") ||
+              t(I18nKey.MEMORY$SELECT_FILTER, { ns: OPENHANDS_I18N_NAMESPACE })
+            }
           />
         )}
         {tab === "memories" && (
           <MemoryEditor
-            emptyText={t(I18nKey.MEMORY$SELECT_FILTER, {
-              ns: OPENHANDS_I18N_NAMESPACE,
-            })}
+            emptyText={
+              memories.data?.map((memory) => memory.text).join("\n") ||
+              t(I18nKey.MEMORY$SELECT_FILTER, { ns: OPENHANDS_I18N_NAMESPACE })
+            }
           />
         )}
         {tab === "candidates" && (
           <MemoryCandidates
-            emptyText={t(I18nKey.MEMORY$SELECT_FILTER, {
-              ns: OPENHANDS_I18N_NAMESPACE,
-            })}
+            emptyText={
+              candidates.data?.map((memory) => memory.text).join("\n") ||
+              t(I18nKey.MEMORY$SELECT_FILTER, { ns: OPENHANDS_I18N_NAMESPACE })
+            }
           />
         )}
         {tab === "sources" && (

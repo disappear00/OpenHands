@@ -12,6 +12,15 @@ vi.mock("#/hooks/query/use-memory-status", () => ({
 vi.mock("#/hooks/query/use-memory-sources", () => ({
   useMemorySources: () => ({ data: [], isLoading: false, error: null }),
 }));
+vi.mock("#/hooks/query/use-memory-search", () => ({
+  useMemorySearch: () => ({ data: { hits: [] } }),
+}));
+vi.mock("#/hooks/query/use-memories", () => ({
+  useMemories: () => ({ data: [] }),
+}));
+vi.mock("#/hooks/query/use-memory-candidates", () => ({
+  useMemoryCandidates: () => ({ data: [] }),
+}));
 
 describe("memory management page", () => {
   it("shows four memory management tabs and the unavailable state without backend coupling", () => {
