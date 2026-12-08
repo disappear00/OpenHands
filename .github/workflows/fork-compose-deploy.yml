@@ -1,0 +1,111 @@
+name: Fork CI and Compose deployment
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    if: github.repository == 'disappear00/OpenHands'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+      - run: npm install --global npm@11.12.1 --ignore-scripts --no-audit --no-fund
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: bash deploy/compose/test-deploy.sh
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+      - name: Build and publish the commit image
+        id: publish
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image_name=ghcr.io/disappear00/agent-canvas
+          tag="$image_name:sha-$GITHUB_SHA"
+          node scripts/docker-build.mjs --tag "$tag" -- \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --build-arg "OPENHANDS_BUILD_GIT_SHA=$GITHUB_SHA" \
+            --build-arg "OPENHANDS_BUILD_GIT_REF=$GITHUB_REF_NAME"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          push_output=$(docker push "$tag")
+          printf '%s\n' "$push_output"
+          digest=$(awk '$2 == "digest:" {print $3}' <<< "$push_output")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "image=$image_name@$digest" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    if: vars.CANVAS_DEPLOY_ENABLED == 'true'
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - name: Deploy over SSH
+        env:
+          CANVAS_IMAGE: ${{ needs.publish.outputs.image }}
+          SSH_HOST: ${{ vars.CANVAS_SSH_HOST }}
+          SSH_USER: ${{ vars.CANVAS_SSH_USER }}
+          SSH_PORT: ${{ vars.CANVAS_SSH_PORT || '22' }}
+          SSH_PRIVATE_KEY: ${{ secrets.CANVAS_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.CANVAS_SSH_KNOWN_HOSTS }}
+        run: |
+          latest=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [[ "$GITHUB_SHA" != "$latest" ]]; then
+            echo 'Skipping deployment because main has advanced.'
+            exit 0
+          fi
+
+          if [[ ! "$SSH_HOST" =~ ^[[:alnum:]][[:alnum:].-]*$ ||
+                ! "$SSH_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ||
+                ! "$SSH_PORT" =~ ^[0-9]{1,5}$ ||
+                -z "$SSH_PRIVATE_KEY" || -z "$SSH_KNOWN_HOSTS" ]]; then
+            echo 'Check the production SSH variables and secrets.' >&2
+            exit 1
+          fi
+          [[ "$CANVAS_IMAGE" =~ ^ghcr\.io/disappear00/agent-canvas@sha256:[0-9a-f]{64}$ ]]
+
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          compose=$(base64 -w0 deploy/compose/compose.yml)
+          ssh -p "$SSH_PORT" -i "$ssh_dir/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$ssh_dir/known_hosts" -o ConnectTimeout=15 \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+            -- "$SSH_USER@$SSH_HOST" bash -s -- "$CANVAS_IMAGE" "$compose" "$GITHUB_SHA" \
+            < deploy/compose/deploy.sh
