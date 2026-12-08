@@ -16,6 +16,11 @@ describe("managed memory lifecycle", () => {
     expect(resolveMemoryLaunch({ rootDir: "/repo", stateDir: "/state/custom", entryPath: "/repo/memory.mjs" }, { OH_MEMORY_ENABLED: "true" }).stateDir.replaceAll("\\", "/")).toMatch(/state\/custom$/);
   });
 
+  it("defaults to the in-repository workspace entry when no sibling path is configured", () => {
+    const result = resolveMemoryLaunch({ rootDir: process.cwd(), enabled: true }, {});
+    expect(result.entryPath?.replaceAll("\\", "/")).toMatch(/packages\/agent-memory\/src\/main\.mjs$/);
+  });
+
   it("waits for readiness, registers an independent shutdown hook, and stops once", async () => {
     const stop = vi.fn(async () => {});
     const spawnService = vi.fn(async ({ onReady }) => { await onReady({ url: "http://127.0.0.1:18002" }); return { stop }; });

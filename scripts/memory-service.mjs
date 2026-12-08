@@ -1,4 +1,5 @@
 import { isAbsolute, join, resolve } from "node:path";
+import { existsSync } from "node:fs";
 
 const DEFAULT_PORT = 18002;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
@@ -14,7 +15,8 @@ export function resolveMemoryLaunch(config = {}, env = process.env) {
   if (!LOOPBACK.has(host)) throw new Error("Memory service must bind to loopback");
   const rootDir = resolve(config.rootDir ?? process.cwd());
   const stateDir = resolve(env.OH_MEMORY_STATE_DIR ?? config.stateDir ?? join(rootDir, ".openhands-memory"));
-  const entryPath = env.OH_MEMORY_ENTRY ?? config.entryPath ?? null;
+  const workspaceEntry = join(rootDir, "packages", "agent-memory", "src", "main.mjs");
+  const entryPath = env.OH_MEMORY_ENTRY ?? config.entryPath ?? (existsSync(workspaceEntry) ? workspaceEntry : null);
   if (enabled && (!entryPath || !isAbsolute(entryPath))) throw new Error("Enabled memory service requires an absolute entryPath");
   return { enabled, entryPath: enabled ? entryPath : null, host, port: number(env.OH_MEMORY_PORT ?? config.port, DEFAULT_PORT), stateDir };
 }
