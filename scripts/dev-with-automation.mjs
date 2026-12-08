@@ -501,13 +501,21 @@ async function buildConfig(args, env = process.env) {
   if (launchAutomation) {
     requiredPorts.push({ name: "automation", port: preferredAutomationPort });
   }
-  const memoryLaunch = resolveMemoryLaunch({
-    rootDir: projectRoot,
-    stateDir: join(env.OH_CANVAS_SAFE_STATE_DIR || join(homedir(), ".openhands", "agent-canvas"), "memory"),
-    entryPath: env.OH_MEMORY_ENTRY,
-    port: preferredMemoryPort,
-  }, env);
-  if (memoryLaunch.enabled) requiredPorts.push({ name: "memory", port: memoryLaunch.port });
+  const memoryLaunch = resolveMemoryLaunch(
+    {
+      rootDir: projectRoot,
+      stateDir: join(
+        env.OH_CANVAS_SAFE_STATE_DIR ||
+          join(homedir(), ".openhands", "agent-canvas"),
+        "memory",
+      ),
+      entryPath: env.OH_MEMORY_ENTRY,
+      port: preferredMemoryPort,
+    },
+    env,
+  );
+  if (memoryLaunch.enabled)
+    requiredPorts.push({ name: "memory", port: memoryLaunch.port });
 
   logStep("ports", "Checking ports...");
   await assertPortsFree(requiredPorts);
@@ -1576,7 +1584,7 @@ export function buildAutomationRuntimeServicesInfo(config, env = process.env) {
       ? dockerConversationRuntime
         ? { url: `http://${agentHostAlias}:${config.ingressPort}` }
         : { port: config.autoBackendPort }
-        : undefined,
+      : undefined,
     memory: config.memoryReady,
   });
 }
@@ -1595,6 +1603,7 @@ function buildViteFrontendEnv(config) {
     ...buildViteBackendEnv(config),
     VITE_FRONTEND_PORT: config.vitePort.toString(),
     VITE_BIND_HOST: config.bindHost,
+    VITE_MEMORY_ENABLED: config.memoryLaunch?.enabled ? "true" : "false",
   };
   if (config.viteWorkingDir) {
     viteEnv.VITE_WORKING_DIR = config.viteWorkingDir;
@@ -2038,24 +2047,55 @@ async function main(options = {}) {
   if (config.memoryLaunch.enabled) {
     memoryReady = await startManagedMemory(config.memoryLaunch, {
       spawnService: async (launch) => {
-        const child = spawn(process.execPath, [launch.entryPath, "--state-dir", launch.stateDir, "--port", String(launch.port)], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+        const child = spawn(
+          process.execPath,
+          [
+            launch.entryPath,
+            "--state-dir",
+            launch.stateDir,
+            "--port",
+            String(launch.port),
+          ],
+          { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+        );
         let resolved = false;
         const readyPromise = new Promise((resolveReady) => {
           child.stdout.setEncoding("utf8");
           child.stdout.on("data", (chunk) => {
             for (const line of chunk.split(/\r?\n/).filter(Boolean)) {
-              try { const message = JSON.parse(line); if (message.type === "ready" && !resolved) { resolved = true; launch.onReady({ url: message.url }); resolveReady(); } } catch { /* readiness logs are not protocol data */ }
+              try {
+                const message = JSON.parse(line);
+                if (message.type === "ready" && !resolved) {
+                  resolved = true;
+                  launch.onReady({ url: message.url });
+                  resolveReady();
+                }
+              } catch {
+                /* readiness logs are not protocol data */
+              }
             }
           });
         });
-        child.stderr.on("data", (chunk) => emitServiceLog("memory", chunk.toString().trim(), "stderr"));
+        child.stderr.on("data", (chunk) =>
+          emitServiceLog("memory", chunk.toString().trim(), "stderr"),
+        );
         await Promise.race([readyPromise, delay(15000)]);
-        return { stop: async () => { if (!child.killed) child.kill(); await new Promise((resolve) => child.once("exit", resolve)); } };
+        return {
+          stop: async () => {
+            if (!child.killed) child.kill();
+            await new Promise((resolve) => child.once("exit", resolve));
+          },
+        };
       },
       registerShutdownHook,
     });
     config.memoryReady = memoryReady;
-    if (!memoryReady.ready) logService("memory", "Unavailable; ordinary OpenHands startup continues", c.yellow);
+    if (!memoryReady.ready)
+      logService(
+        "memory",
+        "Unavailable; ordinary OpenHands startup continues",
+        c.yellow,
+      );
   }
 
   // 2. Seed automation API key into agent-server secrets
