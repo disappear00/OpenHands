@@ -89,6 +89,24 @@
     "ca": "Confirma",
     "id": "Konfirmasi"
   },
+  "MEMORY$NO_RESULTS": {
+    "en": "No matching results.",
+    "ja": "一致する結果はありません。",
+    "zh-CN": "没有匹配的结果。",
+    "zh-TW": "沒有相符的結果。",
+    "ko-KR": "일치하는 결과가 없습니다.",
+    "no": "Ingen treff.",
+    "it": "Nessun risultato corrispondente.",
+    "pt": "Nenhum resultado correspondente.",
+    "es": "No hay resultados coincidentes.",
+    "ar": "لا توجد نتائج مطابقة.",
+    "fr": "Aucun résultat correspondant.",
+    "tr": "Eşleşen sonuç yok.",
+    "de": "Keine passenden Ergebnisse.",
+    "uk": "Відповідних результатів немає.",
+    "ca": "No hi ha resultats coincidents.",
+    "id": "Tidak ada hasil yang cocok."
+  },
   "MEMORY$TAB_HISTORY": {
     "en": "History",
     "ja": "履歴",

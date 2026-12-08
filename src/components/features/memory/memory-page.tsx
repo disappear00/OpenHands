@@ -69,6 +69,7 @@ export function MemoryPage() {
       <section aria-label={`${tab} content`} className="min-h-0 flex-1">
         <input
           aria-label={t(I18nKey.MEMORY$TITLE, { ns: OPENHANDS_I18N_NAMESPACE })}
+          className="w-full max-w-xl rounded-md border border-border-input bg-transparent px-3 py-2 text-sm text-contrast placeholder:text-text-dim focus:outline-none focus:ring-2 focus:ring-focus"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t(I18nKey.MEMORY$SELECT_FILTER, {
@@ -79,7 +80,9 @@ export function MemoryPage() {
           <MemoryHistory
             emptyText={
               search.data?.hits.map((hit) => hit.text).join("\n") ||
-              t(I18nKey.MEMORY$SELECT_FILTER, { ns: OPENHANDS_I18N_NAMESPACE })
+              (query
+                ? t(I18nKey.MEMORY$NO_RESULTS, { ns: OPENHANDS_I18N_NAMESPACE })
+                : "")
             }
           />
         )}
@@ -87,7 +90,9 @@ export function MemoryPage() {
           <MemoryEditor
             emptyText={
               memories.data?.map((memory) => memory.text).join("\n") ||
-              t(I18nKey.MEMORY$SELECT_FILTER, { ns: OPENHANDS_I18N_NAMESPACE })
+              (query
+                ? t(I18nKey.MEMORY$NO_RESULTS, { ns: OPENHANDS_I18N_NAMESPACE })
+                : "")
             }
           />
         )}
@@ -95,7 +100,9 @@ export function MemoryPage() {
           <MemoryCandidates
             emptyText={
               candidates.data?.map((memory) => memory.text).join("\n") ||
-              t(I18nKey.MEMORY$SELECT_FILTER, { ns: OPENHANDS_I18N_NAMESPACE })
+              (query
+                ? t(I18nKey.MEMORY$NO_RESULTS, { ns: OPENHANDS_I18N_NAMESPACE })
+                : "")
             }
             candidates={candidates.data}
             confirmLabel={t(I18nKey.MEMORY$CONFIRM, {
