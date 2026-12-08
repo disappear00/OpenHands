@@ -1,0 +1,27 @@
+services:
+  canvas:
+    image: ${CANVAS_IMAGE:?Set CANVAS_IMAGE to the published image digest}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - canvas-state:/home/openhands/.openhands
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl --noproxy '*' -fsS --max-time 4 http://127.0.0.1:8000/alive >/dev/null &&
+          curl --noproxy '*' -fsSL --max-time 4 http://127.0.0.1:8000/canvas/ >/dev/null
+      interval: 5s
+      timeout: 10s
+      start_period: 30s
+      retries: 12
+
+volumes:
+  canvas-state:
+
+networks:
+  default:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-ohcanvas
