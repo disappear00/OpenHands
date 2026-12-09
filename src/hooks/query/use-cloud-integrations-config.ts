@@ -1,28 +1,42 @@
-import { useQuery } from "@tanstack/react-query";
-import { fetchCloudIntegrationsConfig } from "#/api/cloud/settings-service.api";
-import { useActiveBackend } from "#/contexts/active-backend-context";
+import type { Provider } from "#/types/settings";
 
-/**
- * The active cloud instance's web-client config: what its settings pages
- * offer and how it is deployed. Idle on local backends; read once per backend
- * connection and shared by every caller. `enabled: false` also skips the
- * request on a cloud backend (e.g. a personal workspace).
- */
-export function useCloudIntegrationsConfig({
-  enabled = true,
-}: { enabled?: boolean } = {}) {
-  const { backend } = useActiveBackend();
+export interface LocalIntegrationsConfig {
+  providersConfigured: Provider[];
+  isJiraEnabled: boolean;
+  isJiraDcEnabled: boolean;
+  isLinearEnabled: boolean;
+  isSlackEnabled: boolean;
+  deploymentMode: null;
+  isOrgMcpServersEnabled: boolean;
+  isAgentProfilesEnabled: boolean;
+  isServiceAccountsEnabled: boolean;
+  isOauthV2LoginEnabled: boolean;
+  isModelRouterEnabled: boolean;
+  isFactoriesEnabled: boolean;
+  isCanvasAppsEnabled: boolean;
+}
 
-  return useQuery({
-    queryKey: [
-      "cloud-providers-configured",
-      backend.id,
-      backend.connectionRevision ?? 0,
-    ],
-    queryFn: fetchCloudIntegrationsConfig,
-    enabled: enabled && backend.kind === "cloud",
-    staleTime: 1000 * 60 * 5,
-    retry: false,
-    meta: { disableToast: true },
-  });
+const LOCAL_CONFIG: LocalIntegrationsConfig = {
+  providersConfigured: [],
+  isJiraEnabled: false,
+  isJiraDcEnabled: false,
+  isLinearEnabled: false,
+  isSlackEnabled: false,
+  deploymentMode: null,
+  isOrgMcpServersEnabled: false,
+  isAgentProfilesEnabled: true,
+  isServiceAccountsEnabled: false,
+  isOauthV2LoginEnabled: false,
+  isModelRouterEnabled: false,
+  isFactoriesEnabled: false,
+  isCanvasAppsEnabled: false,
+};
+
+/** Local Agent Server has no remote integrations catalog. */
+export function useCloudIntegrationsConfig(_options?: { enabled?: boolean }) {
+  return {
+    data: LOCAL_CONFIG,
+    isLoading: false,
+    isPending: false,
+  };
 }
