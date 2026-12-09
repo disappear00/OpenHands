@@ -1,19 +1,10 @@
 import { SettingsClient } from "@openhands/typescript-client/clients";
 import { isSdkHttpStatusError } from "./agent-server-compatibility";
-import { getActiveBackend } from "./backend-registry/active-store";
-import {
-  deleteCloudSecret,
-  fetchCloudSecrets,
-  saveCloudSecret,
-} from "./cloud/secrets-service.api";
 import { getAgentServerClientOptions } from "./agent-server-client-options";
 import { CustomSecretWithoutValue } from "./secrets-service.types";
 import { withRetry } from "./with-retry";
 
 async function fetchSecrets(): Promise<CustomSecretWithoutValue[]> {
-  if (getActiveBackend().backend.kind === "cloud") {
-    return withRetry(() => fetchCloudSecrets());
-  }
   const response = await withRetry(() =>
     new SettingsClient(getAgentServerClientOptions()).listSecrets(),
   );
@@ -62,10 +53,6 @@ export class SecretsService {
     value: string,
     description?: string,
   ): Promise<void> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      await saveCloudSecret({ name, value, description });
-      return;
-    }
     await withRetry(() =>
       new SettingsClient(getAgentServerClientOptions()).upsertSecret({
         name,
@@ -93,16 +80,6 @@ export class SecretsService {
     description?: string,
     value?: string,
   ): Promise<void> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      await saveCloudSecret({
-        name,
-        value,
-        description,
-        previousName: secretToEdit,
-      });
-      return;
-    }
-
     const client = new SettingsClient(getAgentServerClientOptions());
     const nextValue =
       value ?? (await withRetry(() => client.getSecret(secretToEdit)));
@@ -129,10 +106,6 @@ export class SecretsService {
    */
   static async deleteSecret(name: string): Promise<void> {
     try {
-      if (getActiveBackend().backend.kind === "cloud") {
-        await withRetry(() => deleteCloudSecret(name));
-        return;
-      }
       await withRetry(() =>
         new SettingsClient(getAgentServerClientOptions()).deleteSecret(name),
       );
