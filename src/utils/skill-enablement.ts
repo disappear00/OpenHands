@@ -3,11 +3,14 @@ import {
   SKILLS_CATALOG,
 } from "@openhands/extensions/skills";
 import type { SkillInfo } from "#/types/settings";
+import { INTERACT_AGENT_SKILL_NAME } from "#/utils/interact-agent-skill";
+
+export const MANAGED_SKILL_NAMES = [INTERACT_AGENT_SKILL_NAME] as const;
 
 /** Every skill bundled from `@openhands/extensions`, in catalog order. */
-export const CATALOG_SKILL_NAMES: readonly string[] = SKILLS_CATALOG.map(
-  (entry) => entry.name,
-);
+export const CATALOG_SKILL_NAMES: readonly string[] = [
+  ...SKILLS_CATALOG.map((entry) => entry.name),
+];
 
 const CATALOG_SKILL_NAME_SET = new Set(CATALOG_SKILL_NAMES);
 const RECOMMENDED_SKILL_NAME_SET = new Set(DEFAULT_ENABLED_SKILL_NAMES);
@@ -72,6 +75,12 @@ export function buildSkillEnablementFilter(
 
   return (skillName) => {
     if (disabled.has(skillName)) return false;
+    if (
+      MANAGED_SKILL_NAMES.includes(
+        skillName as (typeof MANAGED_SKILL_NAMES)[number],
+      )
+    )
+      return true;
     return !isPublic(skillName) || enabled.has(skillName);
   };
 }
@@ -97,6 +106,20 @@ export function toggleSkill(
   isPublic: (name: string) => boolean = isCatalogSkill,
 ): SkillEnablement {
   const allowListed = isPublic(skillName);
+  if (
+    MANAGED_SKILL_NAMES.includes(
+      skillName as (typeof MANAGED_SKILL_NAMES)[number],
+    )
+  ) {
+    return {
+      enabledSkills: enablement.enabledSkills,
+      disabledSkills: withMembership(
+        enablement.disabledSkills ?? [],
+        skillName,
+        !enabled,
+      ),
+    };
+  }
   return {
     enabledSkills: allowListed
       ? withMembership(

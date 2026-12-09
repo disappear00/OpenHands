@@ -10,7 +10,7 @@ export type CaptureSegment = { id: string; sourceId: string; sessionId: string; 
 export type CaptureReport = { id: string; sourceId: string; sessionId: string; segmentId: string | null; captureEpochId: string; status: "gap" | "uncertain" | "complete"; reason: "buffer_overflow" | "relay_exit" | "journal_overflow" | "lease_expired" | "verified_backfill"; occurredAt: string; lostRefs: SourceRef[]; coverageRefs: SourceRef[]; coveredReportIds: string[] };
 export type IngestBatch = { conversations: Conversation[]; segments: CaptureSegment[]; messages: TextMessage[]; captureReports: CaptureReport[]; streamId: string; nextCursor: string | null; syncState?: "syncing" | "ready" };
 export type IngestResult = { inserted: number; updated: number; skipped: number; acceptedCursor: string | null };
-export type SearchInput = { query: string; agentIdentityId?: string; sourceId?: string; sessionId?: string; projectId?: string; from?: string; to?: string; sort: "recent" | "relevance"; limit?: number; cursor?: string; includeArchivedBranches?: boolean; includeArchivedSegments?: boolean };
+export type SearchInput = { query: string; agentIdentityId?: string; agentName?: string; sourceId?: string; sessionId?: string; projectId?: string; from?: string; to?: string; sort: "recent" | "relevance"; limit?: number; cursor?: string; includeArchivedBranches?: boolean; includeArchivedSegments?: boolean };
 export type SearchHit = { ref: SourceRef; title: string; agentIdentity: AgentIdentity; projectId: string | null; sourceTime: string | null; capturedAt: string; text: string; branchStatus: "active" | "archived" | "unknown"; truncated: boolean };
 export type SearchPage = { hits: SearchHit[]; nextCursor: string | null; truncated: boolean };
 export type ConversationFilters = {
@@ -23,7 +23,7 @@ export type MemoryRecord = { id: string; scope: Scope; category: "preference" | 
 export type MemoryProposal = Pick<MemoryRecord, "scope" | "category" | "text" | "sourceRefs">;
 export type MemoryChange = { action: "confirm" | "edit" | "reject" | "supersede"; expectedRevision: string; text?: string; supersedesId?: string };
 export type SourceStatus = { sourceId: string; state: "paused" | "syncing" | "ready" | "unavailable" | "unsupported" | "capture_gap" | "completeness_unknown"; lastSyncAt: string | null; lastErrorCode: string | null; outstandingReportIds: string[] };
-export type Access = { tokenId: string; role: "admin" | "reader" | "source"; sourceId: string | null; sessionGrants: SessionGrant[]; allowedProjects: string[]; allowPersonal: boolean };
+export type Access = { tokenId: string; role: "admin" | "reader" | "source"; sourceId: string | null; sessionGrants: SessionGrant[]; allowedProjects: string[]; allowPersonal: boolean; allowUnmapped?: boolean };
 export type MemoryClient = {
   searchConversations(input: SearchInput, options?: { signal?: AbortSignal }): Promise<SearchPage>;
   getExcerpt(ref: SourceRef, options?: { signal?: AbortSignal }): Promise<Excerpt>;

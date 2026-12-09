@@ -137,9 +137,13 @@ describe("SkillsService.getSkillCatalog", () => {
         category: "productivity",
         license: "MIT",
       }),
+      expect.objectContaining({
+        name: "interact-agent-skill",
+        origin: "public",
+      }),
       expect.objectContaining({ name: "mine", origin: "user" }),
     ]);
-    expect(skills[1]).not.toHaveProperty("category");
+    expect(skills[2]).not.toHaveProperty("category");
   });
 
   it("falls back to the bundled catalog and user skills on an older server", async () => {
@@ -163,6 +167,7 @@ describe("SkillsService.getSkillCatalog", () => {
     // A user skill shadows the public skill of the same name.
     expect(skills.map((s) => [s.name, s.origin])).toEqual([
       ["another-public-skill", "public"],
+      ["interact-agent-skill", "public"],
       ["mine", "user"],
       ["mock-public-skill", "user"],
     ]);

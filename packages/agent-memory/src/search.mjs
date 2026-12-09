@@ -20,7 +20,7 @@ export function authorizedGrants(store, access) {
     if (!source?.enabled) continue;
     const sessions = intersectSessions(entry.sessions, source.approvedSessions);
     if (sessions.mode === "selected" && !sessions.sessionIds.length) continue;
-    grants.push({ sourceId: source.id, sessions, allowPersonal: Boolean(access.allowPersonal && source.allowPersonal), projects: access.allowedProjects.filter((id) => source.allowedProjects.includes(id)) });
+    grants.push({ sourceId: source.id, sessions, allowPersonal: Boolean(access.allowPersonal && source.allowPersonal), allowUnmapped: Boolean(access.allowUnmapped), projects: access.allowedProjects.filter((id) => source.allowedProjects.includes(id)) });
   }
   return grants;
 }
@@ -31,7 +31,7 @@ export function authorizeConversation(store, access, sourceId, sessionId) {
   if (!conversation) throw new MemoryError("FORBIDDEN");
   const grants = authorizedGrants(store, access);
   if (grants === undefined) return conversation;
-  const allowed = grants.some((grant) => grant.sourceId === sourceId && (grant.sessions.mode === "all" || grant.sessions.sessionIds.includes(sessionId)) && (conversation.scopeMapping === "personal" ? grant.allowPersonal : conversation.scopeMapping === "project" && grant.projects.includes(conversation.projectId)));
+  const allowed = grants.some((grant) => grant.sourceId === sourceId && (grant.sessions.mode === "all" || grant.sessions.sessionIds.includes(sessionId)) && (conversation.scopeMapping === "personal" ? grant.allowPersonal : conversation.scopeMapping === "project" ? grant.projects.includes(conversation.projectId) : conversation.scopeMapping === "unmapped" && grant.allowUnmapped));
   if (!allowed) throw new MemoryError("FORBIDDEN");
   return conversation;
 }
@@ -75,12 +75,12 @@ export function searchConversations(store, input, access) {
   if (!input || typeof input.query !== "string" || [...input.query].length > 1000 || !["recent", "relevance"].includes(input.sort)) throw new MemoryError("VALIDATION");
   const limit = input.limit ?? 10;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new MemoryError("VALIDATION");
-  for (const field of ["sourceId", "sessionId", "projectId", "agentIdentityId"]) if (input[field] !== undefined && !validId(input[field])) throw new MemoryError("VALIDATION");
+  for (const field of ["sourceId", "sessionId", "projectId", "agentIdentityId", "agentName"]) if (input[field] !== undefined && !validId(input[field])) throw new MemoryError("VALIDATION");
   for (const field of ["includeArchivedBranches", "includeArchivedSegments"]) if (input[field] !== undefined && typeof input[field] !== "boolean") throw new MemoryError("VALIDATION");
   const grants = authorizedGrants(store, access);
   if (grants && input.sourceId && !grants.some((grant) => grant.sourceId === input.sourceId)) throw new MemoryError("FORBIDDEN");
   if (access.role !== "admin" && input.projectId && !access.allowedProjects.includes(input.projectId)) throw new MemoryError("FORBIDDEN");
-  const filters = { query: input.query, sort: input.sort, sourceId: input.sourceId, sessionId: input.sessionId, projectId: input.projectId, agentIdentityId: input.agentIdentityId, from: date(input.from), to: date(input.to), includeArchivedSegments: Boolean(input.includeArchivedSegments), includeArchivedBranches: Boolean(input.includeArchivedBranches) };
+  const filters = { query: input.query, sort: input.sort, sourceId: input.sourceId, sessionId: input.sessionId, projectId: input.projectId, agentIdentityId: input.agentIdentityId, agentName: input.agentName, from: date(input.from), to: date(input.to), includeArchivedSegments: Boolean(input.includeArchivedSegments), includeArchivedBranches: Boolean(input.includeArchivedBranches) };
   if (filters.from && filters.to && filters.from >= filters.to) throw new MemoryError("VALIDATION");
   const fingerprint = createHash("sha256").update(JSON.stringify({ filters, grants, tokenId: access.tokenId })).digest("hex");
   const after = cursor(input.cursor, fingerprint);

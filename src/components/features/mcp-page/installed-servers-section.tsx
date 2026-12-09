@@ -75,6 +75,7 @@ export function InstalledServersSection({
           <InstalledServerCard
             key={server.id}
             server={server}
+            managed={server.id === "agent-memory"}
             onEdit={() => onEdit(server)}
             onToggleEnabled={(enabled) => onToggleEnabled(server, enabled)}
           />

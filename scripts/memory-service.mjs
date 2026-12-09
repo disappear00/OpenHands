@@ -142,7 +142,12 @@ export async function startManagedMemory(
       await service.stop();
     };
     registerShutdownHook(stop);
-    return { ready: true, url: endpoint.url, adminToken };
+    return {
+      ready: true,
+      url: endpoint.url,
+      adminToken,
+      readerCredentialFile: endpoint.readerCredentialFile ?? null,
+    };
   } catch {
     await service?.stop?.().catch(() => undefined);
     return { ready: false, url: null };

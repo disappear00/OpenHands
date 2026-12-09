@@ -1617,6 +1617,23 @@ function buildViteFrontendEnv(config) {
   if (config.memoryReady?.adminToken) {
     viteEnv.VITE_MEMORY_ADMIN_TOKEN = config.memoryReady.adminToken;
   }
+  if (config.memoryReady?.readerCredentialFile) {
+    viteEnv.VITE_MEMORY_MCP_COMMAND = process.execPath;
+    viteEnv.VITE_MEMORY_MCP_ENTRY = join(
+      projectRoot,
+      "packages",
+      "agent-memory",
+      "src",
+      "mcp",
+      "main.mjs",
+    );
+    viteEnv.VITE_MEMORY_MCP_DISCOVERY_FILE = join(
+      config.memoryLaunch.stateDir,
+      "discovery.json",
+    );
+    viteEnv.VITE_MEMORY_MCP_CREDENTIAL_FILE =
+      config.memoryReady.readerCredentialFile;
+  }
   if (config.memoryReady?.ready && config.memoryLaunch?.enabled) {
     viteEnv.VITE_MEMORY_ENDPOINT = `http://localhost:${config.ingressPort}/api/agent-memory/v1`;
   }

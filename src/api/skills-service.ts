@@ -14,6 +14,7 @@ import {
   fetchCloudSkills,
 } from "./cloud/skills-service.api";
 import { getAgentServerClientOptions } from "./agent-server-client-options";
+import { INTERACT_AGENT_SKILL } from "#/utils/interact-agent-skill";
 
 function catalogEntryToSkillInfo(entry: SkillCatalogEntry): SkillInfo {
   return {
@@ -38,6 +39,16 @@ function catalogEntryToSkillInfo(entry: SkillCatalogEntry): SkillInfo {
  * dependency and rebuilding.
  */
 const PUBLIC_SKILLS: SkillInfo[] = SKILLS_CATALOG.map(catalogEntryToSkillInfo);
+const MANAGED_SKILL_INFO: SkillInfo = {
+  name: INTERACT_AGENT_SKILL.name,
+  type: "knowledge",
+  source: "agent-memory",
+  description: INTERACT_AGENT_SKILL.description,
+  triggers: INTERACT_AGENT_SKILL.trigger.keywords,
+  content: INTERACT_AGENT_SKILL.content,
+  origin: "public",
+  is_agentskills_format: true,
+};
 
 const BUNDLED_BY_NAME = new Map(SKILLS_CATALOG.map((e) => [e.name, e]));
 
@@ -123,7 +134,12 @@ class SkillsService {
       if (!Array.isArray(skills)) {
         throw new Error("The agent server returned a malformed skill catalog.");
       }
-      return skills.map(toCatalogSkill);
+      const listed = skills.map(toCatalogSkill);
+      return [
+        ...listed.filter((skill) => skill.origin === "public"),
+        MANAGED_SKILL_INFO,
+        ...listed.filter((skill) => skill.origin !== "public"),
+      ];
     } catch (error) {
       if (!hasStatus(error, 404)) throw error;
     }
@@ -144,6 +160,7 @@ class SkillsService {
       ...PUBLIC_SKILLS.filter((skill) => !userNames.has(skill.name)).map(
         (skill) => ({ ...skill, origin: "public" as const }),
       ),
+      MANAGED_SKILL_INFO,
       ...userSkills,
     ];
   }

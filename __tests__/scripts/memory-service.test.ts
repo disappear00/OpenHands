@@ -75,6 +75,7 @@ describe("managed memory lifecycle", () => {
       ready: true,
       url: "http://127.0.0.1:18002",
       adminToken: null,
+      readerCredentialFile: null,
     });
     expect(registerShutdownHook).toHaveBeenCalledTimes(1);
     await registerShutdownHook.mock.calls[0][0]();

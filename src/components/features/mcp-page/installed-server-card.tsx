@@ -20,6 +20,7 @@ import { McpServerHealthSection } from "./mcp-server-health";
 
 interface InstalledServerCardProps {
   server: MCPServerConfig;
+  managed?: boolean;
   onEdit: () => void;
   onToggleEnabled: (enabled: boolean) => void;
 }
@@ -48,6 +49,7 @@ function getServerDetailLine(server: MCPServerConfig): string {
 
 export function InstalledServerCard({
   server,
+  managed = false,
   onEdit,
   onToggleEnabled,
 }: InstalledServerCardProps) {
@@ -72,10 +74,10 @@ export function InstalledServerCard({
     <div
       data-testid="mcp-server-item"
       data-server-id={server.id}
-      role="button"
-      tabIndex={0}
-      onClick={onEdit}
-      onKeyDown={handleKeyDown}
+      role={managed ? undefined : "button"}
+      tabIndex={managed ? undefined : 0}
+      onClick={managed ? undefined : onEdit}
+      onKeyDown={managed ? undefined : handleKeyDown}
       aria-label={t(I18nKey.MCP$EDIT_SERVER_ARIA, { name: title })}
       className={cn(
         "flex min-h-33 flex-col overflow-hidden p-4 text-left",
@@ -95,7 +97,12 @@ export function InstalledServerCard({
               <h3 className="truncate text-sm font-semibold" title={title}>
                 {title}
               </h3>
-              <p className="mt-0.5 text-xs text-tertiary-alt">{transport}</p>
+              <p className="mt-0.5 text-xs text-tertiary-alt">
+                {transport}
+                {managed
+                  ? ` · ${t(I18nKey.MCP$MANAGED_IN_SETTINGS_TITLE)}`
+                  : ""}
+              </p>
             </div>
             {/* Enable/disable, not remove: a disabled server keeps its full
                 configuration (secrets included) and is simply withheld from

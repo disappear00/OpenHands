@@ -1607,7 +1607,10 @@ describe("buildStartConversationRequestWithEncryptedSettings", () => {
         ReturnType<typeof AgentProfilesService.getProfile>
       >);
 
-      expect(skillNames(await launch())).toEqual([second.name]);
+      expect(skillNames(await launch())).toEqual([
+        second.name,
+        "interact-agent-skill",
+      ]);
     });
 
     it("falls back to the settings lists when there is no default profile", async () => {
@@ -1615,7 +1618,10 @@ describe("buildStartConversationRequestWithEncryptedSettings", () => {
         new HttpError(404, "Not Found"),
       );
 
-      expect(skillNames(await launch())).toEqual([first.name]);
+      expect(skillNames(await launch())).toEqual([
+        first.name,
+        "interact-agent-skill",
+      ]);
     });
 
     it("uses the settings selection when the default profile is ACP", async () => {
@@ -1623,7 +1629,10 @@ describe("buildStartConversationRequestWithEncryptedSettings", () => {
         profile: { agent_kind: "acp" },
       } as Awaited<ReturnType<typeof AgentProfilesService.getProfile>>);
 
-      expect(skillNames(await launch())).toEqual([first.name]);
+      expect(skillNames(await launch())).toEqual([
+        first.name,
+        "interact-agent-skill",
+      ]);
     });
 
     it.each([new HttpError(500, "Server error"), new Error("Network error")])(

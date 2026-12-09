@@ -142,7 +142,7 @@ export function createMemoryClient(options) {
   return Object.freeze({
     async searchConversations(input, options = {}) {
       if (!object(input) || !string(input.query) || !["recent", "relevance"].includes(input.sort)) throw new MemoryError("VALIDATION");
-      for (const field of ["sourceId", "sessionId", "projectId", "agentIdentityId"]) if (input[field] !== undefined && !id(input[field])) throw new MemoryError("VALIDATION");
+      for (const field of ["sourceId", "sessionId", "projectId", "agentIdentityId", "agentName"]) if (input[field] !== undefined && !id(input[field])) throw new MemoryError("VALIDATION");
       return request("/conversations/search", input, pageValid, "POST", options.signal);
     },
     async getExcerpt(ref, options = {}) {

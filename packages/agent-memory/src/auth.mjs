@@ -74,6 +74,16 @@ export function createMemoryAuth({ credentialDir, now = Date.now }) {
     }
     return addToken({ role: input.role, sourceId: input.role === "source" ? input.sourceId : null, sessionGrants: input.sessionGrants, allowedProjects: input.allowedProjects, allowPersonal: input.allowPersonal });
   }
+  function issueManagedReader(sourceId) {
+    if (!id(sourceId)) throw new MemoryError("VALIDATION");
+    const access = { role: "reader", sourceId: null, sessionGrants: [{ sourceId, sessions: { mode: "all" } }], allowedProjects: [], allowPersonal: false, allowUnmapped: true };
+    const existing = state.tokens.find((entry) => entry.access?.role === "reader" && JSON.stringify(entry.access?.sessionGrants) === JSON.stringify(access.sessionGrants) && !entry.access?.allowedProjects?.length && entry.access?.allowPersonal === false);
+    if (existing && existing.access?.allowUnmapped === true) {
+      const credentialFile = tokenPath(existing.tokenId);
+      if (existsSync(credentialFile)) return { ...JSON.parse(readFileSync(credentialFile, "utf8")), tokenId: existing.tokenId, credentialFile };
+    }
+    return addToken(access);
+  }
 
   function revoke(admin, tokenId) {
     if (admin?.role !== "admin") throw new MemoryError("FORBIDDEN", 403);
@@ -96,5 +106,5 @@ export function createMemoryAuth({ credentialDir, now = Date.now }) {
     rotatePairingCode();
   }
 
-  return Object.freeze({ statePath, pairCodePath, authenticate, pair, issueToken, revoke, rotatePairingCode, resetAuth });
+  return Object.freeze({ statePath, pairCodePath, authenticate, pair, issueToken, issueManagedReader, revoke, rotatePairingCode, resetAuth });
 }

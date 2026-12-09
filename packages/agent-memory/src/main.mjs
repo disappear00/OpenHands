@@ -59,6 +59,7 @@ export async function main(argv = process.argv.slice(2)) {
   const config = options(argv);
   ownedDirectory(config.stateDir);
   const store = openMemoryStore({ databasePath: join(config.stateDir, "memory.sqlite") });
+  let readerCredential;
   try {
     // Acquire the store instance lease before touching authentication state.
     const auth = createMemoryAuth({ credentialDir: join(config.stateDir, "credentials") });
@@ -72,11 +73,12 @@ export async function main(argv = process.argv.slice(2)) {
     if (config.agentServerUrl && config.agentServerKey) {
       const source = buildCollectorSource({ id: config.sourceId, agentServerUrl: config.agentServerUrl, allowedProjects: config.allowedProjects, allowPersonal: config.allowPersonal, approvedRoots: config.approvedRoots });
       store.setSource(source);
+      readerCredential = auth.issueManagedReader(source.id);
       const agentClient = createAgentServerClient({ host: config.agentServerUrl, apiKey: config.agentServerKey });
       collector = startCollectors({ sources: [source], store, connectors: { agent_server: (input) => syncAgentServer({ ...input, source, client: agentClient }) }, intervalMs: 5000, signal: new AbortController().signal });
     }
     const api = await startMemoryServer({ store, auth, host: "127.0.0.1", port: config.port, allowedOrigins: config.allowedOrigins });
-    const ready = { type: "ready", url: api.url, protocolVersion: 1, pairCodePath: auth.pairCodePath };
+    const ready = { type: "ready", url: api.url, protocolVersion: 1, pairCodePath: auth.pairCodePath, readerCredentialFile: readerCredential?.credentialFile ?? null };
     writeFileSync(join(config.stateDir, "discovery.json"), JSON.stringify({ url: api.url, protocolVersion: 1 }), { mode: 0o600 });
     console.log(JSON.stringify(ready));
     if (process.send) process.send(ready);

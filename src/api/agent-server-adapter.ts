@@ -14,6 +14,7 @@ import type {
 } from "@openhands/typescript-client";
 import { ServerClient } from "@openhands/typescript-client/clients";
 import { SKILLS_CATALOG } from "@openhands/extensions/skills";
+import { INTERACT_AGENT_SKILL } from "#/utils/interact-agent-skill";
 import { DEFAULT_SETTINGS } from "#/services/settings";
 import { ExecutionStatus } from "#/types/agent-server/core";
 import {
@@ -956,7 +957,7 @@ interface BundledSkill {
  * Skills with no triggers get `trigger: null` (always-active / on-demand).
  */
 function buildBundledSkills(): BundledSkill[] {
-  return SKILLS_CATALOG.map((entry) => {
+  const catalogSkills = SKILLS_CATALOG.map((entry) => {
     const trigger: BundledSkill["trigger"] =
       entry.triggers?.length > 0
         ? { type: "keyword", keywords: entry.triggers }
@@ -980,6 +981,7 @@ function buildBundledSkills(): BundledSkill[] {
       ...(entry.compatibility ? { compatibility: entry.compatibility } : {}),
     };
   });
+  return [...catalogSkills, INTERACT_AGENT_SKILL];
 }
 
 function buildAgentContext(

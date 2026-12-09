@@ -11,7 +11,8 @@ import {
   pickFirstNumber,
   pickNullableString,
 } from "#/utils/settings-value-pickers";
-import { parseMcpConfig } from "#/utils/mcp-config";
+import { getMcpServerEnabled, parseMcpConfig } from "#/utils/mcp-config";
+import { buildMemoryMcpConfig } from "#/utils/memory-mcp-config";
 
 export const getErrorStatus = (error: unknown): number | undefined => {
   if (typeof error === "object" && error !== null && "status" in error) {
@@ -125,8 +126,51 @@ export const getSettingsQueryFn = async (
     throw new Error(`Unsupported settings scope: ${scope}`);
   }
 
-  const settings = await SettingsService.getSettings();
-  return normalizeSettingsResponse(settings);
+  const settings = normalizeSettingsResponse(
+    await SettingsService.getSettings(),
+  );
+  const command = import.meta.env.VITE_MEMORY_MCP_COMMAND;
+  const entry = import.meta.env.VITE_MEMORY_MCP_ENTRY;
+  const discoveryFile = import.meta.env.VITE_MEMORY_MCP_DISCOVERY_FILE;
+  const credentialFile = import.meta.env.VITE_MEMORY_MCP_CREDENTIAL_FILE;
+  const existingMemory = settings.mcp_config?.["agent-memory"];
+  const managedArgs = [
+    entry,
+    "--discovery-file",
+    discoveryFile,
+    "--credential-file",
+    credentialFile,
+  ];
+  const managedNeedsUpdate =
+    existingMemory &&
+    (existingMemory.transport !== "stdio" ||
+      existingMemory.command !== command ||
+      JSON.stringify(existingMemory.args ?? []) !==
+        JSON.stringify(managedArgs));
+  if (
+    command &&
+    entry &&
+    discoveryFile &&
+    credentialFile &&
+    (!existingMemory || managedNeedsUpdate)
+  ) {
+    const memory = buildMemoryMcpConfig({
+      command,
+      args: [entry],
+      discoveryFile,
+      credentialFile,
+    });
+    if (existingMemory && getMcpServerEnabled(existingMemory) === false) {
+      (
+        memory["agent-memory"] as (typeof memory)["agent-memory"] & {
+          enabled?: boolean;
+        }
+      ).enabled = false;
+    }
+    await SettingsService.patchMcpConfig(memory);
+    return { ...settings, mcp_config: { ...settings.mcp_config, ...memory } };
+  }
+  return settings;
 };
 
 export const useSettings = (scope: SettingsScope = "personal") => {

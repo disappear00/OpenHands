@@ -221,7 +221,7 @@ export function openMemoryStore({ databasePath }) {
     return parse(statement("SELECT data FROM messages WHERE source_id=? AND session_id=? AND segment_id=? AND message_id=? AND revision=?").get(...key(ref), ref.revision));
   }
 
-  function findMessages({ query = "", sourceId, sessionId, segmentId, messageId, projectId, agentIdentityId, includeArchivedSegments = false, includeArchivedBranches = false, limit = 100, grants, from, to, after, sort = "recent" } = {}) {
+  function findMessages({ query = "", sourceId, sessionId, segmentId, messageId, projectId, agentIdentityId, agentName, includeArchivedSegments = false, includeArchivedBranches = false, limit = 100, grants, from, to, after, sort = "recent" } = {}) {
     if (typeof query !== "string" || !Number.isInteger(limit) || limit < 1 || limit > 1000) throw new MemoryError("VALIDATION");
     if (grants?.length === 0) return [];
     const clauses = [];
@@ -242,6 +242,7 @@ export function openMemoryStore({ databasePath }) {
     }
     if (projectId !== undefined) { clauses.push("json_extract(c.data,'$.projectId')=?"); args.push(projectId); }
     if (agentIdentityId !== undefined) { clauses.push("coalesce(json_extract(c.data,'$.agentIdentity.id'),json_extract(origin.data,'$.agentIdentity.id'))=?"); args.push(agentIdentityId); }
+    if (agentName !== undefined) { clauses.push("coalesce(json_extract(c.data,'$.agentIdentity.name'),json_extract(origin.data,'$.agentIdentity.name'))=?"); args.push(agentName); }
     const time = "coalesce(json_extract(m.data,'$.sourceTime'),json_extract(m.data,'$.capturedAt'))";
     if (from) { clauses.push(`${time}>=?`); args.push(from); }
     if (to) { clauses.push(`${time}<?`); args.push(to); }
@@ -257,6 +258,7 @@ export function openMemoryStore({ databasePath }) {
         }
         const scopes = [];
         if (grant.allowPersonal) scopes.push("json_extract(c.data,'$.scopeMapping')='personal'");
+        if (grant.allowUnmapped) scopes.push("json_extract(c.data,'$.scopeMapping')='unmapped'");
         if (grant.projects.length) {
           scopes.push(`(json_extract(c.data,'$.scopeMapping')='project' AND json_extract(c.data,'$.projectId') IN (${grant.projects.map(() => "?").join(",")}))`);
           values.push(...grant.projects);
