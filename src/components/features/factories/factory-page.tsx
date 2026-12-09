@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Pencil, Plus, ScrollText, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import { useNavigation } from "#/context/navigation-context";
@@ -17,19 +17,13 @@ import { KebabMenu } from "#/components/features/automations/kebab-menu";
 import { AddAutomationsModal } from "#/components/features/factories/add-automations-modal";
 import { FactoryNameModal } from "#/components/features/factories/factory-name-modal";
 import { BackNavButton } from "#/components/shared/buttons/back-nav-button";
-import { WorklogPanel } from "#/components/features/factories/worklog/worklog-panel";
-import {
-  FACTORIES_PATH,
-  factoryPath,
-  factoryWorklogsPath,
-} from "#/constants/factories";
+import { FACTORIES_PATH, factoryPath } from "#/constants/factories";
 import {
   useDeleteFactory,
   useFactory,
   useFactoriesSupported,
   useRenameFactory,
 } from "#/hooks/query/use-factories";
-import { useWorklogsSupported } from "#/hooks/query/use-worklogs";
 import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
 import { getApiErrorMessage } from "#/utils/api-error-message";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
@@ -44,18 +38,12 @@ export function requireAutomationInterface() {
   return null;
 }
 
-export type FactorySection = "automations" | "worklogs";
-
 /**
  * A factory's page: the sub-page navigation around one section. The routes
  * render this rather than each other, because React Router wraps a route
  * module's default export and drops any props passed to it.
  */
-export function FactoryPage({
-  section = "automations",
-}: {
-  section?: FactorySection;
-}) {
+export function FactoryPage() {
   const { t } = useTranslation("openhands");
   const { factoryId = "" } = useParams();
   const { canManage, isLoading: isPermissionsLoading } =
@@ -76,9 +64,6 @@ export function FactoryPage({
     refetch,
   } = useFactory(factoryId, { enabled: isSupported });
 
-  const { isLoading: isWorklogsLoading, isSupported: isWorklogsSupported } =
-    useWorklogsSupported();
-
   const navItems = useMemo<SubPageNavItem[]>(
     () => [
       {
@@ -87,18 +72,8 @@ export function FactoryPage({
         Icon: AutomationsIcon,
         testId: "factory-navigation-automations",
       },
-      ...(isWorklogsSupported
-        ? [
-            {
-              to: factoryWorklogsPath(factoryId),
-              label: t(I18nKey.WORKLOGS$NAV_LABEL),
-              Icon: ScrollText,
-              testId: "factory-navigation-worklogs",
-            },
-          ]
-        : []),
     ],
-    [factoryId, isWorklogsSupported, t],
+    [factoryId, t],
   );
 
   const backLink = (
@@ -116,11 +91,7 @@ export function FactoryPage({
     </div>
   );
 
-  if (
-    isCapabilitiesLoading ||
-    (isSupported && isFactoryLoading) ||
-    (section === "worklogs" && isWorklogsLoading)
-  ) {
+  if (isCapabilitiesLoading || (isSupported && isFactoryLoading)) {
     return renderPlain(<AutomationCardSkeleton />);
   }
   if (!isSupported) {
@@ -158,15 +129,6 @@ export function FactoryPage({
     });
 
   const renderSection = () => {
-    if (section === "worklogs") {
-      return isWorklogsSupported ? (
-        <WorklogPanel factoryId={factory.id} />
-      ) : (
-        <p data-testid="worklogs-unsupported" className="text-sm text-muted">
-          {t(I18nKey.WORKLOGS$UNSUPPORTED)}
-        </p>
-      );
-    }
     return <AutomationsDashboard factoryId={factory.id} embedded />;
   };
 
@@ -231,12 +193,9 @@ export function FactoryPage({
         automationName={factory.name}
         isOpen={isDeleteOpen}
         title={t(I18nKey.FACTORIES$DELETE_TITLE)}
-        message={t(
-          isWorklogsSupported
-            ? I18nKey.FACTORIES$DELETE_CONFIRM_WORKLOGS_MESSAGE
-            : I18nKey.FACTORIES$DELETE_CONFIRM_MESSAGE,
-          { name: factory.name },
-        )}
+        message={t(I18nKey.FACTORIES$DELETE_CONFIRM_MESSAGE, {
+          name: factory.name,
+        })}
         confirmTestId="factory-delete-confirm"
         isConfirming={deleteFactory.isPending}
         onConfirm={handleDelete}

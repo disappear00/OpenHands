@@ -6,5 +6,5 @@ import {
 export const clientLoader = requireAutomationInterface;
 
 export default function FactoryDetail() {
-  return <FactoryPage section="automations" />;
+  return <FactoryPage />;
 }
