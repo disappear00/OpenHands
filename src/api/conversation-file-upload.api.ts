@@ -1,9 +1,7 @@
 import { assertActiveEnvironment } from "#/utils/assert-active-environment";
 import { RemoteWorkspace } from "@openhands/typescript-client/workspace/remote-workspace";
-import { ConversationClient } from "@openhands/typescript-client/clients";
 import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
-import { batchGetCloudConversations } from "#/api/cloud/conversation-service.api";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
 import type { FileUploadSuccessResponse } from "#/api/open-hands.types";
 import {
@@ -20,9 +18,8 @@ export interface ConversationRuntimeContext {
 }
 
 /**
- * Resolve the sandbox runtime URL + session key needed for file upload and
- * send-event calls. Cloud conversations only exist on the provisioned runtime,
- * not on the bundled local agent-server.
+ * Resolve the runtime URL + session key needed for file upload and send-event
+ * calls when a conversation supplies them.
  */
 export async function resolveConversationRuntime(
   conversationId: string,
@@ -39,37 +36,11 @@ export async function resolveConversationRuntime(
     };
   }
 
-  if (getActiveBackend().backend.kind === "cloud") {
-    const [conversation] = await batchGetCloudConversations([conversationId]);
-    return {
-      conversationUrl: conversation?.conversation_url?.trim() ?? null,
-      sessionApiKey: conversation?.session_api_key?.trim() ?? null,
-    };
-  }
-
   return { conversationUrl: null, sessionApiKey: null };
 }
 
-function requireCloudRuntime(
-  runtime: ConversationRuntimeContext,
-): ConversationRuntimeContext & {
-  conversationUrl: string;
-  sessionApiKey: string;
-} {
-  if (!runtime.conversationUrl || !runtime.sessionApiKey) {
-    throw new Error(
-      "Conversation sandbox is still starting. Wait for it to finish, then try again.",
-    );
-  }
-  return {
-    conversationUrl: runtime.conversationUrl,
-    sessionApiKey: runtime.sessionApiKey,
-  };
-}
-
 /**
- * Upload attachments into the conversation workspace. Local conversations use
- * the bundled agent-server; cloud conversations target the provisioned runtime.
+ * Upload attachments into the conversation workspace through the Agent Server.
  */
 export async function uploadFilesToConversation(
   conversationId: string,
@@ -81,9 +52,6 @@ export async function uploadFilesToConversation(
     conversationId,
     currentConversation,
   );
-  assertActiveEnvironment(environment);
-  const isCloud = environment.backend.kind === "cloud";
-
   const sessionApiKey =
     currentConversation?.id === conversationId
       ? (currentConversation.session_api_key ?? runtime.sessionApiKey)
@@ -92,34 +60,6 @@ export async function uploadFilesToConversation(
     currentConversation?.id === conversationId
       ? (currentConversation.conversation_url ?? runtime.conversationUrl)
       : runtime.conversationUrl;
-
-  if (isCloud) {
-    const cloudRuntime = requireCloudRuntime({
-      conversationUrl,
-      sessionApiKey,
-    });
-    const conversation = await new ConversationClient(
-      getAgentServerClientOptions({ conversationId, ...cloudRuntime }),
-    ).getConversation(conversationId);
-    assertActiveEnvironment(environment);
-    const workspace = conversation.workspace;
-    if (
-      !workspace ||
-      typeof workspace !== "object" ||
-      !("working_dir" in workspace) ||
-      typeof workspace.working_dir !== "string" ||
-      !workspace.working_dir.trim()
-    ) {
-      throw new Error("Conversation workspace is unavailable.");
-    }
-    return uploadFilesToRuntime({
-      conversationId,
-      files,
-      workingDir: workspace.working_dir,
-      conversationUrl: cloudRuntime.conversationUrl,
-      sessionApiKey: cloudRuntime.sessionApiKey,
-    });
-  }
 
   const workingDir = await resolveConversationUploadWorkingDir(
     conversationId,
