@@ -39,12 +39,8 @@ import {
   batchGetCloudConversations,
   createCloudAppConversation,
   deleteCloudConversation,
-  downloadCloudConversation,
   getCloudAppConversationStartTask,
-  readCloudConversationFile,
   searchCloudConversations,
-  updateCloudConversationPublicFlag,
-  updateCloudConversationRepository,
   updateCloudConversationTags,
   updateCloudConversationTitle,
 } from "../cloud/conversation-service.api";
@@ -1162,10 +1158,6 @@ class AgentServerConversationService {
   ): Promise<(AppConversation | null)[]> {
     if (ids.length === 0) return [];
 
-    if (!client && getActiveBackend().backend.kind === "cloud") {
-      return batchGetCloudConversations(ids);
-    }
-
     const data: unknown = await (
       client ?? new ConversationClient(getAgentServerClientOptions())
     ).getConversations<DirectConversationInfo>(ids);
@@ -1176,13 +1168,10 @@ class AgentServerConversationService {
   }
 
   static async updateConversationPublicFlag(
-    conversationId: string,
-    isPublic: boolean,
+    _conversationId: string,
+    _isPublic: boolean,
   ): Promise<AppConversation> {
-    if (getActiveBackend().backend.kind !== "cloud") {
-      throw new Error("Public sharing requires a cloud backend.");
-    }
-    return updateCloudConversationPublicFlag(conversationId, isPublic);
+    throw new Error("Public sharing is not available in local mode.");
   }
 
   static async updateConversationRepository(
@@ -1192,26 +1181,6 @@ class AgentServerConversationService {
     gitProvider?: Provider | null,
     gitProviderId?: number | null,
   ): Promise<AppConversation> {
-    // Cloud conversations keep the repository on the server, so other
-    // browsers and server features see it. Best effort: an older server can
-    // reject some names (e.g. Azure DevOps org/project/repo), and Connect Repo
-    // must still work, so a failure keeps the local selection only.
-    if (getActiveBackend().backend.kind === "cloud") {
-      try {
-        await updateCloudConversationRepository(
-          conversationId,
-          repository,
-          branch ?? null,
-          gitProvider ?? null,
-          gitProviderId,
-        );
-      } catch (error) {
-        console.warn(
-          `Failed to save the repository of conversation ${conversationId}`,
-          error,
-        );
-      }
-    }
     if (repository) {
       // The previous id belongs to the previous repository, so drop it.
       const { git_provider_id: _previous, ...existing } =
@@ -1236,17 +1205,6 @@ class AgentServerConversationService {
     conversationId: string,
     filePath?: string,
   ): Promise<string> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      // Cloud exposes a per-conversation file endpoint; the sandbox
-      // working dir is fixed (`/workspace/project`), so PLAN.md lives at
-      // a known absolute path. Mirrors OpenHands' readConversationFile.
-      const path = requirePathInsideDirectory(
-        filePath ?? "/workspace/project/.agents_tmp/PLAN.md",
-        "/workspace/project",
-      );
-      return readCloudConversationFile(conversationId, path);
-    }
-
     const workingDir = await this.resolveConversationWorkingDir(conversationId);
     const path = requirePathInsideDirectory(
       filePath ?? `${workingDir}/.agents_tmp/PLAN.md`,
@@ -1258,10 +1216,6 @@ class AgentServerConversationService {
   }
 
   static async downloadConversation(conversationId: string): Promise<Blob> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return downloadCloudConversation(conversationId);
-    }
-
     return new FileClient(getAgentServerClientOptions()).downloadTrajectory(
       conversationId,
     );
