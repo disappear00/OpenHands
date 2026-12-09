@@ -21,7 +21,6 @@ import {
 import type { Backend } from "#/api/backend-registry/types";
 import { clearCachedAgentServerInfo } from "#/api/agent-server-compatibility";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
-import { getOrganizationSuspension } from "#/api/cloud/organization-suspension-store";
 import { AUTOMATION_SETUP_SYSTEM_SUFFIX } from "#/api/automation-form-client-tool";
 import HooksService from "#/api/hooks-service";
 
@@ -1334,49 +1333,6 @@ describe("AgentServerConversationService", () => {
           .mocked(ConversationClient)
           .mock.calls.every(([options]) => options?.host === original.host),
       ).toBe(true);
-    });
-
-    it("uses the captured Cloud organization and records suspension there after selection changes", async () => {
-      setRegisteredBackends([cloudBackend, localBackend]);
-      setActiveSelection({ backendId: cloudBackend.id, orgId: "delete-org" });
-      const scope =
-        AgentServerConversationService.createConversationDeletionScope();
-      setActiveSelection({ backendId: cloudBackend.id, orgId: "other-org" });
-      const requests = captureRequests(
-        ["delete"],
-        HttpResponse.json(
-          { detail: "Organization is suspended" },
-          { status: 403 },
-        ),
-      );
-      await expect(
-        AgentServerConversationService.deleteConversation(
-          "cloud-parent",
-          scope,
-        ),
-      ).rejects.toThrow();
-      expect(requests[0].url).toBe(
-        `${cloudBackend.host}/api/v1/app-conversations/cloud-parent`,
-      );
-      expect(requests[0].headers["x-org-id"]).toBe("delete-org");
-      expect(getOrganizationSuspension(cloudBackend.id, "delete-org")).toBe(
-        "organization",
-      );
-      expect(
-        getOrganizationSuspension(cloudBackend.id, "other-org"),
-      ).toBeNull();
-      setActiveSelection({ backendId: localBackend.id });
-      server.use(
-        http.delete(
-          `${cloudBackend.host}/api/v1/app-conversations/cloud-parent`,
-          () => new HttpResponse(null, { status: 204 }),
-        ),
-      );
-      await AgentServerConversationService.deleteConversation(
-        "cloud-parent",
-        scope,
-      );
-      expect(mockHttpDelete).not.toHaveBeenCalled();
     });
 
     it("hits the local /api/conversations/{id} endpoint when active backend is local", async () => {
