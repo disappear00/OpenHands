@@ -51,9 +51,6 @@ const CommandMenu = React.lazy(() =>
     default: m.CommandMenu,
   })),
 );
-const SuperAdminSetupGuide = React.lazy(
-  () => import("#/components/features/setup-guide/super-admin-setup-guide"),
-);
 
 /**
  * The macOS desktop app hides its title bar ("hiddenInset"), leaving the
@@ -235,9 +232,7 @@ function MainAppContent() {
             <EnvironmentSwitchOverlay />
             <CommandMenu />
           </React.Suspense>
-          <React.Suspense fallback={null}>
-            <SuperAdminSetupGuide />
-          </React.Suspense>
+          <React.Suspense fallback={null}></React.Suspense>
           {showOnboardingPreview ? <OnboardingHost /> : null}
         </SidebarMobileNavProvider>
       </CanvasExtensionsRuntimeProvider>
