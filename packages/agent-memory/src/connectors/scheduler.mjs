@@ -1,4 +1,5 @@
 import { MemoryError } from "../client.mjs";
+import { isWithinApprovedRoot } from "../path-authorization.mjs";
 
 const STREAM = "agent-server-reconcile";
 const BACKOFF = [5000, 10000, 30000];
@@ -31,7 +32,7 @@ export function startCollectors({ sources, store, connectors, intervalMs = 5000,
       const current = store.getSource(source.id);
       if (!current?.enabled) throw new MemoryError("FORBIDDEN");
       for (const conversation of batch.conversations) {
-        if (!current.approvedRoots.includes(conversation.cwd) || (conversation.scopeMapping === "project" && !current.allowedProjects.includes(conversation.projectId)) || (conversation.scopeMapping === "personal" && !current.allowPersonal)) throw new MemoryError("FORBIDDEN");
+        if (!isWithinApprovedRoot(current.approvedRoots, conversation.cwd) || (conversation.scopeMapping === "project" && !current.allowedProjects.includes(conversation.projectId)) || (conversation.scopeMapping === "personal" && !current.allowPersonal)) throw new MemoryError("FORBIDDEN");
       }
       store.ingest(source.id, batch);
       const now = Date.now();

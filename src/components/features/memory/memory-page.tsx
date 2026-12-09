@@ -11,6 +11,7 @@ import { useMemorySearch } from "#/hooks/query/use-memory-search";
 import { useMemories } from "#/hooks/query/use-memories";
 import { useMemoryCandidates } from "#/hooks/query/use-memory-candidates";
 import { useMemoryActions } from "#/hooks/mutation/use-memory-actions";
+import { bootstrapManagedMemorySession } from "#/api/memory-service/memory-service.api";
 
 const TABS = ["history", "memories", "candidates", "sources"] as const;
 type MemoryTab = (typeof TABS)[number];
@@ -22,6 +23,7 @@ const TAB_KEYS = {
 } as const;
 
 export function MemoryPage() {
+  bootstrapManagedMemorySession(import.meta.env.VITE_MEMORY_ADMIN_TOKEN);
   const { t } = i18n;
   const [tab, setTab] = useState<MemoryTab>("history");
   const status = useMemoryStatus();

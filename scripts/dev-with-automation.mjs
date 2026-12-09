@@ -541,6 +541,10 @@ async function buildConfig(args, env = process.env) {
     memoryLaunch.agentServerUrl = `http://127.0.0.1:${preferredBackendPort}`;
     memoryLaunch.agentServerKey = sessionApiKey;
     memoryLaunch.approvedRoots = [safeConfig.workingDir];
+    memoryLaunch.allowedOrigins = [
+      `http://localhost:${preferredIngressPort}`,
+      `http://127.0.0.1:${preferredIngressPort}`,
+    ];
   }
 
   if (isPublic) {
@@ -1610,6 +1614,12 @@ function buildViteFrontendEnv(config) {
     VITE_BIND_HOST: config.bindHost,
     VITE_MEMORY_ENABLED: config.memoryLaunch?.enabled ? "true" : "false",
   };
+  if (config.memoryReady?.adminToken) {
+    viteEnv.VITE_MEMORY_ADMIN_TOKEN = config.memoryReady.adminToken;
+  }
+  if (config.memoryReady?.ready && config.memoryLaunch?.enabled) {
+    viteEnv.VITE_MEMORY_ENDPOINT = `http://localhost:${config.ingressPort}/api/agent-memory/v1`;
+  }
   if (config.viteWorkingDir) {
     viteEnv.VITE_WORKING_DIR = config.viteWorkingDir;
   }
@@ -2066,6 +2076,10 @@ async function main(options = {}) {
             launch.agentServerKey,
             "--agent-root",
             ...(launch.approvedRoots ?? []),
+            ...(launch.allowedOrigins ?? []).flatMap((origin) => [
+              "--allowed-origin",
+              origin,
+            ]),
           ],
           { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
         );
@@ -2078,7 +2092,7 @@ async function main(options = {}) {
                 const message = JSON.parse(line);
                 if (message.type === "ready" && !resolved) {
                   resolved = true;
-                  launch.onReady({ url: message.url });
+                  launch.onReady(message);
                   resolveReady();
                 }
               } catch {

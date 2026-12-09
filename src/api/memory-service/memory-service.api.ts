@@ -8,6 +8,19 @@ export const MEMORY_ADMIN_TOKEN_KEY = "openhands-memory-admin-token";
 export const MEMORY_SERVICE_ENDPOINT =
   import.meta.env.VITE_MEMORY_ENDPOINT ?? "http://127.0.0.1:18002";
 
+type MemorySessionStorage = Pick<Storage, "getItem" | "setItem">;
+
+export function bootstrapManagedMemorySession(
+  token: string | undefined,
+  storage?: MemorySessionStorage | null,
+): void {
+  if (!token) return;
+  const target =
+    storage ?? (typeof sessionStorage === "undefined" ? null : sessionStorage);
+  if (!target) return;
+  target.setItem(MEMORY_ADMIN_TOKEN_KEY, token);
+}
+
 export class MemoryServiceAuthError extends Error {
   constructor() {
     super("Memory service pairing is required.");

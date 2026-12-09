@@ -1,5 +1,6 @@
 import { ConversationClient, AgentProfilesClient } from "@openhands/typescript-client/clients";
 import { MemoryError } from "../client.mjs";
+import { isWithinApprovedRoot } from "../path-authorization.mjs";
 
 const STREAM = "agent-server-reconcile";
 const configuredClients = new WeakSet();
@@ -46,7 +47,7 @@ export async function syncAgentServer({ source, client, cursor, signal, scopeFor
   const roots = new Map();
   const authorize = (sessionId) => {
     const current = getCurrentSource();
-    if (!current?.enabled || current.id !== source.id || current.kind !== source.kind || current.connectionId !== source.connectionId || (sessionId && (!approved(current, sessionId) || !current.approvedRoots.includes(roots.get(sessionId))))) throw new MemoryError("FORBIDDEN");
+    if (!current?.enabled || current.id !== source.id || current.kind !== source.kind || current.connectionId !== source.connectionId || (sessionId && (!approved(current, sessionId) || !isWithinApprovedRoot(current.approvedRoots, roots.get(sessionId))))) throw new MemoryError("FORBIDDEN");
   };
   const call = async (method, ...args) => {
     check();
@@ -74,7 +75,7 @@ export async function syncAgentServer({ source, client, cursor, signal, scopeFor
         conversationsSeen.add(info.id);
         if (!remaining || !approved(source, info.id)) continue;
         const cwd = info.workspace?.working_dir;
-        if (typeof cwd !== "string" || !source.approvedRoots.includes(cwd)) continue;
+        if (typeof cwd !== "string" || !isWithinApprovedRoot(source.approvedRoots, cwd)) continue;
         roots.set(info.id, cwd);
         const selectedScope = scopeForConversation ? scopeForConversation(info) : source.scopeMappings?.find((mapping) => mapping.root === cwd)?.scope;
         if (selectedScope && !(selectedScope.kind === "personal" ? source.allowPersonal : selectedScope.kind === "project" && source.allowedProjects.includes(selectedScope.projectId))) throw new MemoryError("FORBIDDEN");

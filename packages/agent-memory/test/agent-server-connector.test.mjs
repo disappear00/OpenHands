@@ -88,6 +88,29 @@ test("source session and root approval are checked before fetching private event
   assert.equal(f.requests.some((request) => request.path.includes("/private/") || request.path.includes("/wrong-root/")), false);
 });
 
+test("approved roots include conversation workspaces below the approved directory", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const f = await fixture(t, (url) => {
+    if (url.pathname.endsWith("/conversations/search")) {
+      return {
+        items: [{
+          ...conversation("session-child"),
+          workspace: {
+            kind: "LocalWorkspace",
+            working_dir: "/approved/session-child",
+          },
+        }],
+        next_page_id: null,
+      };
+    }
+    return { items: [message("child-message", "captured child workspace")], next_page_id: null };
+  });
+
+  const batch = await syncAgentServer({ source: f.source, client: f.client, cursor: null });
+  assert.deepEqual(batch.conversations.map((item) => item.sessionId), ["session-child"]);
+  assert.deepEqual(batch.messages.map((item) => item.text), ["captured child workspace"]);
+});
+
 test("missing stable published identity and pagination cycles fail closed", async (t) => {
   const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
   const missing = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("session-a")], next_page_id: null } : { items: [{ ...message("a1", "text"), id: undefined }], next_page_id: null });
