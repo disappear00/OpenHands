@@ -2,17 +2,8 @@ import { GitClient } from "@openhands/typescript-client/clients";
 import { RepositoryPage, BranchPage, InstallationPage } from "#/types/git";
 import { Provider } from "#/types/settings";
 import { getAgentServerClientOptions } from "../agent-server-client-options";
-import { getActiveBackend } from "../backend-registry/active-store";
-import {
-  getCloudInstallations,
-  getCloudRepositoryBranches,
-  getCloudRepositoryDetails,
-  searchCloudRepositories,
-} from "../cloud/git-service.api";
 
 const safeProvider = (value: string): Provider => value as Provider;
-
-const isCloudActive = () => getActiveBackend().backend.kind === "cloud";
 
 /**
  * Guard against null/undefined provider values that would result in
@@ -60,27 +51,17 @@ class GitService {
     provider: string,
     limit = 100,
     pageId?: string,
-    installationId?: string,
-    gitProviderId?: number | null,
+    _installationId?: string,
+    _gitProviderId?: number | null,
   ): Promise<RepositoryPage> {
     if (isInvalidProvider(provider)) {
       return EMPTY_REPOSITORY_PAGE;
     }
-    if (!isCloudActive()) {
-      return searchAgentServerRepositories({
-        provider,
-        query: query || undefined,
-        limit,
-        pageId,
-      });
-    }
-    return searchCloudRepositories({
-      provider: safeProvider(provider),
+    return searchAgentServerRepositories({
+      provider,
       query: query || undefined,
       limit,
       pageId,
-      installationId,
-      gitProviderId,
     });
   }
 
@@ -88,48 +69,28 @@ class GitService {
     provider: string,
     pageId?: string,
     limit = 30,
-    installationId?: string,
-    gitProviderId?: number | null,
+    _installationId?: string,
+    _gitProviderId?: number | null,
   ): Promise<RepositoryPage> {
     if (isInvalidProvider(provider)) {
       return EMPTY_REPOSITORY_PAGE;
     }
-    if (!isCloudActive()) {
-      return searchAgentServerRepositories({
-        provider,
-        limit,
-        pageId,
-      });
-    }
-    return searchCloudRepositories({
-      provider: safeProvider(provider),
+    return searchAgentServerRepositories({
+      provider,
       limit,
       pageId,
-      installationId,
-      gitProviderId,
     });
   }
 
   static async retrieveInstallationRepositories(
-    provider: string,
-    installationIndex: number,
-    installations: string[],
-    pageId?: string,
-    limit = 30,
-    gitProviderId?: number | null,
+    _provider: string,
+    _installationIndex: number,
+    _installations: string[],
+    _pageId?: string,
+    _limit = 30,
+    _gitProviderId?: number | null,
   ): Promise<RepositoryPage> {
-    if (isInvalidProvider(provider) || !isCloudActive()) {
-      return EMPTY_REPOSITORY_PAGE;
-    }
-    const installationId = installations[installationIndex];
-    if (!installationId) return EMPTY_REPOSITORY_PAGE;
-    return searchCloudRepositories({
-      provider: safeProvider(provider),
-      installationId,
-      limit,
-      pageId,
-      gitProviderId,
-    });
+    return EMPTY_REPOSITORY_PAGE;
   }
 
   /**
@@ -137,78 +98,42 @@ class GitService {
    * no `main_branch`. Null when it is unknown.
    */
   static async getRepositoryDefaultBranch(
-    repository: string,
-    provider: string,
-    gitProviderId?: number | null,
+    _repository: string,
+    _provider: string,
+    _gitProviderId?: number | null,
   ): Promise<string | null> {
-    if (isInvalidProvider(provider) || !isCloudActive()) {
-      return null;
-    }
-    const details = await getCloudRepositoryDetails({
-      provider: safeProvider(provider),
-      repository,
-      gitProviderId,
-    });
-    return details?.main_branch ?? null;
+    return null;
   }
 
   static async getRepositoryBranches(
-    repository: string,
-    provider: string,
-    query: string = "",
-    pageId?: string,
-    limit = 30,
-    gitProviderId?: number | null,
+    _repository: string,
+    _provider: string,
+    _query: string = "",
+    _pageId?: string,
+    _limit = 30,
+    _gitProviderId?: number | null,
   ): Promise<BranchPage> {
-    if (isInvalidProvider(provider) || !isCloudActive()) {
-      return EMPTY_BRANCH_PAGE;
-    }
-    return getCloudRepositoryBranches({
-      provider: safeProvider(provider),
-      repository,
-      query: query || undefined,
-      pageId,
-      limit,
-      gitProviderId,
-    });
+    return EMPTY_BRANCH_PAGE;
   }
 
   static async searchRepositoryBranches(
-    repository: string,
-    provider: string,
-    query: string,
-    pageId?: string,
-    limit = 30,
-    gitProviderId?: number | null,
+    _repository: string,
+    _provider: string,
+    _query: string,
+    _pageId?: string,
+    _limit = 30,
+    _gitProviderId?: number | null,
   ): Promise<BranchPage> {
-    if (isInvalidProvider(provider) || !isCloudActive()) {
-      return EMPTY_BRANCH_PAGE;
-    }
-    return getCloudRepositoryBranches({
-      provider: safeProvider(provider),
-      repository,
-      query,
-      pageId,
-      limit,
-      gitProviderId,
-    });
+    return EMPTY_BRANCH_PAGE;
   }
 
   static async getUserInstallations(
-    provider: string,
-    pageId?: string,
-    limit = 100,
-    gitProviderId?: number | null,
+    _provider: string,
+    _pageId?: string,
+    _limit = 100,
+    _gitProviderId?: number | null,
   ): Promise<InstallationPage> {
-    if (isInvalidProvider(provider) || !isCloudActive()) {
-      return EMPTY_INSTALLATION_PAGE;
-    }
-    return getCloudInstallations({
-      provider: safeProvider(provider),
-      pageId,
-      limit,
-      gitProviderId,
-    });
+    return EMPTY_INSTALLATION_PAGE;
   }
 }
 
