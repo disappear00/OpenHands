@@ -8,11 +8,6 @@ import {
 } from "@openhands/extensions/skills";
 import { SkillInfo, SkillOrigin } from "#/types/settings";
 import { getAgentServerWorkingDir } from "./agent-server-config";
-import { getActiveBackend } from "./backend-registry/active-store";
-import {
-  fetchCloudConversationSkills,
-  fetchCloudSkills,
-} from "./cloud/skills-service.api";
 import { getAgentServerClientOptions } from "./agent-server-client-options";
 import { INTERACT_AGENT_SKILL } from "#/utils/interact-agent-skill";
 
@@ -91,10 +86,6 @@ function hasStatus(error: unknown, status: number): boolean {
 
 class SkillsService {
   static async getSkills(projectDir?: string): Promise<SkillInfo[]> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return fetchCloudSkills();
-    }
-
     // Public skills come from the bundled @openhands/extensions npm package —
     // no agent-server round-trip or GitHub fetch needed. Only ask the agent-
     // server for user and project skills so local .agents/skills/ content is
@@ -165,14 +156,9 @@ class SkillsService {
     ];
   }
 
-  /**
-   * Skills loaded into a running cloud conversation (see
-   * `fetchCloudConversationSkills`). Cloud-only: local conversations keep
-   * using `getSkills(projectDir)`, whose agent-server call already scopes to
-   * the conversation's workspace.
-   */
-  static getConversationSkills(conversationId: string): Promise<SkillInfo[]> {
-    return fetchCloudConversationSkills(conversationId);
+  /** Skills available to a local conversation. */
+  static getConversationSkills(_conversationId: string): Promise<SkillInfo[]> {
+    return this.getSkills();
   }
 }
 
