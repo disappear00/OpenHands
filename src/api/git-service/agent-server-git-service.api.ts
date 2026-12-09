@@ -6,8 +6,6 @@ import type {
   GitChangeDiff,
   GitCommitsPage,
 } from "../open-hands.types";
-import { getActiveBackend } from "../backend-registry/active-store";
-import { callCloudProxy } from "../cloud/proxy";
 import { getAgentServerClientOptions } from "../agent-server-client-options";
 import { isSdkHttpStatusError } from "../agent-server-compatibility";
 
@@ -28,21 +26,6 @@ interface AgentServerGitCommitsPage {
   commits: AgentServerGitCommit[];
   has_more: boolean;
 }
-
-/**
- * Cloud-aware Git operations for agent-server conversations.
- *
- * In **local** mode the runtime is reachable directly from the browser
- * (it's `127.0.0.1:18000`); the SDK's `RemoteWorkspace` calls land
- * fine. In **cloud** mode the runtime is at `*.prod-runtime.all-hands.dev`,
- * whose CORS allowlist (`OH_ALLOW_CORS_ORIGINS`, set to the Canvas origin
- * in saas-deploy) permits direct browser calls authenticated with the
- * conversation's `X-Session-API-Key`. The changes/diff listing endpoints
- * additionally have dedicated cloud App-API proxies
- * (`GET /api/v1/app-conversations/{id}/git/{changes,diff}`) which the
- * server resolves itself; the commit endpoints below go straight to the
- * runtime.
- */
 
 /**
  * The cloud runtime's `/api/git/{changes,diff}` endpoints prepend
@@ -69,12 +52,6 @@ async function getFromRuntime<T>(
   apiPath: string,
   params: { path: string } & Record<string, string>,
 ): Promise<T> {
-  if (getActiveBackend().backend.kind === "cloud" && !conversationUrl) {
-    throw new Error(
-      "AgentServerGitService.getFromRuntime requires a conversation URL on cloud backends",
-    );
-  }
-
   const response = await new RemoteWorkspace(
     getAgentServerClientOptions({ conversationUrl, sessionApiKey }),
   ).client.get<T>(apiPath, {
@@ -104,35 +81,7 @@ class AgentServerGitService {
     sessionApiKey: string | null | undefined,
     path: string,
   ): Promise<GitChange[]> {
-    const active = getActiveBackend().backend;
-
-    if (active.kind === "cloud" && conversationId) {
-      const params = new URLSearchParams();
-      params.set("path", toAbsoluteRuntimePath(path));
-      const data = await callCloudProxy<AgentServerGitChange[]>({
-        backend: active,
-        method: "GET",
-        path: `/api/v1/app-conversations/${conversationId}/git/changes?${params.toString()}`,
-      });
-      if (!Array.isArray(data)) {
-        throw new Error(
-          "Invalid response from runtime - runtime may be unavailable",
-        );
-      }
-      return data.map((change) => ({
-        status: mapAnyGitStatusToClientStatus(
-          String(change.status) as Parameters<
-            typeof mapAnyGitStatusToClientStatus
-          >[0],
-        ),
-        path: change.path,
-      }));
-    }
-
-    // No `ref`: let the server auto-detect the base (origin branch /
-    // merge-base), so changes the agent has already committed still show
-    // up. `ref: "HEAD"` would go blank after every `git commit` — and the
-    // cloud-proxy branch above already omits `ref`.
+    // No `ref`: let the server auto-detect the base (origin branch / merge-base).
     const changes = await new RemoteWorkspace(
       getAgentServerClientOptions({
         conversationId,
@@ -241,25 +190,7 @@ class AgentServerGitService {
       } as GitChangeDiff;
     }
 
-    const active = getActiveBackend().backend;
-
-    if (active.kind === "cloud" && conversationId) {
-      const params = new URLSearchParams();
-      params.set("path", toAbsoluteRuntimePath(path));
-      const diff = await callCloudProxy<GitChangeDiff & { diff?: string }>({
-        backend: active,
-        method: "GET",
-        path: `/api/v1/app-conversations/${conversationId}/git/diff?${params.toString()}`,
-      });
-      return {
-        modified: diff?.modified ?? "",
-        original: diff?.original ?? "",
-        ...(diff?.diff ? { diff: diff.diff } : {}),
-      } as GitChangeDiff;
-    }
-
-    // No `ref` for the same reason as getGitChanges: the base must match
-    // the one the change list was computed against.
+    // No `ref`: the base must match the one the change list was computed against.
     const diff = (await new RemoteWorkspace(
       getAgentServerClientOptions({
         conversationId,
