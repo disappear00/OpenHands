@@ -10,16 +10,21 @@ import {
 } from "#/components/shared/modals/modal-body";
 import { modalTitleLgMediumClassName } from "#/utils/modal-classes";
 import { cn } from "#/utils/utils";
-import type { CloudServiceAccount } from "#/api/cloud/types";
 import type { ChangeRunAsRequest } from "#/types/automation";
 
 const SELF_TARGET = "self";
+
+interface ServiceAccount {
+  id: string;
+  name: string;
+  is_disabled?: boolean;
+}
 
 interface ChangeRunAsModalProps {
   automationName: string;
   isOpen: boolean;
   /** Active service accounts of the org the automation can move to. */
-  serviceAccounts: CloudServiceAccount[];
+  serviceAccounts: ServiceAccount[];
   /** Id of the current run-as identity, left out of the targets. */
   currentRunAsId?: string;
   /** Whether "me" is offered: only `manage_automations` holders may make it run as themselves. */
