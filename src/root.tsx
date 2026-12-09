@@ -327,8 +327,8 @@ export const links: LinksFunction = () => [
 ];
 
 export const meta: MetaFunction = () => [
-  { title: "OpenHands" },
-  { name: "description", content: "Let's Start Building!" },
+  { title: "米粥 · Micho" },
+  { name: "description", content: "有事慢慢说，米粥都在" },
 ];
 
 export default function App() {

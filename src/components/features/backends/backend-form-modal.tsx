@@ -997,7 +997,7 @@ function CloudLoginColumn({
   const handleLoginSuccess = (apiKey: string) => {
     onConnected(
       {
-        name: "OpenHands Cloud",
+        name: "Micho Cloud",
         host: normalizeHost(effectiveHost),
         apiKey,
         kind: "cloud",

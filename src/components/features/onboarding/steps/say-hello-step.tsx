@@ -88,6 +88,9 @@ export function SayHelloStep({
         <p className="text-sm text-muted">
           {t(I18nKey.ONBOARDING$HELLO_SUBTITLE)}
         </p>
+        <p className="text-sm font-medium text-accent">
+          {t(I18nKey.BRANDING$TAGLINE)}
+        </p>
       </header>
 
       <form

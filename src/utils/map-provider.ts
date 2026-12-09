@@ -23,7 +23,7 @@ export const MAP_PROVIDER = {
   replicate: "Replicate",
   voyage: "Voyage AI",
   openrouter: "OpenRouter",
-  openhands: "OpenHands",
+  openhands: "米粥 · Micho",
   lemonade: "Lemonade",
   clarifai: "Clarifai",
   moonshot: "Moonshot",
