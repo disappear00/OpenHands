@@ -807,57 +807,17 @@ class SettingsService {
       payload.misc_settings_diff = { app_preferences: appPreferences };
     }
 
-    const isCloud = getActiveBackend().backend.kind === "cloud";
-    if (isCloud) {
-      const hasCloudWork =
-        !!payload.agent_settings_diff ||
-        !!payload.conversation_settings_diff ||
-        hasAppPreferences;
-      if (!hasCloudWork) {
-        return true;
-      }
-      // Build the cloud payload from the same diffs, but as a separate
-      // object so undefined keys don't appear in the call (saveCloudSettings
-      // is called from tests with an exact-shape assertion).
-      const cloudPayload: Parameters<typeof saveCloudSettings>[0] = {};
-      if (payload.agent_settings_diff) {
-        cloudPayload.agent_settings_diff = { ...payload.agent_settings_diff };
-        if ("mcp_config" in cloudPayload.agent_settings_diff) {
-          cloudPayload.agent_settings_diff.mcp_config =
-            (await cloudCompatibleMcpConfig(
-              cloudPayload.agent_settings_diff.mcp_config,
-            )) as SettingsValue;
-        }
-      }
-      if (payload.conversation_settings_diff) {
-        cloudPayload.conversation_settings_diff =
-          payload.conversation_settings_diff;
-      }
-      if (hasAppPreferences) {
-        // The cloud `POST /api/v1/settings` takes app-preference fields as
-        // flat top-level keys (not under `app_preferences_diff`).
-        // `saveCloudSettings` re-flattens them onto the request body.
-        cloudPayload.app_preferences = appPreferences;
-      }
-      await withRetry(() => saveCloudSettings(cloudPayload));
-    } else {
-      // The local agent-server PATCH /api/settings requires at least one of
-      // the three diff fields. Skip the request entirely if nothing changed.
-      const hasLocalDiffs =
-        !!payload.agent_settings_diff ||
-        !!payload.conversation_settings_diff ||
-        !!payload.misc_settings_diff;
-      if (!hasLocalDiffs) {
-        return true;
-      }
-      await withRetry(() =>
-        new SettingsClient(getAgentServerClientOptions()).updateSettings(
-          payload,
-        ),
-      );
+    const hasLocalDiffs =
+      !!payload.agent_settings_diff ||
+      !!payload.conversation_settings_diff ||
+      !!payload.misc_settings_diff;
+    if (!hasLocalDiffs) {
+      return true;
     }
+    await withRetry(() =>
+      new SettingsClient(getAgentServerClientOptions()).updateSettings(payload),
+    );
 
-    // Invalidate cache after successful save
     clearCache();
 
     return true;
