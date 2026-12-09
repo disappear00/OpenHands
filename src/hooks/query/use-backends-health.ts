@@ -1,11 +1,5 @@
 import React from "react";
-import axios from "axios";
 import { useQueries } from "@tanstack/react-query";
-import { HttpError } from "@openhands/typescript-client";
-import {
-  getCloudOrganizations,
-  getCurrentCloudApiKey,
-} from "#/api/cloud/organization-service.api";
 import {
   isDefinitiveLocalBackendError,
   validateLocalBackend,
@@ -13,10 +7,7 @@ import {
 } from "#/api/agent-server-compatibility";
 import type { Backend } from "#/api/backend-registry/types";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import {
-  isCorsOrNetworkError,
-  isCorsOrNetworkErrorMessage,
-} from "#/utils/user-facing-error";
+import { isCorsOrNetworkErrorMessage } from "#/utils/user-facing-error";
 import {
   getHealthSnapshot,
   recordBackendFailure,
@@ -89,32 +80,6 @@ export function isCloudBackendLoggedOutHealthError(
  * dropdown reads `isSuccess` to flip the indicator green.
  */
 async function probeBackend(backend: Backend): Promise<true> {
-  if (backend.kind === "cloud") {
-    if (backend.authMode !== "cookie" && !backend.apiKey?.trim()) {
-      throw new Error(MISSING_BACKEND_API_KEY_ERROR);
-    }
-
-    try {
-      if (backend.authMode === "cookie") {
-        await getCloudOrganizations(backend);
-      } else {
-        await getCurrentCloudApiKey(backend);
-      }
-    } catch (error) {
-      if (
-        (axios.isAxiosError(error) && error.response?.status === 401) ||
-        (error instanceof HttpError && error.status === 401)
-      ) {
-        throw new Error(CLOUD_BACKEND_LOGGED_OUT_ERROR);
-      }
-      if (isCorsOrNetworkError(error)) {
-        throw new Error(CLOUD_BACKEND_API_KEY_OR_NETWORK_ERROR);
-      }
-      throw error;
-    }
-    return true;
-  }
-
   await validateLocalBackend(backend, PROBE_TIMEOUT_MS);
   return true;
 }
