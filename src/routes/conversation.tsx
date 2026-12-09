@@ -33,7 +33,6 @@ import { ConversationOverviewDrawerProvider } from "#/components/features/conver
 import { WebSocketProviderWrapper } from "#/contexts/websocket-provider-wrapper";
 import { useErrorMessageStore } from "#/stores/error-message-store";
 import { I18nKey } from "#/i18n/declaration";
-import { useCloudSandboxAutoResume } from "#/hooks/mutation/use-cloud-sandbox-auto-resume";
 
 function AppContent() {
   const { t } = useTranslation("openhands");
@@ -76,7 +75,7 @@ function AppContent() {
     owner.current.backendId !== active.backend.id ||
     owner.current.orgId !== active.orgId;
 
-  const { data: conversation, isFetched, isSuccess } = useActiveConversation();
+  const { data: conversation, isSuccess } = useActiveConversation();
   const { data: isAuthed } = useIsAuthed();
   const { resetConversationState } = useConversationStore();
   const resetConversationRuntimeState = useConversationStateStore(
@@ -184,14 +183,6 @@ function AppContent() {
     if (conversationId.startsWith("task-")) return;
     setLastConversationId(active.backend.id, active.orgId, conversationId);
   }, [conversationId, backendChanged, active.backend.id, active.orgId]);
-
-  useCloudSandboxAutoResume({
-    backendChanged,
-    backendKind: active.backend.kind,
-    conversation,
-    conversationId,
-    isFetched,
-  });
 
   // A backend switch is in flight (BackendSelector flips the active backend
   // and redirects to /conversations on the next tick). The conversationId in
