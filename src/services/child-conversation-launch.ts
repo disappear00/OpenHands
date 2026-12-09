@@ -5,23 +5,13 @@ import {
   getCachedAgentServerVersion,
 } from "#/api/agent-server-compatibility";
 import {
-  createCloudAppConversation,
-  getCloudAppConversationStartTask,
-  pickCloudBackendForLaunch,
-} from "#/api/cloud/conversation-service.api";
-import type { Backend } from "#/api/backend-registry/types";
-import {
   getStoredConversationMetadata,
   type ConversationMetadata,
 } from "#/api/conversation-metadata-store";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
-import type { AppConversationStartTask } from "#/api/conversation-service/agent-server-conversation-service.types";
-import { buildRouterAtStartSystemSuffix } from "#/api/agent-server-adapter";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
 import { launchConversation } from "#/hooks/mutation/resolve-conversation-launch";
 import { getQueryClient } from "#/query-client-config";
-import SettingsService from "#/api/settings-service/settings-service.api";
-import MetaProfilesService from "#/api/meta-profiles-service/meta-profiles-service.api";
 import {
   CHILD_CONVERSATION_ISOLATIONS,
   CHILD_CONVERSATION_RESULT_PREFIX,
@@ -39,13 +29,6 @@ import {
   displayErrorToast,
   displaySuccessToastWithLink,
 } from "#/utils/custom-toast-handlers";
-
-/** Cadence and ceiling for waiting on a Cloud sandbox to expose its id. */
-const CLOUD_START_POLL_INTERVAL_MS = 3_000;
-const CLOUD_START_POLL_TIMEOUT_MS = 180_000;
-
-/** Cloud and self-hosted Enterprise serve Agent Canvas here; the host root is the legacy UI. */
-const CLOUD_AGENT_CANVAS_BASE_PATH = "/canvas";
 
 const LEDGER_STORAGE_KEY_PREFIX = "openhands-child-conversation-launches:";
 
@@ -133,6 +116,16 @@ function validateLaunchParams(
     };
   }
 
+  if (target === "cloud") {
+    return {
+      ok: false,
+      failure: failure(
+        'target="cloud" is not supported in local mode.',
+        'Use target="local" to launch a child conversation on the local Agent Server.',
+      ),
+    };
+  }
+
   const task = blankToNull(action.task);
   if (!task) {
     return {
@@ -156,16 +149,6 @@ function validateLaunchParams(
       failure: failure(
         '`repository`/`branch` were passed with target="local".',
         'A local child always runs in this conversation\'s workspace. Drop `repository` and `branch`, or use target="cloud" to run against a repository in a Cloud sandbox.',
-      ),
-    };
-  }
-
-  if (target === "cloud" && isolation) {
-    return {
-      ok: false,
-      failure: failure(
-        '`isolation` was passed with target="cloud".',
-        'Cloud children always run in their own isolated sandbox. Drop `isolation`, or use target="local" to choose between "worktree" and "shared".',
       ),
     };
   }
@@ -343,130 +326,6 @@ async function launchLocalChild(
   };
 }
 
-const delay = (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-
-/**
- * Wait for the Cloud start task to expose its conversation id.
- *
- * The Cloud API provisions a sandbox asynchronously and only fills in
- * `app_conversation_id` once the task reaches READY, so without this the agent
- * would get a result with no conversation to open. Bounded: on timeout the
- * caller reports the still-provisioning task instead of hanging.
- */
-async function waitForCloudConversationId(
-  task: AppConversationStartTask,
-  backend: Backend,
-): Promise<AppConversationStartTask> {
-  const deadline = Date.now() + CLOUD_START_POLL_TIMEOUT_MS;
-  let latest = task;
-  while (!latest.app_conversation_id && latest.status !== "ERROR") {
-    if (Date.now() >= deadline) break;
-
-    await delay(CLOUD_START_POLL_INTERVAL_MS);
-
-    const next = await getCloudAppConversationStartTask(
-      latest.id,
-      backend,
-    ).catch(() => null);
-    if (!next) break;
-    latest = next;
-  }
-  return latest;
-}
-
-async function launchCloudChild(
-  params: ValidatedParams,
-  parentConversationId: string,
-): Promise<LaunchChildConversationResult> {
-  const backend = pickCloudBackendForLaunch();
-  if (!backend) {
-    return failure(
-      "No Micho Cloud backend is connected in Agent Canvas.",
-      'Ask the user to connect Micho Cloud from the backend picker, then call this tool again — or relaunch now with target="local".',
-    );
-  }
-
-  const parentMetadata = getStoredConversationMetadata(parentConversationId);
-  // The cloud child path bypasses `createConversation`, so read the
-  // "Run on first message" toggle here to stamp the router instruction
-  // onto the launch additions (the local child path reads it inside its own
-  // settings fetch via the encrypted-settings builder). The meta-profiles
-  // fetch is gated on the toggle so the default-off path issues no extra
-  // request; when on, the suffix is only emitted if a router is actually
-  // attached — failing closed if the endpoint is unreachable.
-  const cloudSettings = await SettingsService.getSettings();
-  const cloudMetaProfiles = cloudSettings.run_router_at_conversation_start
-    ? await MetaProfilesService.listMetaProfiles().catch(() => null)
-    : null;
-  const routerAtStartSuffix = buildRouterAtStartSystemSuffix(
-    cloudSettings.run_router_at_conversation_start,
-    !!cloudMetaProfiles?.active_meta_profile,
-  );
-  const startTask = await createCloudAppConversation(
-    {
-      initial_message: {
-        role: "user",
-        content: [{ type: "text", text: params.task }],
-      },
-      title: params.title,
-      // Fall back to this conversation's repository so a bare `target: "cloud"`
-      // call still lands the child on the code the user is working on. The
-      // provider only travels with the inherited repository — it may not apply
-      // to one the agent named itself.
-      selected_repository:
-        params.repository ?? parentMetadata?.selected_repository ?? null,
-      selected_branch: params.branch ?? null,
-      git_provider: params.repository
-        ? null
-        : (parentMetadata?.git_provider ?? null),
-      ...(!params.repository && parentMetadata?.git_provider_id != null
-        ? { git_provider_id: parentMetadata.git_provider_id }
-        : {}),
-      // The parent runs on the local agent-server, so its id means nothing to
-      // Cloud. Sending it would only hide the child from the Cloud
-      // conversation list, which filters out anything with a parent.
-      parent_conversation_id: null,
-      ...(routerAtStartSuffix
-        ? {
-            agent_launch_additions: {
-              system_message_suffix_append: routerAtStartSuffix,
-            },
-          }
-        : {}),
-    },
-    backend,
-  );
-
-  const settled = await waitForCloudConversationId(startTask, backend);
-  if (settled.status === "ERROR") {
-    return failure(
-      settled.detail || "The Cloud conversation failed to start.",
-      'The Cloud sandbox could not be provisioned. Report this to the user; you can retry, or fall back to target="local".',
-    );
-  }
-
-  const conversationId = settled.app_conversation_id;
-  return {
-    status: "launched",
-    target: "cloud",
-    conversation_id: conversationId,
-    url: conversationId
-      ? `${backend.host.replace(/\/$/, "")}${CLOUD_AGENT_CANVAS_BASE_PATH}/conversations/${conversationId}`
-      : null,
-    initial_status: settled.status,
-    title: params.title,
-    start_task_id: settled.id,
-    backend: backend.name,
-    // Cloud children of a local parent carry no server-side link; see above.
-    parent_link: false,
-    parent_link_note:
-      "This conversation runs on the local agent server, so Micho Cloud has no parent to link the child to.",
-  };
-}
-
 /**
  * Hand the outcome back to the agent and the user.
  *
@@ -487,11 +346,7 @@ async function reportLaunchResult(
     );
   } else if (result.url) {
     displaySuccessToastWithLink(
-      i18n.t(
-        result.target === "cloud"
-          ? I18nKey.CHILD_CONVERSATION$LAUNCHED_CLOUD
-          : I18nKey.CHILD_CONVERSATION$LAUNCHED_LOCAL,
-      ),
+      i18n.t(I18nKey.CHILD_CONVERSATION$LAUNCHED_LOCAL),
       i18n.t(I18nKey.CHILD_CONVERSATION$OPEN),
       result.url,
     );
@@ -533,10 +388,7 @@ export async function handleLaunchChildConversationAction(
     result = validation.failure;
   } else {
     try {
-      result =
-        validation.params.target === "cloud"
-          ? await launchCloudChild(validation.params, parentConversationId)
-          : await launchLocalChild(validation.params, parentConversationId);
+      result = await launchLocalChild(validation.params, parentConversationId);
     } catch (error) {
       result = failure(
         error instanceof Error ? error.message : String(error),
