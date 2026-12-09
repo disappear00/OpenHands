@@ -6,31 +6,15 @@
  * the credential into a runnable LLM at profile-load time, so this service only
  * manages the stored connections.
  *
- * - local agent-server: the `/api/llm/provider-connections` CRUD endpoints via
+ * The local agent-server exposes `/api/llm/provider-connections` CRUD endpoints via
  *   the generic `AgentServerClient` verb helpers (the same approach
  *   `LLMBalanceService` uses; there is no generated client for these routes in
- *   `@openhands/typescript-client` yet);
- * - cloud app-server: `src/api/cloud/provider-connections-service.api.ts` (the
- *   org-gated `/api/organizations/{orgId}/provider-connections` routes) via the
- *   org-scoped cloud proxy.
- *
- * This mirrors how `ProfilesService` branches to the cloud profile service.
+ *   `@openhands/typescript-client` yet).
  */
 import { AgentServerClient } from "@openhands/typescript-client/clients";
 import { getAgentServerClientOptions } from "../agent-server-client-options";
-import { getActiveBackend } from "../backend-registry/active-store";
-import {
-  fetchCloudProviderConnections,
-  createCloudProviderConnection,
-  updateCloudProviderConnection,
-  deleteCloudProviderConnection,
-} from "../cloud/provider-connections-service.api";
 
 const PROVIDER_CONNECTIONS_PATH = "/api/llm/provider-connections";
-
-function isCloudBackend(): boolean {
-  return getActiveBackend().backend.kind === "cloud";
-}
 
 export interface ProviderConnection {
   id: string;
@@ -69,7 +53,6 @@ function createClient(): AgentServerClient {
 
 class ProviderConnectionsService {
   static async list(): Promise<ProviderConnection[]> {
-    if (isCloudBackend()) return fetchCloudProviderConnections();
     const client = createClient();
     try {
       return await client.get<ProviderConnection[]>(PROVIDER_CONNECTIONS_PATH, {
@@ -83,7 +66,6 @@ class ProviderConnectionsService {
   static async create(
     request: CreateProviderConnectionRequest,
   ): Promise<ProviderConnection> {
-    if (isCloudBackend()) return createCloudProviderConnection(request);
     const client = createClient();
     try {
       return await client.post<ProviderConnection>(
@@ -100,7 +82,6 @@ class ProviderConnectionsService {
     id: string,
     request: UpdateProviderConnectionRequest,
   ): Promise<ProviderConnection> {
-    if (isCloudBackend()) return updateCloudProviderConnection(id, request);
     const client = createClient();
     try {
       return await client.patch<ProviderConnection>(
@@ -114,7 +95,6 @@ class ProviderConnectionsService {
   }
 
   static async delete(id: string): Promise<ProviderConnection> {
-    if (isCloudBackend()) return deleteCloudProviderConnection(id);
     const client = createClient();
     try {
       return await client.delete<ProviderConnection>(
