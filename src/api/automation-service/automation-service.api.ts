@@ -811,18 +811,7 @@ class AutomationService {
     id: string,
     body: AutomationUpdate,
   ): Promise<Automation> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationIdEndpoint("detail", id)}`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<Automation>({
-        backend: active,
-        method: "PATCH",
-        path,
-        body: body as Record<string, unknown>,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.patch<Automation>(path, body);
     return data;
@@ -836,52 +825,20 @@ class AutomationService {
     id: string,
     body: ChangeRunAsRequest,
   ): Promise<Automation> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationIdEndpoint("detail", id)}/run-as`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<Automation>({
-        backend: active,
-        method: "POST",
-        path,
-        body,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.post<Automation>(path, body);
     return data;
   }
 
   static async deleteAutomation(id: string): Promise<void> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationIdEndpoint("detail", id)}`;
-
-    if (active.kind === "cloud") {
-      await callCloudProxy<unknown>({
-        backend: active,
-        method: "DELETE",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-      });
-      return;
-    }
 
     await localAutomationAxios.delete(path);
   }
 
   static async dispatchAutomation(id: string): Promise<AutomationRun> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationIdEndpoint("dispatch", id)}`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<AutomationRun>({
-        backend: active,
-        method: "POST",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.post<AutomationRun>(path);
     return data;
