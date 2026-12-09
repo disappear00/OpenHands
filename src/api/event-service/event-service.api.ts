@@ -1,8 +1,6 @@
 import { ConversationClient } from "@openhands/typescript-client/clients";
 import { RemoteEventsList } from "@openhands/typescript-client/events/remote-events-list";
 import { OpenHandsEvent } from "#/types/agent-server/core";
-import { getActiveBackend } from "../backend-registry/active-store";
-import { callCloudProxy } from "../cloud/proxy";
 import {
   getAgentServerClientOptions,
   getAgentServerHttpClientOptions,
@@ -78,65 +76,7 @@ class EventService {
     sessionApiKey?: string | null,
     options: EventSearchOptions = {},
   ): Promise<EventSearchPage<OpenHandsEvent>> {
-    const active = getActiveBackend().backend;
     const limit = options.limit ?? 100;
-
-    if (active.kind === "cloud") {
-      // Event *history* lives on the cloud App API, not the runtime
-      // sandbox. Path is singular `conversation` and v1-prefixed.
-      //
-      // Full pagination params (sort_order, page_id, timestamp filters)
-      // require the server-side fix from OpenHands/OpenHands#14399. If
-      // the cloud backend hasn't been updated yet, the timestamp filters
-      // trigger a 500 (str-vs-datetime comparison). We attempt the full
-      // request first and fall back to a limit-only request on failure.
-      const cloudLimit = Math.min(limit, 100);
-      const hasFilterParams = !!(
-        options.sortOrder ||
-        options.pageId ||
-        options.timestampGte ||
-        options.timestampLt
-      );
-
-      const params = new URLSearchParams();
-      params.set("limit", String(cloudLimit));
-      if (options.sortOrder) params.set("sort_order", options.sortOrder);
-      if (options.pageId) params.set("page_id", options.pageId);
-      if (options.timestampGte)
-        params.set("timestamp__gte", options.timestampGte);
-      if (options.timestampLt) params.set("timestamp__lt", options.timestampLt);
-      if (options.excludeFullState) params.set("exclude_full_state", "true");
-
-      const doCloudSearch = (searchParams: URLSearchParams) =>
-        callCloudProxy<EventSearchPage<OpenHandsEvent>>({
-          backend: active,
-          method: "GET",
-          path: `/api/v1/conversation/${conversationId}/events/search?${searchParams.toString()}`,
-        });
-
-      try {
-        const data = await doCloudSearch(params);
-        return {
-          items: data?.items ?? [],
-          next_page_id: data?.next_page_id ?? null,
-        };
-      } catch (err) {
-        if (!hasFilterParams) throw err;
-        if (options.strictPagination) throw err;
-
-        // Server doesn't support timestamp filters yet — stop pagination
-        // by returning an empty page so the UI doesn't retry indefinitely.
-        // A limit-only fallback would return the same most-recent events
-        // already in the store, which get deduped but keep hasMore=true.
-        console.warn(
-          "[EventService] Cloud backend doesn't support pagination filters. " +
-            "Falling back to initial load only. " +
-            "Server needs OpenHands/OpenHands#14399.",
-        );
-        return { items: [], next_page_id: null };
-      }
-    }
-
     const page = await new RemoteEventsList(
       getAgentServerHttpClientOptions({ conversationUrl, sessionApiKey }),
       conversationId,
