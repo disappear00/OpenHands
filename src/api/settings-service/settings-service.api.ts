@@ -20,9 +20,7 @@ import {
 } from "#/utils/memory-mcp-config";
 import { getActiveBackend } from "../backend-registry/active-store";
 import {
-  fetchCloudConversationSettingsSchema,
   fetchCloudSettings,
-  fetchCloudSettingsSchema,
   saveCloudSettings,
 } from "../cloud/settings-service.api";
 import {
@@ -614,22 +612,6 @@ class SettingsService {
    * Uses in-memory cache for performance.
    */
   static async getSettings(): Promise<Settings> {
-    // Cloud uses a different settings shape (flat top-level fields
-    // including provider_tokens_set, llm_model, etc.). Branch out before
-    // touching the local-only cache: cloud responses bypass the local
-    // SettingsApiResponse shape and feed straight into syncDerivedSettings
-    // so cloud-native fields like provider_tokens_set reach the GUI's
-    // useUserProviders → useAppInstallations → useGitRepositories chain.
-    if (getActiveBackend().backend.kind === "cloud") {
-      try {
-        const cloud = await withRetry(() => fetchCloudSettings());
-        return syncDerivedSettings(cloud);
-      } catch (error) {
-        console.warn("Failed to fetch cloud settings, using defaults:", error);
-        return syncDerivedSettings({});
-      }
-    }
-
     const backend = getActiveBackend().backend;
     const connectionRevision = backend.connectionRevision ?? 0;
     const cached = readCachedSettings(
@@ -703,18 +685,12 @@ class SettingsService {
   }
 
   static async getSettingsSchema(): Promise<SettingsSchema> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return (await fetchCloudSettingsSchema()) as SettingsSchema;
-    }
     return (await new SettingsClient(
       getAgentServerClientOptions(),
     ).getAgentSchema()) as SettingsSchema;
   }
 
   static async getConversationSettingsSchema(): Promise<SettingsSchema> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return (await fetchCloudConversationSettingsSchema()) as SettingsSchema;
-    }
     return (await new SettingsClient(
       getAgentServerClientOptions(),
     ).getConversationSchema()) as SettingsSchema;
@@ -752,9 +728,6 @@ class SettingsService {
     settingsKey: string,
     patch: MCPServerPatch,
   ): Promise<boolean> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return SettingsService.patchMcpConfig({ [settingsKey]: patch });
-    }
     await withRetry(() =>
       new SettingsClient(getAgentServerClientOptions()).patchMcpServer(
         settingsKey,
@@ -769,9 +742,6 @@ class SettingsService {
     settingsKey: string,
     server: MCPServer,
   ): Promise<boolean> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return SettingsService.patchMcpConfig({ [settingsKey]: server });
-    }
     await withRetry(() =>
       new SettingsClient(getAgentServerClientOptions()).createMcpServer(
         settingsKey,
@@ -783,9 +753,6 @@ class SettingsService {
   }
 
   static async deleteMcpServer(settingsKey: string): Promise<boolean> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return SettingsService.patchMcpConfig({ [settingsKey]: null });
-    }
     await withRetry(() =>
       new SettingsClient(getAgentServerClientOptions()).deleteMcpServer(
         settingsKey,
