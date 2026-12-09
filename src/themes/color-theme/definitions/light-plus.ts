@@ -1,7 +1,7 @@
 import type { AgentServerUICssVariableName } from "#/styles/agent-server-ui-style-scope";
 import type { ColorThemeDefinition } from "../types";
 
-const LIGHT_PLUS_SCALE = {
+export const LIGHT_PLUS_SCALE = {
   "--cool-grey-50": "#181818",
   "--cool-grey-100": "#1F1F1F",
   "--cool-grey-200": "#424242",
@@ -17,7 +17,7 @@ const LIGHT_PLUS_SCALE = {
   "--cool-grey-975": "#F8F8F8",
 };
 
-const LIGHT_PLUS_HEROUI = {
+export const LIGHT_PLUS_HEROUI = {
   "--heroui-background": "0 0% 100%",
   "--heroui-background-foreground": "0 0% 12.16%",
   "--heroui-foreground-50": "0 0% 98%",

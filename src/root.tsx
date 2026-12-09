@@ -317,8 +317,8 @@ function FirstRunOnboardingSequence({
 export const links: LinksFunction = () => [
   {
     rel: "icon",
-    type: "image/svg+xml",
-    href: buildAgentCanvasPath("/favicon.svg"),
+    type: "image/png",
+    href: buildAgentCanvasPath("/branding/agent-avatar-icon.png"),
   },
   {
     rel: "manifest",
