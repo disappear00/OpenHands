@@ -4,21 +4,14 @@ import { useMemoryStatus } from "#/hooks/query/use-memory-status";
 import i18n, { OPENHANDS_I18N_NAMESPACE } from "#/i18n";
 import { I18nKey } from "#/i18n/declaration";
 import { MemoryHistory } from "./memory-history";
-import { MemoryEditor } from "./memory-editor";
-import { MemoryCandidates } from "./memory-candidates";
 import { MemorySources } from "./memory-sources";
 import { useMemorySearch } from "#/hooks/query/use-memory-search";
-import { useMemories } from "#/hooks/query/use-memories";
-import { useMemoryCandidates } from "#/hooks/query/use-memory-candidates";
-import { useMemoryActions } from "#/hooks/mutation/use-memory-actions";
 import { bootstrapManagedMemorySession } from "#/api/memory-service/memory-service.api";
 
-const TABS = ["history", "memories", "candidates", "sources"] as const;
+const TABS = ["history", "sources"] as const;
 type MemoryTab = (typeof TABS)[number];
 const TAB_KEYS = {
   history: I18nKey.MEMORY$TAB_HISTORY,
-  memories: I18nKey.MEMORY$TAB_MEMORIES,
-  candidates: I18nKey.MEMORY$TAB_CANDIDATES,
   sources: I18nKey.MEMORY$TAB_SOURCES,
 } as const;
 
@@ -30,9 +23,6 @@ export function MemoryPage() {
   const sources = useMemorySources();
   const [query, setQuery] = useState("");
   const search = useMemorySearch({ query, sort: "recent" });
-  const memories = useMemories({ kind: "personal" }, query);
-  const candidates = useMemoryCandidates();
-  const actions = useMemoryActions();
   const unavailable = Boolean(status.error || sources.error);
 
   return (
@@ -80,44 +70,13 @@ export function MemoryPage() {
         />
         {tab === "history" && (
           <MemoryHistory
+            hits={search.data?.hits}
             emptyText={
-              search.data?.hits.map((hit) => hit.text).join("\n") ||
-              (query
+              query
                 ? t(I18nKey.MEMORY$NO_RESULTS, { ns: OPENHANDS_I18N_NAMESPACE })
-                : "")
-            }
-          />
-        )}
-        {tab === "memories" && (
-          <MemoryEditor
-            emptyText={
-              memories.data?.map((memory) => memory.text).join("\n") ||
-              (query
-                ? t(I18nKey.MEMORY$NO_RESULTS, { ns: OPENHANDS_I18N_NAMESPACE })
-                : "")
-            }
-          />
-        )}
-        {tab === "candidates" && (
-          <MemoryCandidates
-            emptyText={
-              candidates.data?.map((memory) => memory.text).join("\n") ||
-              (query
-                ? t(I18nKey.MEMORY$NO_RESULTS, { ns: OPENHANDS_I18N_NAMESPACE })
-                : "")
-            }
-            candidates={candidates.data}
-            confirmLabel={t(I18nKey.MEMORY$CONFIRM, {
-              ns: OPENHANDS_I18N_NAMESPACE,
-            })}
-            onConfirm={(candidate) =>
-              actions.confirmOrChange.mutate({
-                id: candidate.id,
-                change: {
-                  action: "confirm",
-                  expectedRevision: candidate.revision,
-                },
-              })
+                : t(I18nKey.MEMORY$NO_RESULTS, {
+                    ns: OPENHANDS_I18N_NAMESPACE,
+                  })
             }
           />
         )}

@@ -22,8 +22,6 @@ export const MEMORY_QUERY_KEYS = {
     [...QUERY_KEYS.AGENT_MEMORY(instanceId), "sources"] as const,
   search: (instanceId: string, input: unknown) =>
     [...QUERY_KEYS.AGENT_MEMORY(instanceId), "search", input] as const,
-  memories: (instanceId: string, scope: unknown, query: string) =>
-    [...QUERY_KEYS.AGENT_MEMORY(instanceId), "memories", scope, query] as const,
 } as const;
 
 export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {

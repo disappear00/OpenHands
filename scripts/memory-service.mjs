@@ -62,7 +62,7 @@ function number(value, fallback) {
 
 export function resolveMemoryLaunch(config = {}, env = process.env) {
   const enabled =
-    String(env.OH_MEMORY_ENABLED ?? config.enabled ?? "false").toLowerCase() ===
+    String(env.OH_MEMORY_ENABLED ?? config.enabled ?? "true").toLowerCase() ===
     "true";
   const host = env.OH_MEMORY_HOST ?? config.host ?? "127.0.0.1";
   if (!LOOPBACK.has(host))
