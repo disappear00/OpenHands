@@ -29,25 +29,17 @@ import {
   getEffectiveLocalBackend,
 } from "../backend-registry/active-store";
 import { callCloudProxy } from "../cloud/proxy";
-import { activeOrgForBackend } from "../cloud/client";
 import ProfilesService, {
   type ProfileListResponse,
   type ProfileMutationResponse,
   type SaveProfileRequest,
 } from "../profiles-service/profiles-service.api";
-import {
-  batchGetCloudConversations,
-  createCloudAppConversation,
-  deleteCloudConversation,
-  getCloudAppConversationStartTask,
-} from "../cloud/conversation-service.api";
 import { withConversationTagFlags } from "#/utils/conversation-tag-flags";
 import {
   DirectConversationInfo,
   GIT_PROVIDER_TAG_KEY,
   REPOSITORY_TAG_KEY,
   SELECTED_BRANCH_TAG_KEY,
-  buildRouterAtStartSystemSuffix,
   buildStartConversationRequestWithEncryptedSettings,
   buildStartPlanningConversationRequestWithEncryptedSettings,
   buildWorkspaceTags,
@@ -82,14 +74,8 @@ import {
   isPlannerConversationOf,
   LOCAL_PLANNER_PARENT_TAG_KEY,
 } from "#/utils/plan-file";
-import { buildAutomationSetupModeTags } from "#/utils/automation-draft-tags";
-import {
-  AUTOMATION_SETUP_SYSTEM_SUFFIX,
-  buildAutomationFormUpdateClientTool,
-} from "../automation-form-client-tool";
+
 import type { DeploymentCapabilities } from "#/manifests/types";
-import { CANVAS_UI_CLIENT_TOOL } from "../canvas-ui-client-tool";
-import { LAUNCH_CHILD_CONVERSATION_CLIENT_TOOL } from "../launch-child-conversation-client-tool";
 import type {
   GetHooksResponse,
   PluginSpec,
@@ -107,18 +93,12 @@ import type {
 const DEFAULT_CONVERSATION_TIMESTAMP = "1970-01-01T00:00:00.000Z";
 
 /** Captured synchronously before a delete mutation's asynchronous callbacks. */
-export type ConversationDeletionScope =
-  | {
-      kind: "local";
-      client: ConversationClient;
-      backend: Backend;
-      orgId: string | null;
-    }
-  | {
-      kind: "cloud";
-      backend: Backend;
-      orgId: string | null;
-    };
+export type ConversationDeletionScope = {
+  kind: "local";
+  client: ConversationClient;
+  backend: Backend;
+  orgId: string | null;
+};
 // Creating the first conversation right after a cold agent-server boot (fresh
 // machine or the packaged desktop app, where uvx may still be warming caches)
 // can exceed the client's 60s default timeout.
@@ -130,51 +110,20 @@ const INVALID_CONVERSATION_RESPONSE_MESSAGE =
   "Unable to load conversations because the selected agent server returned " +
   "data this UI does not understand. Check the backend URL/session key and " +
   "update the agent server if needed.";
-const CONVERSATION_SANDBOX_STARTING_MESSAGE =
-  "Conversation sandbox is still starting. Wait for it to finish, then try again.";
 function invalidConversationResponse(): Error {
   return new Error(INVALID_CONVERSATION_RESPONSE_MESSAGE);
-}
-
-async function resolveCloudConversationRuntime(
-  conversationId: string,
-  runtime?: ConversationRuntimeContext | null,
-): Promise<
-  ConversationRuntimeContext & {
-    conversationUrl: string;
-    sessionApiKey: string;
-  }
-> {
-  let conversationUrl = runtime?.conversationUrl?.trim() ?? null;
-  let sessionApiKey = runtime?.sessionApiKey?.trim() ?? null;
-
-  if (!conversationUrl || !sessionApiKey) {
-    const [conversation] = await batchGetCloudConversations([conversationId]);
-    conversationUrl = conversation?.conversation_url?.trim() ?? null;
-    sessionApiKey = conversation?.session_api_key?.trim() ?? null;
-  }
-
-  if (!conversationUrl || !sessionApiKey) {
-    throw new Error(CONVERSATION_SANDBOX_STARTING_MESSAGE);
-  }
-
-  return { conversationUrl, sessionApiKey };
 }
 
 async function getConversationRuntimeClient(
   conversationId: string,
   runtime?: ConversationRuntimeContext | null,
 ): Promise<ConversationClient> {
-  if (getActiveBackend().backend.kind !== "cloud") {
-    return new ConversationClient(getAgentServerClientOptions());
-  }
-
-  const cloudRuntime = await resolveCloudConversationRuntime(
-    conversationId,
-    runtime,
-  );
   return new ConversationClient(
-    getAgentServerClientOptions({ conversationId, ...cloudRuntime }),
+    getAgentServerClientOptions({
+      conversationId,
+      conversationUrl: runtime?.conversationUrl,
+      sessionApiKey: runtime?.sessionApiKey,
+    }),
   );
 }
 
@@ -182,16 +131,12 @@ async function getConversationProfilesClient(
   conversationId: string,
   runtime?: ConversationRuntimeContext | null,
 ): Promise<ProfilesClient> {
-  if (getActiveBackend().backend.kind !== "cloud") {
-    return new ProfilesClient(getAgentServerClientOptions());
-  }
-
-  const cloudRuntime = await resolveCloudConversationRuntime(
-    conversationId,
-    runtime,
-  );
   return new ProfilesClient(
-    getAgentServerClientOptions({ conversationId, ...cloudRuntime }),
+    getAgentServerClientOptions({
+      conversationId,
+      conversationUrl: runtime?.conversationUrl,
+      sessionApiKey: runtime?.sessionApiKey,
+    }),
   );
 }
 
@@ -700,26 +645,8 @@ class AgentServerConversationService {
     message: SendMessageRequest,
     runtime?: ConversationRuntimeContext | null,
   ): Promise<SendMessageResponse> {
-    const active = getActiveBackend().backend;
-    let conversationUrl = runtime?.conversationUrl ?? null;
-    let sessionApiKey = runtime?.sessionApiKey ?? null;
-
-    if (active.kind === "cloud") {
-      // Cloud runtimes live at a per-conversation host whose URL + session
-      // API key come from the App API. Resolve them first, then call the
-      // runtime directly (CORS allowlisted for the Canvas origin).
-      if (!conversationUrl || !sessionApiKey) {
-        const [conversation] = await batchGetCloudConversations([
-          conversationId,
-        ]);
-        conversationUrl = conversation?.conversation_url?.trim() ?? null;
-        sessionApiKey = conversation?.session_api_key?.trim() ?? null;
-      }
-
-      if (!conversationUrl || !sessionApiKey) {
-        throw new Error(CONVERSATION_SANDBOX_STARTING_MESSAGE);
-      }
-    }
+    const conversationUrl = runtime?.conversationUrl ?? null;
+    const sessionApiKey = runtime?.sessionApiKey ?? null;
 
     await new ConversationClient(
       getAgentServerClientOptions({ conversationUrl, sessionApiKey }),
@@ -745,94 +672,13 @@ class AgentServerConversationService {
       workingDirOverride,
       workspaceMode,
       parentConversationId,
-      agentType,
-      sandboxId,
       agentProfileId,
       agentProfileKind,
       agentLlmProfileRef,
       agentLlmProfileOverride,
       profileHasRouter,
       acpServer,
-      llmProfile,
     } = options;
-
-    if (getActiveBackend().backend.kind === "cloud") {
-      // Cloud path mirrors OpenHands' frontend: build a flat
-      // AppConversationStartRequest, POST /api/v1/app-conversations
-      // (returns a WORKING task), and let the conversation route's
-      // useTaskPolling drive it to READY. NO encrypted-settings
-      // round-trip — the cloud backend holds secrets server-side.
-      // When launching from a profile, send `agent_profile_id`; the backend
-      // resolves it to agent_settings server-side.
-      // The "Run on first message" toggle is threaded in by the caller
-      // (from the warmed settings query) to avoid a settings round-trip on
-      // this hot path; the local path reads it from its own settings fetch.
-      const routerAtStartSuffix = buildRouterAtStartSystemSuffix(
-        options.runRouterAtConversationStart ?? false,
-        options.hasActiveMetaProfile ?? false,
-      );
-      const request: AppConversationStartRequest = {
-        generate_title_on_submit: true,
-        initial_message: initialUserMsg
-          ? {
-              role: "user",
-              content: [
-                {
-                  type: "text",
-                  text:
-                    automationSetup &&
-                    agentProfileKind === "acp" &&
-                    automationSetupContext
-                      ? `${initialUserMsg}\n\n${automationSetupContext}`
-                      : initialUserMsg,
-                },
-              ],
-            }
-          : null,
-        title: conversationInstructions ?? null,
-        selected_repository: metadata?.selected_repository ?? null,
-        selected_branch: metadata?.selected_branch ?? null,
-        git_provider: metadata?.git_provider ?? null,
-        ...(metadata?.git_provider_id != null
-          ? { git_provider_id: metadata.git_provider_id }
-          : {}),
-        plugins: plugins ?? null,
-        parent_conversation_id: parentConversationId ?? null,
-        agent_type: agentType,
-        sandbox_id: sandboxId ?? null,
-        agent_profile_id: agentProfileId ?? null,
-        ...(llmProfile ? { llm_profile: llmProfile } : {}),
-        ...(routerAtStartSuffix
-          ? {
-              agent_launch_additions: {
-                system_message_suffix_append: routerAtStartSuffix,
-              },
-            }
-          : {}),
-        trigger: "gui",
-        ...(automationSetup
-          ? { tags: buildAutomationSetupModeTags(automationSetupTags) }
-          : {}),
-        ...(automationSetup && agentProfileKind !== "acp"
-          ? {
-              client_tools: [
-                CANVAS_UI_CLIENT_TOOL,
-                LAUNCH_CHILD_CONVERSATION_CLIENT_TOOL,
-                buildAutomationFormUpdateClientTool(
-                  automationSetupCapabilities,
-                ),
-              ],
-              system_message_suffix: [
-                AUTOMATION_SETUP_SYSTEM_SUFFIX,
-                automationSetupContext,
-              ]
-                .filter(Boolean)
-                .join("\n\n"),
-            }
-          : {}),
-      };
-      return createCloudAppConversation(request);
-    }
 
     if (!agentProfileId) {
       throw new Error("A local conversation needs an agent profile.");
@@ -1039,8 +885,6 @@ class AgentServerConversationService {
     parentConversationId: string,
     client?: ConversationClient,
   ): Promise<string[]> {
-    if (!client && getActiveBackend().backend.kind === "cloud") return [];
-
     const ids = new Set<string>();
 
     try {
@@ -1076,11 +920,8 @@ class AgentServerConversationService {
   }
 
   static async getStartTask(
-    taskId: string,
+    _taskId: string,
   ): Promise<AppConversationStartTask | null> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return getCloudAppConversationStartTask(taskId);
-    }
     // Local agent-server creates conversations synchronously — every
     // local "task" is already READY when createConversation returns, so
     // there's nothing to poll for.
@@ -1310,13 +1151,6 @@ class AgentServerConversationService {
 
   static createConversationDeletionScope(): ConversationDeletionScope {
     const { backend, orgId } = getActiveBackend();
-    if (backend.kind === "cloud") {
-      return {
-        kind: "cloud",
-        backend,
-        orgId: activeOrgForBackend(backend),
-      };
-    }
     return {
       kind: "local",
       client: new ConversationClient(getAgentServerClientOptions()),
@@ -1330,12 +1164,6 @@ class AgentServerConversationService {
     scope: ConversationDeletionScope = this.createConversationDeletionScope(),
     { broken = false }: { broken?: boolean } = {},
   ): Promise<void> {
-    if (scope.kind === "cloud") {
-      await deleteCloudConversation(conversationId, scope);
-      removeStoredConversationMetadata(conversationId);
-      return;
-    }
-
     // The agent-server orphans children rather than cascading, and the local
     // planner helper is hidden from the conversation list by its
     // `plannerparent` tag — so without this it would survive its parent as an
