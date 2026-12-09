@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { listCloudServiceAccounts } from "#/api/cloud/organization-service.api";
-import { useActiveBackend } from "#/contexts/active-backend-context";
-import { SERVICE_ACCOUNT_RUN_AS_FEATURE } from "#/constants/automation-form";
-import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
-import { useCloudIntegrationsConfig } from "./use-cloud-integrations-config";
-import { useDeploymentCapabilities } from "./use-manifest-capabilities";
+
+export interface LocalServiceAccount {
+  id: string;
+  name: string;
+  is_disabled?: boolean;
+}
 
 /**
  * Whether the service-account run-as UI applies: a cloud team workspace whose
@@ -13,22 +13,7 @@ import { useDeploymentCapabilities } from "./use-manifest-capabilities";
  * the user id), without the capability, and for members.
  */
 export function useServiceAccountRunAsEnabled(): boolean {
-  const { backend, orgId } = useActiveBackend();
-  const { canManage, userId } = useAutomationPermissions();
-  const isTeamWorkspace =
-    backend.kind === "cloud" && !!orgId && !!userId && orgId !== userId;
-  // Skip the capabilities request where the answer would be discarded.
-  const capabilities = useDeploymentCapabilities({ enabled: isTeamWorkspace });
-  const { data: config } = useCloudIntegrationsConfig({
-    enabled: isTeamWorkspace,
-  });
-
-  if (!isTeamWorkspace) return false;
-  if (config?.isServiceAccountsEnabled !== true) return false;
-  if (!capabilities.data?.features?.includes(SERVICE_ACCOUNT_RUN_AS_FEATURE)) {
-    return false;
-  }
-  return canManage;
+  return false;
 }
 
 /**
@@ -39,19 +24,10 @@ export function useServiceAccountRunAsEnabled(): boolean {
  * `manage_automations`.
  */
 export function useServiceAccounts() {
-  const { backend, orgId } = useActiveBackend();
-  const enabled = useServiceAccountRunAsEnabled();
-
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
-  return useQuery({
-    queryKey: [
-      "cloud-service-accounts",
-      backend.id,
-      orgId,
-      backend.connectionRevision ?? 0,
-    ],
-    queryFn: () => listCloudServiceAccounts(orgId!, backend),
-    enabled,
+  return useQuery<LocalServiceAccount[]>({
+    queryKey: ["local-service-accounts"],
+    queryFn: async () => [],
+    enabled: false,
     staleTime: 1000 * 60 * 5,
     retry: false,
     meta: { disableToast: true },
