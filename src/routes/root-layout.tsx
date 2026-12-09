@@ -15,7 +15,6 @@ import {
   useSidebarMobileNav,
 } from "#/components/features/sidebar/sidebar-mobile-nav-context";
 import { SidebarMobileMenuBar } from "#/components/features/sidebar/sidebar-mobile-menu-bar";
-import { LicenseBanner } from "#/components/features/alerts/license-banner";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useEnsureActiveProfile } from "#/hooks/use-ensure-active-profile";
 import { useMigrateDefaultAgentProfile } from "#/hooks/use-migrate-default-agent-profile";
@@ -207,7 +206,6 @@ function MainAppContent() {
 
             <MobileNavBackgroundContent>
               {!hideMobileSidebarMenuBar ? <SidebarMobileMenuBar /> : null}
-              <LicenseBanner />
               {config.data &&
                 (config.data.maintenance_start_time ||
                   (config.data.faulty_models &&
