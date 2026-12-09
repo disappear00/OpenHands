@@ -35,6 +35,19 @@ test("same-project source and session denial applies to search and original exce
   assert.throws(() => getExcerpt(store, forbiddenSession.messages[0], readerAccess()), { code: "FORBIDDEN" });
 });
 
+test("session filters restrict history to the requested conversation", async (t) => {
+  const { searchConversations } = await import("../src/search.mjs");
+  const { store } = await memoryFixture(t);
+  store.setSource(sampleSource());
+  store.ingest("source-a", sampleBatch({ sessionId: "session-a", text: "first session" }));
+  store.ingest("source-a", sampleBatch({ sessionId: "session-b", text: "second session" }));
+  const access = readerAccess();
+  access.sessionGrants[0].sessions = { mode: "all" };
+
+  const result = searchConversations(store, { query: "", sort: "recent", sessionId: "session-b" }, access);
+  assert.deepEqual(result.hits.map((hit) => hit.ref.sessionId), ["session-b"]);
+});
+
 test("current source approval cannot be bypassed by an older reader token", async (t) => {
   const { searchConversations } = await import("../src/search.mjs");
   const { store } = await memoryFixture(t);

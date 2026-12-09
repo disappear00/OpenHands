@@ -448,9 +448,25 @@ export function openMemoryStore({ databasePath }) {
     return results;
   }
 
+  function listConversationFilters(access) {
+    if (access?.role !== "admin") throw new MemoryError("FORBIDDEN");
+    const agents = new Map();
+    const sessions = [];
+    const projects = new Set();
+    for (const row of statement("SELECT source_id,session_id,data FROM conversations ORDER BY rowid DESC").all()) {
+      const conversation = parse(row);
+      const sourceConfig = source(row.source_id);
+      const identity = conversation.agentIdentity ?? sourceConfig?.agentIdentity;
+      if (identity?.id && identity.name) agents.set(identity.id, { id: identity.id, name: identity.name });
+      if (conversation.projectId) projects.add(conversation.projectId);
+      sessions.push({ sourceId: row.source_id, id: row.session_id, title: conversation.title, agentId: identity?.id ?? "", projectId: conversation.projectId });
+    }
+    return { agents: [...agents.values()].sort((a, b) => a.name.localeCompare(b.name)), sessions, projects: [...projects].sort() };
+  }
+
   return Object.freeze({
     setSource, ingest, getMessage, findMessages, forgetConversation, registerCaptureLease,
-    proposeMemory, createManualMemory, changeMemory, forgetMemory, listMemories, searchMemory,
+    proposeMemory, createManualMemory, changeMemory, forgetMemory, listMemories, searchMemory, listConversationFilters,
     getSource: source,
     listSources() { return statement("SELECT data FROM sources ORDER BY id").all().map(parse); },
     getConversation: conversation,

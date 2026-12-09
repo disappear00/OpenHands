@@ -10,8 +10,23 @@ vi.mock("#/hooks/query/use-memory-status", () => ({
     error: null,
   }),
 }));
-vi.mock("#/hooks/query/use-memory-sources", () => ({
-  useMemorySources: () => ({ data: [], isLoading: false, error: null }),
+vi.mock("#/hooks/query/use-memory-filters", () => ({
+  useMemoryFilters: () => ({
+    data: {
+      agents: [{ id: "agent-a", name: "Test Agent" }],
+      sessions: [
+        {
+          sourceId: "source-a",
+          id: "session-a",
+          title: "Project session",
+          agentId: "agent-a",
+          projectId: null,
+        },
+      ],
+      projects: [],
+    },
+    error: null,
+  }),
 }));
 vi.mock("#/hooks/query/use-memory-search", () => ({
   useMemorySearch: () => ({
@@ -44,11 +59,11 @@ vi.mock("#/hooks/query/use-memory-search", () => ({
   }),
 }));
 describe("memory management page", () => {
-  it("shows conversation history and sources without backend coupling", () => {
+  it("shows structured conversation history and its filters", () => {
     render(<MemoryPage />);
-    expect(screen.getByRole("tab", { name: /history/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /sources/i })).toBeInTheDocument();
-    expect(screen.getByText("Project session")).toBeInTheDocument();
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    expect(screen.getAllByRole("combobox")).toHaveLength(3);
+    expect(screen.getAllByText("Project session")).not.toHaveLength(0);
     expect(screen.getByText("Stored conversation message")).toBeInTheDocument();
   });
 });

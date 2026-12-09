@@ -142,6 +142,7 @@ export function createMemoryClient(options) {
   return Object.freeze({
     async searchConversations(input, options = {}) {
       if (!object(input) || !string(input.query) || !["recent", "relevance"].includes(input.sort)) throw new MemoryError("VALIDATION");
+      for (const field of ["sourceId", "sessionId", "projectId", "agentIdentityId"]) if (input[field] !== undefined && !id(input[field])) throw new MemoryError("VALIDATION");
       return request("/conversations/search", input, pageValid, "POST", options.signal);
     },
     async getExcerpt(ref, options = {}) {
@@ -160,11 +161,13 @@ export function createMemoryClient(options) {
 }
 
 const sourceViewValid = (value) => object(value) && object(value.config) && id(value.config.id) && identityValid(value.config.agentIdentity) && typeof value.config.enabled === "boolean" && object(value.status) && value.status.sourceId === value.config.id && ["paused", "syncing", "ready", "unavailable", "unsupported", "capture_gap", "completeness_unknown"].includes(value.status.state);
+const conversationFiltersValid = (value) => object(value) && Array.isArray(value.agents) && value.agents.every((agent) => object(agent) && id(agent.id) && string(agent.name)) && Array.isArray(value.sessions) && value.sessions.every((session) => object(session) && id(session.sourceId) && id(session.id) && string(session.title) && id(session.agentId) && (session.projectId === null || id(session.projectId))) && Array.isArray(value.projects) && value.projects.every(id);
 const empty = (value) => value === null;
 export function createMemoryAdminClient(options) {
   const request = transport(options);
   return Object.freeze({
     ...createMemoryClient(options),
+    listConversationFilters: () => request("/conversations/filters", undefined, conversationFiltersValid),
     listSources: () => request("/sources", undefined, (value) => Array.isArray(value) && value.every(sourceViewValid)),
     setSource(input) {
       if (!object(input) || !id(input.id)) throw new MemoryError("VALIDATION");

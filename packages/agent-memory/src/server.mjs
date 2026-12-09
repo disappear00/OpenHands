@@ -149,6 +149,10 @@ export async function startMemoryServer({ store, auth, host = "127.0.0.1", port,
       rate(access.tokenId, 60);
       if (req.method === "POST" && route === "/conversations/search") return json(res, 200, searchConversations(store, await body(req), access));
       if (req.method === "POST" && route === "/conversations/excerpt") return json(res, 200, getExcerpt(store, await body(req), access));
+      if (req.method === "GET" && route === "/conversations/filters") {
+        requireAdmin(access);
+        return json(res, 200, store.listConversationFilters(access));
+      }
       if (req.method === "POST" && route === "/memories/proposals") {
         const input = await body(req);
         if (!shape(input, ["scope", "category", "text", "sourceRefs"])) throw new MemoryError("VALIDATION", 422);

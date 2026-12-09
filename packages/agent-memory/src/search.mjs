@@ -75,12 +75,12 @@ export function searchConversations(store, input, access) {
   if (!input || typeof input.query !== "string" || [...input.query].length > 1000 || !["recent", "relevance"].includes(input.sort)) throw new MemoryError("VALIDATION");
   const limit = input.limit ?? 10;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new MemoryError("VALIDATION");
-  for (const field of ["sourceId", "projectId", "agentIdentityId"]) if (input[field] !== undefined && !validId(input[field])) throw new MemoryError("VALIDATION");
+  for (const field of ["sourceId", "sessionId", "projectId", "agentIdentityId"]) if (input[field] !== undefined && !validId(input[field])) throw new MemoryError("VALIDATION");
   for (const field of ["includeArchivedBranches", "includeArchivedSegments"]) if (input[field] !== undefined && typeof input[field] !== "boolean") throw new MemoryError("VALIDATION");
   const grants = authorizedGrants(store, access);
   if (grants && input.sourceId && !grants.some((grant) => grant.sourceId === input.sourceId)) throw new MemoryError("FORBIDDEN");
   if (access.role !== "admin" && input.projectId && !access.allowedProjects.includes(input.projectId)) throw new MemoryError("FORBIDDEN");
-  const filters = { query: input.query, sort: input.sort, sourceId: input.sourceId, projectId: input.projectId, agentIdentityId: input.agentIdentityId, from: date(input.from), to: date(input.to), includeArchivedSegments: Boolean(input.includeArchivedSegments), includeArchivedBranches: Boolean(input.includeArchivedBranches) };
+  const filters = { query: input.query, sort: input.sort, sourceId: input.sourceId, sessionId: input.sessionId, projectId: input.projectId, agentIdentityId: input.agentIdentityId, from: date(input.from), to: date(input.to), includeArchivedSegments: Boolean(input.includeArchivedSegments), includeArchivedBranches: Boolean(input.includeArchivedBranches) };
   if (filters.from && filters.to && filters.from >= filters.to) throw new MemoryError("VALIDATION");
   const fingerprint = createHash("sha256").update(JSON.stringify({ filters, grants, tokenId: access.tokenId })).digest("hex");
   const after = cursor(input.cursor, fingerprint);

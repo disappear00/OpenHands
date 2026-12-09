@@ -18,10 +18,10 @@ export const MEMORY_QUERY_KEYS = {
   root: (instanceId: string) => QUERY_KEYS.AGENT_MEMORY(instanceId),
   status: (instanceId: string) =>
     [...QUERY_KEYS.AGENT_MEMORY(instanceId), "status"] as const,
-  sources: (instanceId: string) =>
-    [...QUERY_KEYS.AGENT_MEMORY(instanceId), "sources"] as const,
   search: (instanceId: string, input: unknown) =>
     [...QUERY_KEYS.AGENT_MEMORY(instanceId), "search", input] as const,
+  filters: (instanceId: string) =>
+    [...QUERY_KEYS.AGENT_MEMORY(instanceId), "filters"] as const,
 } as const;
 
 export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {

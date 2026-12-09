@@ -10,9 +10,14 @@ export type CaptureSegment = { id: string; sourceId: string; sessionId: string; 
 export type CaptureReport = { id: string; sourceId: string; sessionId: string; segmentId: string | null; captureEpochId: string; status: "gap" | "uncertain" | "complete"; reason: "buffer_overflow" | "relay_exit" | "journal_overflow" | "lease_expired" | "verified_backfill"; occurredAt: string; lostRefs: SourceRef[]; coverageRefs: SourceRef[]; coveredReportIds: string[] };
 export type IngestBatch = { conversations: Conversation[]; segments: CaptureSegment[]; messages: TextMessage[]; captureReports: CaptureReport[]; streamId: string; nextCursor: string | null; syncState?: "syncing" | "ready" };
 export type IngestResult = { inserted: number; updated: number; skipped: number; acceptedCursor: string | null };
-export type SearchInput = { query: string; agentIdentityId?: string; sourceId?: string; projectId?: string; from?: string; to?: string; sort: "recent" | "relevance"; limit?: number; cursor?: string; includeArchivedBranches?: boolean; includeArchivedSegments?: boolean };
+export type SearchInput = { query: string; agentIdentityId?: string; sourceId?: string; sessionId?: string; projectId?: string; from?: string; to?: string; sort: "recent" | "relevance"; limit?: number; cursor?: string; includeArchivedBranches?: boolean; includeArchivedSegments?: boolean };
 export type SearchHit = { ref: SourceRef; title: string; agentIdentity: AgentIdentity; projectId: string | null; sourceTime: string | null; capturedAt: string; text: string; branchStatus: "active" | "archived" | "unknown"; truncated: boolean };
 export type SearchPage = { hits: SearchHit[]; nextCursor: string | null; truncated: boolean };
+export type ConversationFilters = {
+  agents: Array<{ id: string; name: string }>;
+  sessions: Array<{ sourceId: string; id: string; title: string; agentId: string; projectId: string | null }>;
+  projects: string[];
+};
 export type Excerpt = { messages: SearchHit[]; truncated: boolean };
 export type MemoryRecord = { id: string; scope: Scope; category: "preference" | "project_fact" | "decision" | "lesson"; text: string; status: "candidate" | "confirmed" | "rejected" | "superseded" | "invalidated"; revision: string; sourceRefs: SourceRef[]; createdAt: string; updatedAt: string; supersedesId: string | null; authorship: "user" | "agent" };
 export type MemoryProposal = Pick<MemoryRecord, "scope" | "category" | "text" | "sourceRefs">;
@@ -27,6 +32,7 @@ export type MemoryClient = {
 };
 export type SourceView = { config: SourceConfig; status: SourceStatus };
 export type MemoryAdminClient = MemoryClient & {
+  listConversationFilters(): Promise<ConversationFilters>;
   listSources(): Promise<SourceView[]>;
   setSource(input: SourceConfig): Promise<SourceView>;
   pauseSource(sourceId: string, paused: boolean): Promise<SourceView>;
