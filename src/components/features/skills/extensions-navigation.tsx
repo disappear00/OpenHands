@@ -14,7 +14,6 @@ import {
 import { I18nKey } from "#/i18n/declaration";
 import { useActiveBackendContext } from "#/contexts/active-backend-context";
 import { isNoBackend } from "#/api/backend-registry/active-store";
-import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
 import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
 
 /**
@@ -104,7 +103,6 @@ function ExtensionsNavigationLinks() {
   const { active } = useActiveBackendContext();
   const { backend } = active;
   const isCloudBackend = !isNoBackend(backend) && backend.kind === "cloud";
-  const { url: cloudMcpSettingsUrl } = useCloudMcpSettingsUrl();
   const { isSupported: areAppsSupported } = useCanvasExtensionsSupported();
   return (
     <div className="flex flex-col gap-0.5 pt-0.5">
@@ -118,8 +116,6 @@ function ExtensionsNavigationLinks() {
         let externalUrl: string | null = null;
         if (isCloudSkillsLink) {
           externalUrl = `${backend.host.replace(/\/+$/, "")}/settings/skills`;
-        } else if (item.to === "/mcp") {
-          externalUrl = cloudMcpSettingsUrl;
         }
         const baseRow = (
           <span className="shrink-0 flex items-center justify-center">

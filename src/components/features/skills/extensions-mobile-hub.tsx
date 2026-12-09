@@ -6,7 +6,6 @@ import { SidebarNavLink } from "#/components/features/sidebar/sidebar-nav-link";
 import { BackendSyncedSettingsBadge } from "#/components/features/settings/backend-synced-settings-badge";
 import { useActiveBackendContext } from "#/contexts/active-backend-context";
 import { isNoBackend } from "#/api/backend-registry/active-store";
-import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
 import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
 import { cn } from "#/utils/utils";
 import {
@@ -33,7 +32,6 @@ export function ExtensionsMobileHub() {
   const { active } = useActiveBackendContext();
   const { backend } = active;
   const isCloudBackend = !isNoBackend(backend) && backend.kind === "cloud";
-  const { url: cloudMcpSettingsUrl } = useCloudMcpSettingsUrl();
   const { isSupported: areAppsSupported } = useCanvasExtensionsSupported();
 
   return (
@@ -53,8 +51,6 @@ export function ExtensionsMobileHub() {
           let externalUrl: string | null = null;
           if (isCloudSkillsLink) {
             externalUrl = `${backend.host.replace(/\/+$/, "")}/settings/skills`;
-          } else if (item.to === "/mcp") {
-            externalUrl = cloudMcpSettingsUrl;
           }
           if (externalUrl) {
             return (
