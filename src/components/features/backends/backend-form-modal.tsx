@@ -27,7 +27,6 @@ import { SegmentedToggle } from "#/components/features/files-tab/segmented-toggl
 import { useActiveBackendContext } from "#/contexts/active-backend-context";
 import { useBackendsHealth } from "#/hooks/query/use-backends-health";
 import { useTracking } from "#/hooks/use-tracking";
-import type { CloudConnectionSource } from "#/services/cloud-funnel-analytics";
 import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
 import { getLockedCloudHost } from "#/api/agent-server-config";
 import { isOpenHandsCloudHost } from "#/api/device-flow-client";
@@ -166,7 +165,7 @@ const DEPLOYMENT_OPTIONS_URL =
   "https://docs.openhands.dev/overview/introduction";
 export type BackendConnectionMethod = "manual" | "cloud_login";
 
-export type BackendAddedSource = CloudConnectionSource;
+export type BackendAddedSource = string;
 type AddBackendOption = "cloud" | "agent-server" | "providers";
 type AgentServerLocation = "local" | "remote";
 
@@ -724,7 +723,7 @@ interface BackendConnectionOptionsProps {
   manualSubmitLabel?: React.ReactNode;
   manualSubmittingLabel?: React.ReactNode;
   manualSubmitTestId?: string;
-  analyticsSource?: CloudConnectionSource;
+  analyticsSource?: string;
 }
 
 /**
@@ -968,7 +967,7 @@ interface CloudLoginColumnProps {
   ) => void;
   testIdRoot: string;
   lockedHost?: string;
-  analyticsSource?: CloudConnectionSource;
+  analyticsSource?: string;
   /** Omit repeated branding when a surrounding chooser already names Cloud. */
   showBranding?: boolean;
 }

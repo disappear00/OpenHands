@@ -5,11 +5,6 @@ import {
   DeviceFlowError,
   type DeviceAuthorizationResponse,
 } from "#/api/device-flow-client";
-import {
-  trackCloudDeviceAuthorizationStarted,
-  trackCloudDeviceAuthorizationSucceeded,
-  type CloudConnectionSource,
-} from "#/services/cloud-funnel-analytics";
 
 export type DeviceFlowStatus =
   "idle" | "starting" | "awaiting_authorization" | "success" | "error";
@@ -37,10 +32,7 @@ export interface UseDeviceFlowReturn extends DeviceFlowState {
   reset: () => void;
 }
 
-type StartDeviceFlow = (
-  host: string,
-  analyticsSource?: CloudConnectionSource,
-) => void;
+type StartDeviceFlow = (host: string, analyticsSource?: string) => void;
 
 const initialState: DeviceFlowState = {
   status: "idle",
@@ -76,7 +68,7 @@ export function useDeviceFlow(): UseDeviceFlowReturn {
   const [state, setState] = React.useState<DeviceFlowState>(initialState);
   const abortControllerRef = React.useRef<AbortController | null>(null);
 
-  const start: StartDeviceFlow = React.useCallback((host, analyticsSource) => {
+  const start: StartDeviceFlow = React.useCallback((host, _analyticsSource) => {
     // Cancel any existing flow
     abortControllerRef.current?.abort();
     const abortController = new AbortController();
@@ -112,8 +104,6 @@ export function useDeviceFlow(): UseDeviceFlowReturn {
 
       if (abortController.signal.aborted) return;
 
-      trackCloudDeviceAuthorizationStarted(host, analyticsSource);
-
       setState({
         ...initialState,
         status: "awaiting_authorization",
@@ -132,8 +122,6 @@ export function useDeviceFlow(): UseDeviceFlowReturn {
         );
 
         if (abortController.signal.aborted) return;
-
-        trackCloudDeviceAuthorizationSucceeded(host, analyticsSource);
 
         setState({
           ...initialState,

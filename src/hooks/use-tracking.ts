@@ -2,7 +2,6 @@ import React from "react";
 import { Provider } from "#/types/settings";
 import type { BackendKind } from "#/api/backend-registry/types";
 import type { WorkspaceMode } from "#/api/conversation-metadata-store";
-import type { CloudConnectionSource } from "#/services/cloud-funnel-analytics";
 import { getCachedAgentServerVersion } from "#/api/agent-server-compatibility";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useAutomationSdkVersion } from "#/hooks/query/use-automation-sdk-version";
@@ -402,7 +401,7 @@ export const useTracking = () => {
     backendKind: BackendKind;
     connectionMethod: BackendConnectionMethod;
     hasApiKey: boolean;
-    source?: CloudConnectionSource;
+    source?: string;
     agentServerVersion?: string | null;
     backendVersion?: string | null;
   }) => {

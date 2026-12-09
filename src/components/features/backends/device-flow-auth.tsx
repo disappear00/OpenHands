@@ -6,7 +6,6 @@ import { ModalBody } from "#/components/shared/modals/modal-body";
 import { useDeviceFlow, type DeviceFlowStatus } from "#/hooks/use-device-flow";
 import { getLockedCloudHost } from "#/api/agent-server-config";
 import { isOpenHandsCloudHost } from "#/api/device-flow-client";
-import type { CloudConnectionSource } from "#/services/cloud-funnel-analytics";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
 
@@ -44,7 +43,7 @@ interface DeviceFlowAuthProps {
   /** Whether in-progress auth content should render inline or in a modal. */
   statusDisplay?: DeviceFlowStatusDisplay;
   /** Product surface that initiated this authorization attempt. */
-  analyticsSource?: CloudConnectionSource;
+  analyticsSource?: string;
 }
 
 /**
