@@ -6,12 +6,6 @@ import {
   getRegisteredBackends,
 } from "../backend-registry/active-store";
 import {
-  getCloudMcpOAuthStatus,
-  startCloudMcpOAuth,
-  testCloudMcpServer,
-} from "../cloud/mcp-service.api";
-import { headersFromMcpAuth } from "../settings-service/settings-service.api";
-import {
   getCredentialValidationForServer,
   type CredentialValidation,
 } from "#/utils/mcp-credential-validation";
@@ -236,18 +230,6 @@ class McpService {
   static async testServer(
     server: MCPServerConfig,
   ): Promise<ExtendedMCPTestResponse> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      // A stdio server spawns inside the cloud sandbox, which isn't reachable
-      // from the browser before the user starts a conversation, so it cannot
-      // be probed from the settings page. Short-circuit with a synthetic
-      // success so saving/installing proceeds; any real failure surfaces
-      // inside the conversation runtime instead. (Throwing here would block
-      // the install flow entirely — see the cloud regression test.)
-      if (server.type === "stdio") {
-        return { ok: true, tools: [] };
-      }
-      return McpService.testRemoteServerViaCloud(server);
-    }
     const validation = getCredentialValidationForServer(server);
     const { host, apiKey } = getAgentServerClientOptions();
     const client = new MCPClient({ host, ...(apiKey ? { apiKey } : {}) });
@@ -262,41 +244,6 @@ class McpService {
     } finally {
       client.close();
     }
-  }
-
-  /**
-   * Remote servers on cloud backends are probed by the app server's
-   * `POST /api/v1/mcp/test`. Unchanged (redacted) credentials are not
-   * substituted here: the app server restores them from the stored server of
-   * the same settings key, which is why the key is sent as `name`. `auth` is
-   * flattened to headers the same way cloud saves persist it so that
-   * restoration matches; an `auth` that cannot be flattened (e.g. OAuth
-   * without tokens) is passed through and the app server answers with a
-   * structured failure.
-   */
-  private static async testRemoteServerViaCloud(
-    server: MCPServerConfig,
-  ): Promise<ExtendedMCPTestResponse> {
-    const validation = getCredentialValidationForServer(server);
-    const authHeaders = server.auth
-      ? headersFromMcpAuth({ ...server.auth })
-      : null;
-    const headers = { ...server.headers, ...authHeaders };
-    const name = server.id || server.name;
-    const timeout = getMcpTestTimeout(server);
-    const request: AgentServerMCPTestRequest = {
-      server: {
-        type: server.type === "sse" ? "sse" : "http",
-        url: server.url!,
-        ...(Object.keys(headers).length > 0 && { headers }),
-        ...(server.auth && authHeaders === null && { auth: server.auth }),
-      },
-      ...(name ? { name } : {}),
-      ...(timeout !== undefined && { timeout }),
-      ...(validation ? { tool_call: validation.toolCall } : {}),
-    };
-    const result = await testCloudMcpServer(request);
-    return finalizeMcpTestResponse(result, validation, [server]);
   }
 
   static async authorizeOAuth(
@@ -387,22 +334,6 @@ class McpService {
    * it to headers.
    */
   private static createOAuthTransport(): McpOAuthTransport {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return {
-        start: (server) => {
-          const validation = getCredentialValidationForServer(server);
-          const name = server.id || server.name;
-          return startCloudMcpOAuth({
-            server: toMcpServer(server),
-            ...(name ? { name } : {}),
-            timeout: OAUTH_MCP_TEST_TIMEOUT_SECONDS,
-            ...(validation ? { tool_call: validation.toolCall } : {}),
-          });
-        },
-        status: getCloudMcpOAuthStatus,
-        close: () => {},
-      };
-    }
     const probe = getMcpProbeOptions();
     const client = createMcpProbeClient(probe);
     const callbackBaseUrl = getMcpOAuthCallbackBaseUrl(probe.host);
