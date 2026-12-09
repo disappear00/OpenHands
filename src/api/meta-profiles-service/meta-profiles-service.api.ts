@@ -22,14 +22,6 @@ import type {
   MetaProfileMutationResponse,
 } from "@openhands/typescript-client";
 import { getAgentServerClientOptions } from "../agent-server-client-options";
-import { getActiveBackend } from "../backend-registry/active-store";
-import {
-  activateCloudMetaProfile,
-  deleteCloudMetaProfile,
-  fetchCloudMetaProfile,
-  fetchCloudMetaProfiles,
-  saveCloudMetaProfile,
-} from "../cloud/meta-profiles-service.api";
 
 // Re-export SDK types for consumers
 export type {
@@ -44,9 +36,6 @@ export type {
 
 class MetaProfilesService {
   static async listMetaProfiles(): Promise<MetaProfileListResponse> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return fetchCloudMetaProfiles();
-    }
     return new MetaProfilesClient(
       getAgentServerClientOptions(),
     ).listMetaProfiles();
@@ -55,9 +44,6 @@ class MetaProfilesService {
   static async getMetaProfile(
     name: string,
   ): Promise<MetaProfileDetailResponse> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return fetchCloudMetaProfile(name);
-    }
     return new MetaProfilesClient(getAgentServerClientOptions()).getMetaProfile(
       name,
     );
@@ -67,9 +53,6 @@ class MetaProfilesService {
     name: string,
     config: MetaProfile,
   ): Promise<MetaProfileMutationResponse> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return saveCloudMetaProfile(name, config);
-    }
     return new MetaProfilesClient(
       getAgentServerClientOptions(),
     ).saveMetaProfile(name, config);
@@ -78,9 +61,6 @@ class MetaProfilesService {
   static async deleteMetaProfile(
     name: string,
   ): Promise<MetaProfileMutationResponse> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return deleteCloudMetaProfile(name);
-    }
     return new MetaProfilesClient(
       getAgentServerClientOptions(),
     ).deleteMetaProfile(name);
@@ -89,9 +69,6 @@ class MetaProfilesService {
   static async activateMetaProfile(
     name: string,
   ): Promise<ActivateMetaProfileResponse> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return activateCloudMetaProfile(name);
-    }
     return new MetaProfilesClient(
       getAgentServerClientOptions(),
     ).activateMetaProfile(name);
