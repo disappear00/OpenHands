@@ -1,8 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { readCloudConversationFile } from "#/api/cloud/conversation-service.api";
-import { getActiveBackend } from "#/api/backend-registry/active-store";
-import { getGitPath } from "#/utils/get-git-path";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { useRuntimeIsReady } from "#/hooks/use-runtime-is-ready";
 import {
@@ -111,21 +108,6 @@ function isLikelyBinary(buffer: ArrayBuffer): boolean {
   return false;
 }
 
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  // Chunk to stay under the call-stack limit of `String.fromCharCode(...arr)`
-  // for larger files (>~100KB) while avoiding per-byte allocation.
-  const CHUNK = 0x8000;
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode.apply(
-      null,
-      bytes.subarray(i, i + CHUNK) as unknown as number[],
-    );
-  }
-  return btoa(binary);
-}
-
 /**
  * Reads a single file out of the active conversation's workspace via the
  * agent server's static workspace fileserver and classifies it as
@@ -158,28 +140,7 @@ export function useWorkspaceFileContent(relativePath: string | null) {
   const conversationId = conversation?.id;
   const conversationUrl = conversation?.conversation_url;
   const sessionApiKey = conversation?.session_api_key;
-  const selectedRepository = conversation?.selected_repository;
-  const workingDir = conversation?.workspace?.working_dir?.trim();
   const baseUrl = workspaceSession?.baseUrl;
-  const isCloud = getActiveBackend().backend.kind === "cloud";
-
-  // The cloud `/file` endpoint downloads via the runtime's
-  // `/api/file/download`, which rejects relative paths (400 → the cloud API
-  // swallows it and returns ""). Anchor the file against the working dir the
-  // same way the diff view builds its git-diff path (see use-unified-git-diff),
-  // then force a leading slash since `getGitPath`'s default is relative.
-  const gitPath = getGitPath(selectedRepository, workingDir);
-  const workspaceRoot = gitPath.startsWith("/") ? gitPath : `/${gitPath}`;
-  // A path that is still absolute here lives outside every known workspace
-  // root (`toFilesTabPath` strips the root otherwise), e.g. a report the
-  // agent wrote to `/tmp`. Send it as-is: prefixing the workspace root would
-  // ask for `{root}//tmp/...`, which the runtime 404s into "".
-  let absoluteFilePath: string | null = null;
-  if (relativePath) {
-    absoluteFilePath = relativePath.startsWith("/")
-      ? relativePath
-      : `${workspaceRoot}/${relativePath}`;
-  }
 
   return useQuery<WorkspaceFileContent>({
     queryKey: [
@@ -187,9 +148,8 @@ export function useWorkspaceFileContent(relativePath: string | null) {
       conversationId,
       conversationUrl,
       sessionApiKey,
-      isCloud ? "cloud" : baseUrl,
+      baseUrl,
       relativePath,
-      absoluteFilePath,
       workspaceMutationCount,
     ],
     queryFn: async () => {
@@ -197,53 +157,6 @@ export function useWorkspaceFileContent(relativePath: string | null) {
 
       const kind = classifyKind(relativePath);
       const mimeType = guessMimeType(relativePath);
-
-      if (isCloud) {
-        // Cloud: fetch through the cloud API's first-class runtime proxy
-        // (GET /api/v1/app-conversations/{id}/file), which avoids the
-        // removed /api/cloud-proxy hop. The endpoint returns file content as
-        // a string; binary files are detected via NUL-byte sniff on the
-        // decoded result and served as base64 data URIs.
-        const content = await readCloudConversationFile(
-          conversationId!,
-          absoluteFilePath!,
-        );
-
-        if (kind === "text") {
-          // NUL-byte sniff on the decoded text to catch binary files that
-          // the cloud endpoint decoded as UTF-8 (fallible but sufficient).
-          const buf = new TextEncoder().encode(content);
-          if (isLikelyBinary(buf.buffer)) {
-            return {
-              path: relativePath,
-              kind: "binary",
-              text: null,
-              staticUrl: `data:application/octet-stream;base64,${arrayBufferToBase64(buf.buffer)}`,
-              mimeType: "application/octet-stream",
-            };
-          }
-          return {
-            path: relativePath,
-            kind: "text",
-            text: content,
-            staticUrl: `data:${mimeType};charset=utf-8;base64,${arrayBufferToBase64(buf.buffer)}`,
-            mimeType,
-          };
-        }
-        // Image / PDF via cloud API: the endpoint returns text, so binary
-        // bytes are decoded as UTF-8 server-side and can't round-trip
-        // faithfully. Best-effort base64 of the returned string — a proper
-        // binary path needs a cloud download endpoint (the old byte-accurate
-        // downloadFile route went through the removed /api/cloud-proxy).
-        const buf = new TextEncoder().encode(content);
-        return {
-          path: relativePath,
-          kind,
-          text: null,
-          staticUrl: `data:${mimeType};base64,${arrayBufferToBase64(buf.buffer)}`,
-          mimeType,
-        };
-      }
 
       // Local: rely on the workspace-session cookie minted by
       // useWorkspaceSession to authenticate the same-origin static
@@ -306,11 +219,7 @@ export function useWorkspaceFileContent(relativePath: string | null) {
         mimeType,
       };
     },
-    enabled:
-      runtimeIsReady &&
-      !!conversationId &&
-      !!relativePath &&
-      (isCloud || !!baseUrl),
+    enabled: runtimeIsReady && !!conversationId && !!relativePath && !!baseUrl,
     retry: false,
     staleTime: 1000 * 5,
     gcTime: 1000 * 60,
