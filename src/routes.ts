@@ -50,8 +50,4 @@ export default [
     // Unknown URLs (including /settings/<x>) render inside the app shell.
     route("*", "routes/not-found.tsx"),
   ]),
-  route(
-    "shared/conversations/:conversationId",
-    "routes/shared-conversation.tsx",
-  ),
 ] satisfies RouteConfig;
