@@ -536,24 +536,11 @@ class AutomationService {
     const path = `${AUTOMATION_BASE_PATH}/sdk-version`;
 
     try {
-      let response: AutomationSdkVersionResponse;
-      if (active.backend.kind === "cloud") {
-        response = await callCloudProxy<AutomationSdkVersionResponse>({
-          backend: active.backend,
-          method: "GET",
-          path,
-          headers: await buildPinnedCloudHeaders(active),
-          orgId: active.orgId,
-          timeoutSeconds: 5,
+      const { data: response } =
+        await localAutomationAxios.get<AutomationSdkVersionResponse>(path, {
+          ...(await buildPinnedLocalConfig(active.backend)),
+          timeout: 5000,
         });
-      } else {
-        const { data } =
-          await localAutomationAxios.get<AutomationSdkVersionResponse>(path, {
-            ...(await buildPinnedLocalConfig(active.backend)),
-            timeout: 5000,
-          });
-        response = data;
-      }
 
       return getAutomationSdkVersionFromResponse(response);
     } catch {
@@ -567,24 +554,11 @@ class AutomationService {
     const path = `${AUTOMATION_BASE_PATH}/server_info`;
 
     try {
-      let response: AutomationServerInfoResponse;
-      if (active.backend.kind === "cloud") {
-        response = await callCloudProxy<AutomationServerInfoResponse>({
-          backend: active.backend,
-          method: "GET",
-          path,
-          headers: await buildPinnedCloudHeaders(active),
-          orgId: active.orgId,
-          timeoutSeconds: 5,
+      const { data: response } =
+        await localAutomationAxios.get<AutomationServerInfoResponse>(path, {
+          ...(await buildPinnedLocalConfig(active.backend)),
+          timeout: 5000,
         });
-      } else {
-        const { data } =
-          await localAutomationAxios.get<AutomationServerInfoResponse>(path, {
-            ...(await buildPinnedLocalConfig(active.backend)),
-            timeout: 5000,
-          });
-        response = data;
-      }
 
       const versionInfo = {
         packageVersion: normalizeAutomationSdkVersion(response.package_version),
@@ -618,27 +592,8 @@ class AutomationService {
     } = {},
   ): Promise<AutomationsResponse> {
     const { limit = 50, offset = 0, runAs, tag, factoryId, inFactory } = params;
-    const active = getActiveBackend().backend;
-
-    let response: AutomationsResponse;
-    if (active.kind === "cloud") {
-      response = await callCloudProxy<AutomationsResponse>({
-        backend: active,
-        method: "GET",
-        path: `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}?${buildListQuery(
-          limit,
-          offset,
-          {
-            run_as: runAs,
-            tag,
-            factory_id: factoryId,
-            in_factory: inFactory?.toString(),
-          },
-        )}`,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    } else {
-      const { data } = await localAutomationAxios.get<AutomationsResponse>(
+    const { data: response } =
+      await localAutomationAxios.get<AutomationsResponse>(
         `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}`,
         {
           params: {
@@ -651,8 +606,6 @@ class AutomationService {
           },
         },
       );
-      response = data;
-    }
 
     return {
       ...response,
@@ -691,17 +644,7 @@ class AutomationService {
     params: { limit?: number; offset?: number } = {},
   ): Promise<FactoryListResponse> {
     const { limit = 100, offset = 0 } = params;
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<FactoryListResponse>({
-        backend: active,
-        method: "GET",
-        path: `${path}?${buildListQuery(limit, offset)}`,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.get<FactoryListResponse>(path, {
       params: { limit, offset },
@@ -711,18 +654,7 @@ class AutomationService {
 
   /** The org's tags, each with how many live automations carry it. */
   static async listAutomationTags(): Promise<AutomationTagCount[]> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("tags")}`;
-
-    if (active.kind === "cloud") {
-      const data = await callCloudProxy<{ tags: AutomationTagCount[] }>({
-        backend: active,
-        method: "GET",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-      });
-      return data.tags;
-    }
 
     const { data } = await localAutomationAxios.get<{
       tags: AutomationTagCount[];
