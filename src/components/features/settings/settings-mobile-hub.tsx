@@ -5,7 +5,6 @@ import { SettingsNavRenderedItem } from "#/hooks/use-settings-nav-items";
 import { SidebarNavLink } from "#/components/features/sidebar/sidebar-nav-link";
 import { AgentCanvasUpdateCard } from "#/components/features/settings/agent-canvas-update-card";
 import { BackendSyncedSettingsBadge } from "#/components/features/settings/backend-synced-settings-badge";
-import { IntegrationsSettingsLink } from "#/components/features/settings/integrations-settings-link";
 
 interface SettingsMobileHubProps {
   navigationItems: SettingsNavRenderedItem[];
@@ -36,7 +35,6 @@ export function SettingsMobileHub({ navigationItems }: SettingsMobileHubProps) {
             icon={renderedItem.item.icon}
           />
         ))}
-        <IntegrationsSettingsLink />
       </nav>
       <AgentCanvasUpdateCard />
       <div className="pt-1">
