@@ -828,6 +828,7 @@ export function ChatInterface({
             showEmptyStateSuggestions && (
               <ChatSuggestions
                 onSuggestionsClick={(message) => setMessageToSend(message)}
+                agentState={curAgentState}
               />
             )}
           {/* Note: We only hide chat suggestions when there's a user message */}

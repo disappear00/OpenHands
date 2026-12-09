@@ -56,8 +56,7 @@ import { NEW_PROJECT_PATH, PROJECTS_PATH } from "#/utils/project-paths";
 import { useNavigation } from "#/context/navigation-context";
 
 const ICON_SIZE = 18;
-const SIDEBAR_LOGO_WIDTH = 34;
-const SIDEBAR_LOGO_HEIGHT = Math.round((SIDEBAR_LOGO_WIDTH * 30) / 46);
+const SIDEBAR_LOGO_WIDTH = 220;
 
 export interface SidebarRailBodyProps {
   collapsed: boolean;
@@ -161,10 +160,22 @@ export function SidebarRailBody({
             )}
           >
             <OpenHandsLogoButton
-              logoWidth={SIDEBAR_LOGO_WIDTH}
-              logoHeight={SIDEBAR_LOGO_HEIGHT}
-              logoClassName="max-w-none"
-              className={cn(SIDEBAR_ICON_SLOT_CLASS, "overflow-visible")}
+              logoSrc={
+                collapsed
+                  ? "/branding/agent-avatar-square.png"
+                  : "/branding/micho-sidebar-banner.png"
+              }
+              logoWidth={collapsed ? 34 : SIDEBAR_LOGO_WIDTH}
+              logoHeight={collapsed ? 34 : 72}
+              logoClassName={cn(
+                "max-w-none",
+                !collapsed &&
+                  "micho-sidebar-banner-offset object-contain rounded-md",
+              )}
+              className={cn(
+                collapsed ? SIDEBAR_ICON_SLOT_CLASS : "shrink-0",
+                "overflow-visible",
+              )}
             />
           </div>
           {collapsed && showCollapseToggle ? (

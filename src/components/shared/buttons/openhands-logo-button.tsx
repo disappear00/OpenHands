@@ -8,8 +8,9 @@ const DEFAULT_LOGO_HEIGHT = 30;
 
 export type OpenHandsLogoButtonProps = {
   className?: string;
-  /** Applied to the root `<svg>` (e.g. `max-w-none` so Tailwind preflight doesn’t clamp wide marks inside a narrow flex slot). */
+  /** Applied to the logo image (e.g. `max-w-none` so narrow flex slots do not clamp it). */
   logoClassName?: string;
+  logoSrc?: string;
   logoWidth?: number;
   logoHeight?: number;
 };
@@ -17,6 +18,7 @@ export type OpenHandsLogoButtonProps = {
 export function OpenHandsLogoButton({
   className,
   logoClassName,
+  logoSrc = "/branding/agent-avatar-square.png",
   logoWidth = DEFAULT_LOGO_WIDTH,
   logoHeight = DEFAULT_LOGO_HEIGHT,
 }: OpenHandsLogoButtonProps = {}) {
@@ -31,11 +33,14 @@ export function OpenHandsLogoButton({
       className={cn(className)}
     >
       <img
-        src="/branding/agent-avatar-square.png"
+        src={logoSrc}
         alt=""
         width={logoWidth}
         height={logoHeight}
-        className={cn("shrink-0 rounded-full object-cover", logoClassName)}
+        className={cn(
+          "micho-avatar shrink-0 rounded-full object-cover",
+          logoClassName,
+        )}
       />
     </NavigationLink>
   );
