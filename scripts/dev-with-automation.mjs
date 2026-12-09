@@ -2093,6 +2093,7 @@ async function main(options = {}) {
         await Promise.race([readyPromise, delay(15000)]);
         return {
           stop: async () => {
+            if (child.exitCode !== null || child.signalCode !== null) return;
             if (!child.killed) child.kill();
             await new Promise((resolve) => child.once("exit", resolve));
           },
