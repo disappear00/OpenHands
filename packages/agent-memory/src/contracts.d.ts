@@ -1,5 +1,4 @@
 export type AgentIdentity = { id: string; name: string; version: string | null; protocolVersion: number | null };
-export type Scope = { kind: "personal" } | { kind: "project"; projectId: string };
 export type SessionSelection = { mode: "selected"; sessionIds: string[] } | { mode: "all" };
 export type SessionGrant = { sourceId: string; sessions: SessionSelection };
 export type SourceRef = { sourceId: string; sessionId: string; segmentId: string; messageId: string; revision: string };
@@ -19,16 +18,11 @@ export type ConversationFilters = {
   projects: string[];
 };
 export type Excerpt = { messages: SearchHit[]; truncated: boolean };
-export type MemoryRecord = { id: string; scope: Scope; category: "preference" | "project_fact" | "decision" | "lesson"; text: string; status: "candidate" | "confirmed" | "rejected" | "superseded" | "invalidated"; revision: string; sourceRefs: SourceRef[]; createdAt: string; updatedAt: string; supersedesId: string | null; authorship: "user" | "agent" };
-export type MemoryProposal = Pick<MemoryRecord, "scope" | "category" | "text" | "sourceRefs">;
-export type MemoryChange = { action: "confirm" | "edit" | "reject" | "supersede"; expectedRevision: string; text?: string; supersedesId?: string };
 export type SourceStatus = { sourceId: string; state: "paused" | "syncing" | "ready" | "unavailable" | "unsupported" | "capture_gap" | "completeness_unknown"; lastSyncAt: string | null; lastErrorCode: string | null; outstandingReportIds: string[] };
 export type Access = { tokenId: string; role: "admin" | "reader" | "source"; sourceId: string | null; sessionGrants: SessionGrant[]; allowedProjects: string[]; allowPersonal: boolean; allowUnmapped?: boolean };
 export type MemoryClient = {
   searchConversations(input: SearchInput, options?: { signal?: AbortSignal }): Promise<SearchPage>;
   getExcerpt(ref: SourceRef, options?: { signal?: AbortSignal }): Promise<Excerpt>;
-  searchMemory(scope: Scope, query: string, options?: { signal?: AbortSignal }): Promise<MemoryRecord[]>;
-  proposeMemory(input: MemoryProposal, options?: { signal?: AbortSignal }): Promise<MemoryRecord>;
 };
 export type SourceView = { config: SourceConfig; status: SourceStatus };
 export type MemoryAdminClient = MemoryClient & {
@@ -37,10 +31,6 @@ export type MemoryAdminClient = MemoryClient & {
   setSource(input: SourceConfig): Promise<SourceView>;
   pauseSource(sourceId: string, paused: boolean): Promise<SourceView>;
   revokeToken(tokenId: string): Promise<void>;
-  listMemories(scope: Scope, status: MemoryRecord["status"]): Promise<MemoryRecord[]>;
-  changeMemory(id: string, input: MemoryChange): Promise<MemoryRecord>;
-  forgetMemory(id: string, expectedRevision: string): Promise<void>;
-  createManualMemory(input: Omit<MemoryProposal,"sourceRefs">): Promise<MemoryRecord>;
 };
 export type MemoryErrorCode = "VALIDATION" | "UNAUTHORIZED" | "FORBIDDEN" | "CONFLICT" | "UNAVAILABLE" | "UNSUPPORTED_SOURCE";
 export class MemoryError extends Error {

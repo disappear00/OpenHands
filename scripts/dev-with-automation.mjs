@@ -2133,12 +2133,22 @@ async function main(options = {}) {
       registerShutdownHook,
     });
     config.memoryReady = memoryReady;
-    if (!memoryReady.ready)
+    if (!memoryReady.ready) {
       logService(
         "memory",
         "Unavailable; ordinary OpenHands startup continues",
         c.yellow,
       );
+    } else {
+      logService("memory", `Ready at ${memoryReady.url}`, c.green);
+      logService(
+        "memory",
+        memoryReady.readerCredentialFile
+          ? "Agent Server collector and reader MCP credential ready"
+          : "Agent Server collector ready",
+        c.dim,
+      );
+    }
   }
 
   // 2. Seed automation API key into agent-server secrets

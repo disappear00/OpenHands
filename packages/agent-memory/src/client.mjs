@@ -23,13 +23,10 @@ const string = (value) => typeof value === "string";
 const id = (value) => string(value) && value.length > 0;
 const nullableString = (value) => value === null || string(value);
 const refValid = (value) => object(value) && ["sourceId", "sessionId", "segmentId", "messageId", "revision"].every((key) => id(value[key]));
-const scopeValid = (value) => object(value) && (value.kind === "personal" || (value.kind === "project" && id(value.projectId)));
 const identityValid = (value) => object(value) && id(value.id) && string(value.name) && nullableString(value.version) && (value.protocolVersion === null || Number.isInteger(value.protocolVersion));
 const hitValid = (value) => object(value) && refValid(value.ref) && identityValid(value.agentIdentity) && string(value.title) && nullableString(value.projectId) && nullableString(value.sourceTime) && string(value.capturedAt) && string(value.text) && ["active", "archived", "unknown"].includes(value.branchStatus) && typeof value.truncated === "boolean";
 const pageValid = (value) => object(value) && Array.isArray(value.hits) && value.hits.every(hitValid) && nullableString(value.nextCursor) && typeof value.truncated === "boolean";
 const excerptValid = (value) => object(value) && Array.isArray(value.messages) && value.messages.every(hitValid) && typeof value.truncated === "boolean";
-const categoryValid = (value) => ["preference", "project_fact", "decision", "lesson"].includes(value);
-const memoryValid = (value) => object(value) && id(value.id) && scopeValid(value.scope) && categoryValid(value.category) && string(value.text) && ["candidate", "confirmed", "rejected", "superseded", "invalidated"].includes(value.status) && id(value.revision) && Array.isArray(value.sourceRefs) && value.sourceRefs.every(refValid) && string(value.createdAt) && string(value.updatedAt) && nullableString(value.supersedesId) && ["user", "agent"].includes(value.authorship);
 
 function endpoint(baseUrl) {
   try {
@@ -149,14 +146,6 @@ export function createMemoryClient(options) {
       if (!refValid(ref)) throw new MemoryError("VALIDATION");
       return request("/conversations/excerpt", ref, excerptValid, "POST", options.signal);
     },
-    async searchMemory(scope, query, options = {}) {
-      if (!scopeValid(scope) || !string(query)) throw new MemoryError("VALIDATION");
-      return request("/memories/search", { scope, query }, (value) => Array.isArray(value) && value.every(memoryValid), "POST", options.signal);
-    },
-    async proposeMemory(input, options = {}) {
-      if (!object(input) || !scopeValid(input.scope) || !categoryValid(input.category) || !string(input.text) || !Array.isArray(input.sourceRefs) || !input.sourceRefs.every(refValid)) throw new MemoryError("VALIDATION");
-      return request("/memories/proposals", input, memoryValid, "POST", options.signal);
-    },
   });
 }
 
@@ -180,23 +169,6 @@ export function createMemoryAdminClient(options) {
     revokeToken(tokenId) {
       if (!id(tokenId)) throw new MemoryError("VALIDATION");
       return request(`/tokens/${encodeURIComponent(tokenId)}`, undefined, empty, "DELETE").then(() => undefined);
-    },
-    listMemories(scope, status) {
-      if (!scopeValid(scope) || !["candidate", "confirmed", "rejected", "superseded", "invalidated"].includes(status)) throw new MemoryError("VALIDATION");
-      const query = new URLSearchParams({ kind: scope.kind, ...(scope.kind === "project" ? { projectId: scope.projectId } : {}), status });
-      return request(`/memories?${query}`, undefined, (value) => Array.isArray(value) && value.every(memoryValid));
-    },
-    changeMemory(memoryId, input) {
-      if (!id(memoryId) || !object(input) || !id(input.expectedRevision) || !["confirm", "edit", "reject", "supersede"].includes(input.action)) throw new MemoryError("VALIDATION");
-      return request(`/memories/${encodeURIComponent(memoryId)}`, input, memoryValid, "PATCH");
-    },
-    forgetMemory(memoryId, expectedRevision) {
-      if (!id(memoryId) || !id(expectedRevision)) throw new MemoryError("VALIDATION");
-      return request(`/memories/${encodeURIComponent(memoryId)}`, { expectedRevision }, empty, "DELETE").then(() => undefined);
-    },
-    createManualMemory(input) {
-      if (!object(input) || !scopeValid(input.scope) || !categoryValid(input.category) || !string(input.text)) throw new MemoryError("VALIDATION");
-      return request("/memories/manual", input, memoryValid);
     },
   });
 }

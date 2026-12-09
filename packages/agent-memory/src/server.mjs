@@ -153,16 +153,6 @@ export async function startMemoryServer({ store, auth, host = "127.0.0.1", port,
         requireAdmin(access);
         return json(res, 200, store.listConversationFilters(access));
       }
-      if (req.method === "POST" && route === "/memories/proposals") {
-        const input = await body(req);
-        if (!shape(input, ["scope", "category", "text", "sourceRefs"])) throw new MemoryError("VALIDATION", 422);
-        return json(res, 200, store.proposeMemory(input, access));
-      }
-      if (req.method === "POST" && route === "/memories/search") {
-        const input = await body(req);
-        if (!shape(input, ["scope", "query"])) throw new MemoryError("VALIDATION", 422);
-        return json(res, 200, store.searchMemory(input.scope, input.query, access));
-      }
       if (req.method === "POST" && route === "/ingest") {
         const data = await body(req);
         checkIngest(store, access, data);
@@ -175,22 +165,6 @@ export async function startMemoryServer({ store, auth, host = "127.0.0.1", port,
         return json(res, 200, store.registerCaptureLease({ sourceId: data.sourceId, sessionId: data.sessionId, captureEpochId: data.captureEpochId, lastHeartbeatAt: timestamp, expiresAt: timestamp + 15000 }));
       }
       requireAdmin(access);
-      if (req.method === "POST" && route === "/memories/manual") {
-        const input = await body(req);
-        if (!shape(input, ["scope", "category", "text"])) throw new MemoryError("VALIDATION", 422);
-        return json(res, 200, store.createManualMemory(input, access));
-      }
-      if (req.method === "GET" && route === "/memories") {
-        const params = new URL(req.url, "http://127.0.0.1").searchParams;
-        const scope = params.get("kind") === "personal" ? { kind: "personal" } : { kind: params.get("kind"), projectId: params.get("projectId") };
-        return json(res, 200, store.listMemories(scope, params.get("status"), access));
-      }
-      if (req.method === "PATCH" && route.startsWith("/memories/")) return json(res, 200, store.changeMemory(decodeURIComponent(route.slice("/memories/".length)), await body(req), access));
-      if (req.method === "DELETE" && route.startsWith("/memories/")) {
-        const input = await body(req);
-        store.forgetMemory(decodeURIComponent(route.slice("/memories/".length)), input?.expectedRevision, access);
-        return json(res, 204);
-      }
       if (req.method === "GET" && route === "/sources") return json(res, 200, store.listSources().map((config) => sourceView(store, config, now())));
       if (req.method === "POST" && route === "/sources") return json(res, 200, sourceView(store, store.setSource(validSource(await body(req))), now()));
       if (req.method === "PATCH" && route.startsWith("/sources/")) {
