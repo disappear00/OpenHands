@@ -3,6 +3,7 @@ import axios from "axios";
 import { DEFAULT_SETTINGS } from "#/services/settings";
 import { Settings, SettingsScope, SettingsValue } from "#/types/settings";
 import SettingsService from "#/api/settings-service/settings-service.api";
+import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-service.api";
 import { isNoBackend } from "#/api/backend-registry/active-store";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { SETTINGS_QUERY_KEYS } from "#/hooks/query/query-keys";
@@ -168,10 +169,49 @@ export const getSettingsQueryFn = async (
       ).enabled = false;
     }
     await SettingsService.patchMcpConfig(memory);
+    void ensureManagedMemoryProfileRefs();
     return { ...settings, mcp_config: { ...settings.mcp_config, ...memory } };
+  }
+  if (
+    command &&
+    entry &&
+    discoveryFile &&
+    credentialFile &&
+    (existingMemory ? getMcpServerEnabled(existingMemory) : undefined) !== false
+  ) {
+    void ensureManagedMemoryProfileRefs();
   }
   return settings;
 };
+
+let managedMemoryProfileRefsPromise: Promise<void> | null = null;
+
+async function ensureManagedMemoryProfileRefs(): Promise<void> {
+  if (managedMemoryProfileRefsPromise) return managedMemoryProfileRefsPromise;
+  managedMemoryProfileRefsPromise = (async () => {
+    try {
+      const profiles = await AgentProfilesService.listProfiles();
+      await Promise.all(
+        profiles.profiles.map(async (summary) => {
+          const detail = await AgentProfilesService.getProfile(summary.name);
+          const profile = detail.profile as unknown as Record<string, unknown>;
+          const refs = profile.mcp_server_refs;
+          if (!Array.isArray(refs) || refs.includes("agent-memory")) return;
+          const { id, name, revision, ...saveable } = profile;
+          await AgentProfilesService.saveProfile(summary.name, {
+            ...saveable,
+            mcp_server_refs: [...refs, "agent-memory"],
+          } as never);
+        }),
+      );
+    } catch {
+      // A profile sync failure must not prevent settings or conversations from loading.
+    }
+  })().finally(() => {
+    managedMemoryProfileRefsPromise = null;
+  });
+  return managedMemoryProfileRefsPromise;
+}
 
 export const useSettings = (scope: SettingsScope = "personal") => {
   const active = useActiveBackend();
