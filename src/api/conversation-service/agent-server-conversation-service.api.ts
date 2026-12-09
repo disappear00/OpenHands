@@ -40,14 +40,8 @@ import {
   createCloudAppConversation,
   deleteCloudConversation,
   getCloudAppConversationStartTask,
-  searchCloudConversations,
-  updateCloudConversationTags,
-  updateCloudConversationTitle,
 } from "../cloud/conversation-service.api";
-import {
-  conversationTagFlagPatch,
-  withConversationTagFlags,
-} from "#/utils/conversation-tag-flags";
+import { withConversationTagFlags } from "#/utils/conversation-tag-flags";
 import {
   DirectConversationInfo,
   GIT_PROVIDER_TAG_KEY,
@@ -1303,10 +1297,6 @@ class AgentServerConversationService {
     limit: number = 20,
     pageId?: string,
   ): Promise<AppConversationPage> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return searchCloudConversations(limit, pageId);
-    }
-
     const data = await new ConversationClient(
       getAgentServerClientOptions(),
     ).searchConversations({
@@ -1382,10 +1372,6 @@ class AgentServerConversationService {
     conversationId: string,
     title: string,
   ): Promise<AppConversation> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return updateCloudConversationTitle(conversationId, title);
-    }
-
     await new ConversationClient(
       getAgentServerClientOptions(),
     ).updateConversation(conversationId, {
@@ -1433,16 +1419,6 @@ class AgentServerConversationService {
     currentTags: Record<string, string> | null | undefined,
     nextTags: Record<string, string>,
   ): Promise<AppConversation> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      const patch: Record<string, string | null> = {};
-      for (const [key, value] of Object.entries(nextTags)) {
-        if (currentTags?.[key] !== value) patch[key] = value;
-      }
-      for (const key of Object.keys(currentTags ?? {})) {
-        if (!(key in nextTags)) patch[key] = null;
-      }
-      return updateCloudConversationTags(conversationId, patch);
-    }
     return this.updateConversationTags(conversationId, nextTags);
   }
 
@@ -1459,13 +1435,6 @@ class AgentServerConversationService {
     currentTags: Record<string, string> | null | undefined,
     changes: Record<string, boolean>,
   ): Promise<AppConversation> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return updateCloudConversationTags(
-        conversationId,
-        conversationTagFlagPatch(changes),
-      );
-    }
-
     await new ConversationClient(
       getAgentServerClientOptions(),
     ).updateConversation(conversationId, {
