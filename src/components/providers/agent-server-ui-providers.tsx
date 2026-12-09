@@ -15,7 +15,6 @@ import {
   setI18n,
 } from "#/i18n";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
-import { CloudOrganizationBoundary } from "#/components/features/backends/cloud-organization-boundary";
 import { useHydrateFreeModels } from "#/hooks/query/use-free-models";
 import type { TelemetryConfig } from "#/services/telemetry";
 import { TelemetryProvider } from "./telemetry-provider";
@@ -44,8 +43,6 @@ export interface AgentServerUIProvidersProps extends Pick<
   analytics?: AgentServerUIAnalyticsConfig;
   i18n?: I18nInstance;
   withStyleRoot?: boolean;
-  /** Opt in only after authentication; otherwise mount CloudOrganizationBoundary after the host auth gate. */
-  resolveCloudOrganization?: boolean;
 }
 
 /**
@@ -69,7 +66,6 @@ export function AgentServerUIProviders({
   styleOverrides,
   theme,
   withStyleRoot = true,
-  resolveCloudOrganization = false,
 }: AgentServerUIProvidersProps) {
   const resolvedQueryClient = React.useMemo(
     () => queryClient ?? getDefaultQueryClient(),
@@ -112,11 +108,7 @@ export function AgentServerUIProviders({
   const content = (
     <TelemetryProvider config={posthogConfig}>
       <FreeModelsHydrator />
-      {resolveCloudOrganization ? (
-        <CloudOrganizationBoundary>{children}</CloudOrganizationBoundary>
-      ) : (
-        children
-      )}
+      {children}
     </TelemetryProvider>
   );
 
