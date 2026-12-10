@@ -849,15 +849,15 @@ describe("App root viewport sizing", () => {
 });
 
 describe("App root document links", () => {
-  it("declares the SVG favicon used by the browser tab", () => {
+  it("declares the Micho favicon used by the browser tab", () => {
     // Act
     const documentLinks = links();
 
     // Assert
     expect(documentLinks).toContainEqual({
       rel: "icon",
-      type: "image/svg+xml",
-      href: "/favicon.svg",
+      type: "image/png",
+      href: "/branding/agent-avatar-icon.png",
     });
   });
 
@@ -871,8 +871,8 @@ describe("App root document links", () => {
     // Assert
     expect(documentLinks).toContainEqual({
       rel: "icon",
-      type: "image/svg+xml",
-      href: "/canvas/favicon.svg",
+      type: "image/png",
+      href: "/canvas/branding/agent-avatar-icon.png",
     });
     expect(documentLinks).toContainEqual({
       rel: "manifest",
