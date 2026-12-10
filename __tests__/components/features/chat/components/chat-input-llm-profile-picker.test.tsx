@@ -202,7 +202,7 @@ describe("ChatInputLlmProfilePicker", () => {
     fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
 
     expect(
-      screen.getByText("OpenHands DeepSeek V4 Flash (free)"),
+      screen.getByText("Micho DeepSeek V4 Flash (free)"),
     ).toBeInTheDocument();
   });
 
@@ -223,7 +223,7 @@ describe("ChatInputLlmProfilePicker", () => {
 
     expect(
       screen.getByTestId("chat-input-llm-profile-current"),
-    ).toHaveTextContent("OpenHands DeepSeek V4 Flash (free)");
+    ).toHaveTextContent("Micho DeepSeek V4 Flash (free)");
   });
 
   it("calls the add-to-conversation action from the profile menu", () => {

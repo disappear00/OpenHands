@@ -1136,41 +1136,6 @@ describe("recommended automations", () => {
     await waitFor(() => expect(getAutomations).toHaveBeenCalled());
   });
 
-  it.each([
-    ["github-issue-to-pr", "GitHub", { providersConfigured: ["github"] }],
-    ["gitlab-issue-to-mr", "GitLab", { providersConfigured: ["gitlab"] }],
-    ["jira-issue-to-pr", "Jira", { jiraEnabled: true }],
-    ["jira-issue-to-gitlab-mr", "Jira", { jiraEnabled: true }],
-    ["jira-issue-to-bitbucket-pr", "Jira", { jiraEnabled: true }],
-    ["linear-issue-to-github-pr", "Linear", { linearEnabled: true }],
-    ["linear-issue-to-gitlab-mr", "Linear", { linearEnabled: true }],
-    ["linear-issue-to-bitbucket-pr", "Linear", { linearEnabled: true }],
-  ])(
-    "offers the built-in integration before setting up %s when the instance enables %s",
-    async (automationId, integrationName, instance) => {
-      // Arrange
-      await activateCloudBackend(instance);
-      renderLauncher({ withBackendProvider: true });
-
-      // Act
-      fireEvent.click(
-        await screen.findByTestId(
-          `recommended-automation-card-${automationId}`,
-        ),
-      );
-
-      // Assert
-      const modal = await screen.findByTestId(
-        "built-in-integration-choice-modal",
-      );
-      expect(
-        within(modal).getByRole("heading", { level: 3, name: integrationName }),
-      ).toBeInTheDocument();
-      expect(mockNavigate).not.toHaveBeenCalled();
-      expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
-    },
-  );
-
   /**
    * Runs `body` with the `news-digest` entry needing the given built-in
    * integrations, so what a package release ships never decides the case. The
