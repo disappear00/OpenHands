@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { seedMcpServerHealth } from "#/api/mcp-health/probe-mcp-server-health";
-import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useUpdateMcpServer } from "#/hooks/mutation/use-update-mcp-server";
 import { useMcpServerHealth } from "#/hooks/use-mcp-server-health";
 import type { McpServerHealth } from "#/types/mcp-health";
@@ -74,11 +73,8 @@ export function McpServerHealthSection({
   onEdit,
 }: McpServerHealthSectionProps) {
   const { t } = useTranslation("openhands");
-  const { backend } = useActiveBackend();
   const { health, probe, reauthorize } = useMcpServerHealth(server);
   const { mutate: updateMcpServer } = useUpdateMcpServer();
-
-  if (backend.kind === "cloud" && server.type === "stdio") return null;
 
   const isChecking = health.status === "checking";
   const isFailed = health.status === "failed";

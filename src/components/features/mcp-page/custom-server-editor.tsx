@@ -14,7 +14,6 @@ import { useAddMcpServer } from "#/hooks/mutation/use-add-mcp-server";
 import { useUpdateMcpServer } from "#/hooks/mutation/use-update-mcp-server";
 import { useDeleteMcpServer } from "#/hooks/mutation/use-delete-mcp-server";
 import { useTestMcpServer } from "#/hooks/mutation/use-test-mcp-server";
-import { useActiveBackend } from "#/contexts/active-backend-context";
 import { ExtendedMCPTestResponse, MCPServerConfig } from "#/types/mcp-server";
 import {
   displayErrorToast,
@@ -61,15 +60,7 @@ export function CustomServerEditor({
     React.useState<ExtendedMCPTestResponse | null>(null);
   const [isOauthTesting, setIsOauthTesting] = React.useState(false);
 
-  // stdio servers cannot be probed from a cloud backend (they spawn inside the
-  // sandbox): `McpService.testServer` short-circuits them with a synthetic
-  // success so the save still completes. Hide the manual "Test connection"
-  // button and the resulting message for them so cloud users aren't shown a
-  // misleading "0 tools" result. Remote servers are probed via the app server.
-  const { backend } = useActiveBackend();
-  const isCloudBackend = backend.kind === "cloud";
-  const isSyntheticTestResult =
-    isCloudBackend && !oauthTestResult && testedServer?.type === "stdio";
+  const isSyntheticTestResult = false;
 
   const isEditing = !!server.id;
   const isPending = isAdding || isUpdating || isDeleting;
@@ -107,7 +98,6 @@ export function CustomServerEditor({
     serverToSave: MCPServerConfig,
     result: ExtendedMCPTestResponse,
   ) => {
-    if (isCloudBackend && serverToSave.type === "stdio") return;
     // When editing, the server's own entry must be overwritten, so only the
     // OTHER servers guard against a same-key collision.
     const otherServers = isEditing
@@ -262,7 +252,7 @@ export function CustomServerEditor({
             onTest={handleTestClick}
             isTestPending={isTesting || isOauthTesting}
             testMessage={isSyntheticTestResult ? null : testMessage}
-            isStdioTestUnavailable={isCloudBackend}
+            isStdioTestUnavailable={false}
           />
         </div>
       </ModalBackdrop>

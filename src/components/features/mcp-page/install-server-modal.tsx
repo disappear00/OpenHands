@@ -21,7 +21,6 @@ import type {
 } from "#/types/mcp-server";
 import type { MCPAuthCredential } from "#/types/mcp-auth";
 import { seedMcpServerHealth } from "#/api/mcp-health/probe-mcp-server-health";
-import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useAddMcpServer } from "#/hooks/mutation/use-add-mcp-server";
 import {
   isNativeGitCandidate,
@@ -186,8 +185,6 @@ export function InstallServerModal({
   const { mutate: addMcpServer, isPending: isAdding } = useAddMcpServer();
   const { mutate: testMcpServer, isPending: isTesting } = useTestMcpServer();
   const saveFieldsAsSecrets = useSaveFieldsAsSecrets();
-  const { backend } = useActiveBackend();
-  const isCloudBackend = backend.kind === "cloud";
 
   // The first installable option is the entry's preferred one; entries with
   // several let the user pick another before filling in its fields.
@@ -214,7 +211,7 @@ export function InstallServerModal({
   const template = option?.transport;
   // stdio servers on cloud backends get a synthetic test success (they only
   // run inside the sandbox); never seed card health from it.
-  const isSyntheticTest = isCloudBackend && template?.kind === "stdio";
+  const isSyntheticTest = false;
 
   // A git entry the cloud instance can also connect natively offers that as
   // the recommended option next to the MCP server; an entry with no MCP
