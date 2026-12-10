@@ -7,7 +7,6 @@ const useActiveBackendMock = vi.fn();
 const useSettingsMock = vi.fn();
 const useBackendsHealthMock = vi.fn();
 const saveSettingsMock = vi.fn();
-const getLockedCloudHostMock = vi.fn();
 const setTelemetryConsentMock = vi.fn();
 
 vi.mock("react-i18next", () => ({
@@ -22,10 +21,6 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("#/i18n", () => ({
   OPENHANDS_I18N_NAMESPACE: "openhands",
-}));
-
-vi.mock("#/api/agent-server-config", () => ({
-  getLockedCloudHost: () => getLockedCloudHostMock(),
 }));
 
 vi.mock("#/contexts/active-backend-context", () => ({
@@ -55,7 +50,6 @@ describe("TelemetryConsentBanner", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     saveSettingsMock.mockResolvedValue(undefined);
-    getLockedCloudHostMock.mockReturnValue(null);
     useActiveBackendMock.mockReturnValue({
       backend: {
         id: "local",
@@ -138,32 +132,6 @@ describe("TelemetryConsentBanner", () => {
     },
   );
 
-  it("does not render for cloud backends", async () => {
-    useActiveBackendMock.mockReturnValue({
-      backend: { id: "cloud", kind: "cloud" },
-    });
-
-    render(<TelemetryConsentBanner />);
-
-    await waitFor(() => {
-      expect(
-        screen.queryByTestId("telemetry-consent-form"),
-      ).not.toBeInTheDocument();
-    });
-  });
-
-  it("does not render in locked Cloud mode", async () => {
-    getLockedCloudHostMock.mockReturnValue("https://app.all-hands.dev");
-
-    render(<TelemetryConsentBanner />);
-
-    await waitFor(() => {
-      expect(
-        screen.queryByTestId("telemetry-consent-form"),
-      ).not.toBeInTheDocument();
-    });
-  });
-
   it("persists the user's local-mode consent choice without useTelemetry", async () => {
     const user = userEvent.setup();
     render(<TelemetryConsentBanner />);
@@ -194,5 +162,4 @@ describe("TelemetryConsentBanner", () => {
     expect(setTelemetryConsentMock).not.toHaveBeenCalled();
     expect(screen.getByTestId("telemetry-consent-form")).toBeInTheDocument();
   });
-
 });

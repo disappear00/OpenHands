@@ -1,7 +1,6 @@
 import {
   SEEDED_DEFAULT_BACKEND_ID,
   makeDefaultLocalBackend,
-  makeLockedCloudBackend,
 } from "./default-backend";
 import type {
   Backend,
@@ -105,16 +104,6 @@ export function readStoredBackends(): Backend[] {
   if (typeof window === "undefined") return [];
 
   try {
-    const lockedCloudBackend = makeLockedCloudBackend();
-    if (lockedCloudBackend) {
-      writeStoredBackends([lockedCloudBackend]);
-      const activeSelection = readStoredActiveBackend();
-      if (activeSelection?.backendId !== lockedCloudBackend.id) {
-        writeStoredActiveBackend({ backendId: lockedCloudBackend.id });
-      }
-      return [lockedCloudBackend];
-    }
-
     const raw = window.localStorage.getItem(BACKENDS_STORAGE_KEY);
 
     // First install: seed only when the launcher supplied enough information

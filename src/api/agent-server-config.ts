@@ -1,7 +1,5 @@
 export const DEFAULT_WORKING_DIR = "workspace/project";
 
-export type LockedCloudAuthMode = "api-key" | "cookie";
-
 export interface AgentServerFormDefaults {
   baseUrl: string;
   sessionApiKey: string;
@@ -26,10 +24,6 @@ function normalizeBaseUrl(value?: string | null): string | null {
   }
 
   return `http://${trimmed}`;
-}
-
-export function getCookieAuthCloudHost(): string | null {
-  return null;
 }
 
 function getConfiguredBaseUrl(): string | null {
@@ -73,31 +67,6 @@ export function getAgentServerFormDefaults(): AgentServerFormDefaults {
     baseUrl: getAgentServerBaseUrl() ?? "",
     sessionApiKey: getAgentServerSessionApiKey() ?? "",
   };
-}
-
-export function getLockedCloudHost(): string | null {
-  return null;
-}
-
-/**
- * Compare a backend host against the locked Cloud host, normalizing
- * trailing slashes, protocol, and case so that e.g.
- * `https://app.all-hands.dev/` matches `https://app.all-hands.dev`.
- *
- * Used by the locked-to-Cloud gates (`root.tsx`,
- * `onboarding-modal.tsx`) to decide whether the active backend is the
- * configured locked Cloud host — a Cloud backend on a *different* host
- * (or a stale Local backend) must not be treated as the locked backend.
- */
-export function isSameCloudHost(
-  _host: string | null | undefined,
-  _lockedHost: string | null | undefined,
-): boolean {
-  return false;
-}
-
-export function getLockedCloudAuthMode(): LockedCloudAuthMode {
-  return "api-key";
 }
 
 export function getAgentServerBaseUrl(): string | null {

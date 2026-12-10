@@ -13,7 +13,7 @@ import {
 import "./tailwind.css";
 import "./index.css";
 import React from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "react-hot-toast";
 import {
   clearCachedAgentServerInfo,
@@ -21,11 +21,6 @@ import {
   isAgentServerAuthError,
 } from "#/api/agent-server-compatibility";
 import { isAuthRequiredAndMissing } from "#/api/agent-server-config";
-import {
-  authenticateWithMainAppCookie,
-  redirectToMainAppLogin,
-  shouldUseMainAppCookieAuth,
-} from "#/api/main-app-auth";
 import {
   getEffectiveLocalBackend,
   isNoBackend,
@@ -306,56 +301,14 @@ export default function App() {
   const { isCompleted: onboardingCompleted, markCompleted } =
     useOnboardingCompletion();
 
-  // In locked-to-Cloud mode the `openhands-onboarded` localStorage flag is
-  // not trustworthy: it may have been set during a previous non-locked
-  // session on the same origin, and origin-scoped localStorage cannot tell
-  // the two deployments apart. So when the active backend is not the locked
-  // Cloud host we ignore the completion flag and force first-run onboarding
-  // (which owns the Cloud login). A stale completion flag must never strand
-  // the user on the Manage Backends recovery modal ("Add Backend") in locked
-  // mode.
-  //
-  // Once the active backend IS the locked Cloud host, a Cloud login that
-  // just succeeded (markCompleted fired via the onboarding modal's onClose)
-  // must hide first-run onboarding immediately. Treating
-  // `onboardingCompleted` as authoritative once the locked Cloud backend is
-  // active suppresses reopen flicker. (The flag is only honored when the
-  // active backend really is the locked Cloud host, so the stale-flag bypass
-  // concerns above don't apply here.)
-  const shouldCheckMainAppAuth = shouldUseMainAppCookieAuth();
   const showFirstRunOnboarding = !onboardingCompleted;
-  const mainAppAuth = useQuery({
-    queryKey: QUERY_KEYS.MAIN_APP_COOKIE_AUTH,
-    queryFn: authenticateWithMainAppCookie,
-    enabled: shouldCheckMainAppAuth && !showFirstRunOnboarding,
-    retry: false,
-    staleTime: 1000 * 60 * 5,
-    meta: { disableToast: true },
-  });
-  const waitingForMainAppAuth =
-    shouldCheckMainAppAuth &&
-    !showFirstRunOnboarding &&
-    mainAppAuth.isPending &&
-    !mainAppAuth.isError;
-  const redirectingToMainAppLogin =
-    shouldCheckMainAppAuth && mainAppAuth.data === false;
-  const mainAppAuthAllowsBackendQueries =
-    !shouldCheckMainAppAuth || mainAppAuth.data === true || mainAppAuth.isError;
-
-  React.useEffect(() => {
-    if (redirectingToMainAppLogin) redirectToMainAppLogin();
-  }, [redirectingToMainAppLogin]);
 
   // Skip the /server_info probe entirely when we already know auth is
   // required and missing — it would just 401 and waste time. Also keep the
   // root bootstrap quiet while the first-run onboarding modal owns backend
   // collection; the onboarding steps issue their own backend-specific queries.
   const config = useConfig({
-    enabled:
-      !authMissing &&
-      !showFirstRunOnboarding &&
-      !restoringMarsTunnel &&
-      mainAppAuthAllowsBackendQueries,
+    enabled: !authMissing && !showFirstRunOnboarding && !restoringMarsTunnel,
   });
   useBackendsHealth([active.backend]);
 
@@ -368,11 +321,7 @@ export default function App() {
     );
   }
 
-  if (
-    waitingForMainAppAuth ||
-    redirectingToMainAppLogin ||
-    restoringMarsTunnel
-  ) {
+  if (restoringMarsTunnel) {
     return <AgentServerBootstrapLoading />;
   }
 

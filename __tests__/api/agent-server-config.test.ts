@@ -6,11 +6,7 @@ import {
   getAgentServerFormDefaults,
   getAgentServerSessionApiKey,
   getAgentServerWorkingDir,
-  getCookieAuthCloudHost,
-  getLockedCloudAuthMode,
-  getLockedCloudHost,
   isAuthRequired,
-  isSameCloudHost,
   isAuthRequiredAndMissing,
 } from "#/api/agent-server-config";
 
@@ -81,12 +77,6 @@ describe("agent server config", () => {
     ).toBe("/srv/workspaces/4a8dca373bf048dea0af949d711c3d48");
   });
 });
-
-function setInjectedCloudHost(value: unknown) {
-  (
-    window as unknown as Record<string, unknown>
-  ).__AGENT_CANVAS_LOCK_TO_CLOUD__ = value;
-}
 
 describe("isAuthRequired", () => {
   afterEach(() => {

@@ -124,8 +124,6 @@ vi.mock("#/api/agent-server-config", () => ({
   getAgentServerHeaders: vi.fn(() => ({ "X-Session-API-Key": "test-api-key" })),
   shouldLoadPublicSkills: vi.fn(() => true),
   syncBakedSessionApiKey: vi.fn(),
-  getLockedCloudHost: vi.fn(() => null),
-  getLockedCloudAuthMode: vi.fn(() => "api-key"),
 }));
 
 vi.mock("#/api/settings-service/settings-service.api", () => ({
