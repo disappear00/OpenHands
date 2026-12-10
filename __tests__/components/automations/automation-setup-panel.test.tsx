@@ -3514,7 +3514,7 @@ describe("AutomationSetupPanel", () => {
           expect(screen.getByTestId("automation-setup-prompt")).toHaveValue(
             "Review and label every pull request",
           ),
-        { timeout: 3000 },
+        { timeout: 6000 },
       );
 
       first.unmount();

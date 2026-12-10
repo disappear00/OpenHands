@@ -35,6 +35,13 @@ vi.mock("#/api/profiles-service/profiles-service.api", () => ({
   default: { listProfiles: vi.fn() },
 }));
 
+// The debug flow is concerned with forwarding the failed run to conversation
+// creation. Profile migration is a separate startup concern and would require
+// a full settings/profile server fixture here.
+vi.mock("#/hooks/use-migrate-default-agent-profile", () => ({
+  ensureDefaultAgentProfileMigrated: vi.fn().mockResolvedValue(true),
+}));
+
 type CreatedConversation = Awaited<
   ReturnType<typeof AgentServerConversationService.createConversation>
 >;
