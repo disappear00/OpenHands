@@ -536,6 +536,11 @@ export default defineConfig(({ mode }) => {
             exclude: [
               ...configDefaults.exclude,
               "tests",
+              // The workspace's native Node test suites use `node:test` and
+              // are run by their package scripts, not by Vitest's jsdom
+              // project. Running them here produces false "no test suite"
+              // errors and rewrites import.meta.url to an HTTP URL.
+              "**/*.test.mjs",
               ...NODE_ENV_PILOT_TESTS,
             ],
           },
