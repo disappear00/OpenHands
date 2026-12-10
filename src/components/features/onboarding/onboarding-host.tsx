@@ -1,5 +1,4 @@
 import { useLocation } from "react-router";
-import { getLockedCloudHost } from "#/api/agent-server-config";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { SEEDED_DEFAULT_BACKEND_ID } from "#/api/backend-registry/default-backend";
 import { useSettings } from "#/hooks/query/use-settings";
@@ -50,12 +49,10 @@ export function OnboardingHost() {
   // A backend the user pointed at explicitly (Cloud, or a Local server added
   // via "Add Backend") is one whose configuration this browser did not create,
   // so its reported LLM is trustworthy evidence that setup is already done.
-  const trustsBackendLlm =
-    backend.kind === "cloud" || backend.id !== SEEDED_DEFAULT_BACKEND_ID;
+  const trustsBackendLlm = backend.id !== SEEDED_DEFAULT_BACKEND_ID;
 
   if (!isPreview) {
     if (isCompleted) return null;
-    if (getLockedCloudHost() !== null) return null;
     if (trustsBackendLlm && settings.isLoading) return null;
     if (trustsBackendLlm && hasUsableLlm(settings.data)) {
       return null;

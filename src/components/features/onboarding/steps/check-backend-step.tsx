@@ -5,9 +5,7 @@ import { isNoBackend } from "#/api/backend-registry/active-store";
 import type { Backend } from "#/api/backend-registry/types";
 import {
   getAgentServerFormDefaults,
-  getLockedCloudHost,
   isAuthRequired,
-  isSameCloudHost,
 } from "#/api/agent-server-config";
 import { DEFAULT_LOCAL_BACKEND_NAME } from "#/api/backend-registry/default-backend";
 import {
@@ -35,7 +33,6 @@ interface CheckBackendStepProps {
    * slide flashed before the root gate tore the modal down). Standard mode
    * still walks the user through agent/LLM setup via `onNext`.
    */
-  onClose?: () => void;
 }
 
 function ConnectionBanner({
@@ -113,33 +110,14 @@ function ConnectionBanner({
  * First onboarding step: add the initial backend when none is selected,
  * or edit/check the active backend with a contextual health banner.
  */
-export function CheckBackendStep({
-  onBack,
-  onNext,
-  onClose,
-}: CheckBackendStepProps) {
+export function CheckBackendStep({ onBack, onNext }: CheckBackendStepProps) {
   const { t } = useTranslation("openhands");
   const { active, addBackend, setActive, updateBackend } =
     useActiveBackendContext();
   const { trackBackendAdded } = useTracking();
   const { backend } = active;
   const noBackendSelected = isNoBackend(backend);
-  const lockedCloudHost = getLockedCloudHost();
-
-  // In locked-Cloud mode, a reachable backend that is NOT the locked
-  // Cloud host (e.g. a stale Local backend from localStorage) must be
-  // forced through Cloud login replacement. Treat it as if no backend
-  // were selected for render purposes so the Cloud login UI shows and
-  // the connected-backend "Next" shortcut is suppressed. The real
-  // `noBackendSelected` still controls whether handleConnected calls
-  // `addBackend` or `updateBackend`, so the stale backend gets replaced.
-  const lockedCloudHostMismatch =
-    lockedCloudHost !== null &&
-    !noBackendSelected &&
-    !(
-      backend.kind === "cloud" && isSameCloudHost(backend.host, lockedCloudHost)
-    );
-  const treatAsNoBackend = noBackendSelected || lockedCloudHostMismatch;
+  const treatAsNoBackend = noBackendSelected;
 
   const defaults = React.useMemo(() => getAgentServerFormDefaults(), []);
   const backendForForm = treatAsNoBackend
@@ -197,25 +175,14 @@ export function CheckBackendStep({
         hasApiKey: Boolean(payload.apiKey),
         source: "onboarding",
       });
-      // In locked-to-Cloud mode, Cloud login IS the onboarding
-      // completion: dismiss the modal immediately so the user never
-      // sees the next slide (Choose Agent) flash before the root gate
-      // tears the modal down — the flicker reported on PR #1389.
-      // Standard mode still walks the user through agent/LLM setup.
-      if (lockedCloudHost !== null && payload.kind === "cloud" && onClose) {
-        onClose();
-      } else {
-        onNext();
-      }
+      onNext();
     },
     [
       active.orgId,
       addBackend,
       backend.host,
       backend.id,
-      lockedCloudHost,
       noBackendSelected,
-      onClose,
       onNext,
       setActive,
       trackBackendAdded,
@@ -228,9 +195,7 @@ export function CheckBackendStep({
     onBack ? "justify-between" : "justify-end",
   );
   const titleKey = treatAsNoBackend
-    ? lockedCloudHost
-      ? I18nKey.ONBOARDING$LOGIN_TO_CLOUD_TITLE
-      : I18nKey.BACKEND$ADD_TITLE
+    ? I18nKey.BACKEND$ADD_TITLE
     : I18nKey.ONBOARDING$BACKEND_TITLE;
 
   return (

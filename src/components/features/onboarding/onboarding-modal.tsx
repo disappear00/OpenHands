@@ -1,7 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { isNoBackend } from "#/api/backend-registry/active-store";
-import { getLockedCloudHost, isSameCloudHost } from "#/api/agent-server-config";
 import {
   readSidebarOnboardingChecklistDismissed,
   writeSidebarOnboardingChecklistDismissed,
@@ -160,15 +159,8 @@ export function OnboardingModal({
   // the stale backend — otherwise they would continue as Local despite
   // `VITE_LOCK_TO_CLOUD`. Outside locked mode the existing behavior
   // (skip once the active backend is healthy) is unchanged.
-  const lockedCloudHost = getLockedCloudHost();
-  const isActiveLockedCloudBackend =
-    lockedCloudHost !== null &&
-    backend.kind === "cloud" &&
-    isSameCloudHost(backend.host, lockedCloudHost);
   const skipBackendStep =
-    !noBackendSelected &&
-    healthByBackendId[backend.id]?.isConnected === true &&
-    (lockedCloudHost === null || isActiveLockedCloudBackend);
+    !noBackendSelected && healthByBackendId[backend.id]?.isConnected === true;
 
   const slideOrder = skipBackendStep
     ? PHASE_ORDER_WITHOUT_BACKEND
@@ -216,7 +208,7 @@ export function OnboardingModal({
     healthByBackendId[backend.id]?.isConnected !== undefined;
 
   const isOpenHands = selectedAgentId === "openhands";
-  const hideSkip = currentStep === 0 && getLockedCloudHost() !== null;
+  const hideSkip = false;
   const goNext = React.useCallback(() => {
     setPhase((prev) => {
       const order = slideOrder;
@@ -341,7 +333,7 @@ export function OnboardingModal({
                   index={slideOrder.indexOf("backend")}
                   currentStep={currentStep}
                 >
-                  <CheckBackendStep onNext={goNext} onClose={onClose} />
+                  <CheckBackendStep onNext={goNext} />
                 </Slide>
               )}
               <Slide
