@@ -153,7 +153,9 @@ function parseColor(input: string): Rgba {
     const [r, g, b, a = "1"] = rgbMatch[1].split(/[\s,/]+/).filter(Boolean);
     return [Number(r), Number(g), Number(b), Number(a)];
   }
-  const oklchMatch = value.match(/^oklch\(([\d.]+)%\s+([\d.]+)\s+([\d.]+)\)$/);
+  const oklchMatch = value.match(
+    /^oklch\(\s*([\d.]+)%\s+([\d.]+)\s+([\d.]+)\s*\)$/,
+  );
   if (oklchMatch) {
     const rgb = oklchToRgb(
       Number(oklchMatch[1]) / 100,
