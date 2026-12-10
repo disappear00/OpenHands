@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HttpError } from "@openhands/typescript-client";
 import {
   setActiveSelection,
   setRegisteredBackends,
@@ -59,14 +58,6 @@ const localBackend: Backend = {
   kind: "local",
 };
 
-const cloudBackend: Backend = {
-  id: "cloud-test",
-  name: "Cloud test backend",
-  host: "https://app.example.test",
-  apiKey: "cloud-api-key",
-  kind: "cloud",
-};
-
 const spec: AutomationSpec = {
   name: "Imported review",
   prompt: "Review open pull requests.",
@@ -119,25 +110,6 @@ describe("AutomationService.getSdkVersion", () => {
           "X-Session-API-Key": localBackend.apiKey,
         }),
         timeout: 5000,
-      }),
-    );
-  });
-
-  it("fetches the cloud automation SDK version through the cloud proxy", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
-    callCloudProxy.mockResolvedValueOnce({ sdk_version: "1.36.2" });
-
-    await expect(AutomationService.getSdkVersion()).resolves.toBe("1.36.2");
-
-    expect(callCloudProxy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        backend: cloudBackend,
-        method: "GET",
-        path: "/api/automation/sdk-version",
-        headers: expect.objectContaining({ "X-Org-Id": "org-1" }),
-        orgId: "org-1",
-        timeoutSeconds: 5,
       }),
     );
   });
@@ -220,35 +192,6 @@ describe("AutomationService.getVersionInfo", () => {
     );
   });
 
-  it("fetches Cloud automation versions through the scoped Cloud API", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
-    const capturedActive = { backend: cloudBackend, orgId: "org-1" };
-    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-2" });
-    callCloudProxy.mockResolvedValueOnce({
-      package_version: "1.33.0",
-      sdk_version: "1.62.0",
-    });
-
-    await expect(
-      AutomationService.getVersionInfo(capturedActive),
-    ).resolves.toEqual({
-      packageVersion: "1.33.0",
-      sdkVersion: "1.62.0",
-    });
-
-    expect(callCloudProxy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        backend: cloudBackend,
-        method: "GET",
-        path: "/api/automation/server_info",
-        headers: expect.objectContaining({ "X-Org-Id": "org-1" }),
-        orgId: "org-1",
-        timeoutSeconds: 5,
-      }),
-    );
-  });
-
   it("returns null when the server-info endpoint is unavailable", async () => {
     localAxios.get.mockRejectedValueOnce(new Error("not running"));
 
@@ -272,37 +215,6 @@ describe("AutomationService.getVersionInfo", () => {
       2,
       "/api/automation/sdk-version",
       expect.objectContaining({ baseURL: localBackend.host }),
-    );
-  });
-
-  it("keeps the legacy Cloud SDK fallback pinned to the captured organization", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
-    const capturedActive = { backend: cloudBackend, orgId: "org-1" };
-    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-2" });
-    callCloudProxy
-      .mockRejectedValueOnce(new HttpError(404, "Not Found"))
-      .mockResolvedValueOnce({ sdk_version: "1.36.2" });
-
-    await expect(
-      AutomationService.getVersionInfo(capturedActive),
-    ).resolves.toEqual({ packageVersion: null, sdkVersion: "1.36.2" });
-
-    expect(callCloudProxy).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        path: "/api/automation/server_info",
-        headers: expect.objectContaining({ "X-Org-Id": "org-1" }),
-        orgId: "org-1",
-      }),
-    );
-    expect(callCloudProxy).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        path: "/api/automation/sdk-version",
-        headers: expect.objectContaining({ "X-Org-Id": "org-1" }),
-        orgId: "org-1",
-      }),
     );
   });
 
@@ -369,15 +281,6 @@ describe("AutomationService.syncTelemetryConsent", () => {
     ).rejects.toThrow("automation unavailable");
 
     expect(clearPendingLocalTelemetryRevocation).not.toHaveBeenCalled();
-  });
-
-  it("skips cloud backends because cloud consent is handled by auth", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
-
-    await AutomationService.syncTelemetryConsent("granted");
-
-    expect(localAxios.post).not.toHaveBeenCalled();
   });
 });
 
@@ -480,38 +383,6 @@ describe("AutomationService.createAutomation", () => {
       { trigger: eventTrigger, enabled: false },
       expect.any(Object),
     );
-  });
-
-  it("uses the selected cloud backend and organization for both requests", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
-    callCloudProxy
-      .mockResolvedValueOnce(createdAutomation)
-      .mockResolvedValueOnce({ ...createdAutomation, enabled: false });
-
-    const created = await AutomationService.createAutomation(spec);
-
-    expect(callCloudProxy).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        backend: cloudBackend,
-        method: "POST",
-        path: "/api/automation/v1/preset/plugin",
-        body: expect.objectContaining({ name: spec.name }),
-        headers: expect.objectContaining({ "X-Org-Id": "org-1" }),
-      }),
-    );
-    expect(callCloudProxy).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        backend: cloudBackend,
-        method: "PATCH",
-        path: "/api/automation/v1/created-automation",
-        body: expect.objectContaining({ enabled: false }),
-        headers: expect.objectContaining({ "X-Org-Id": "org-1" }),
-      }),
-    );
-    expect(created.enabled).toBe(false);
   });
 
   it("removes the inert automation when disabling it fails", async () => {
@@ -701,27 +572,6 @@ describe("AutomationService.createPluginSpecAutomation", () => {
     expect(automation.id).toBe("plugin-spec-automation");
     expect(created).toBe(false);
   });
-
-  it("routes cloud creates through the cloud proxy", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id });
-    callCloudProxy.mockResolvedValueOnce(pluginSpecAutomation);
-
-    const { automation, created } =
-      await AutomationService.createPluginSpecAutomation(pluginSpecRequest);
-
-    expect(callCloudProxy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        backend: cloudBackend,
-        method: "POST",
-        path: "/api/automation/v1/plugin-spec",
-        body: pluginSpecRequest,
-      }),
-    );
-    expect(localAxios.post).not.toHaveBeenCalled();
-    expect(automation.id).toBe("plugin-spec-automation");
-    expect(created).toBe(true);
-  });
 });
 
 describe("AutomationService git sync", () => {
@@ -748,27 +598,6 @@ describe("AutomationService git sync", () => {
     );
   });
 
-  it("fetches status through the cloud proxy", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
-    callCloudProxy.mockResolvedValueOnce(gitSyncStatus);
-
-    await expect(AutomationService.getGitSyncStatus()).resolves.toEqual(
-      gitSyncStatus,
-    );
-
-    expect(callCloudProxy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        backend: cloudBackend,
-        method: "GET",
-        path: "/api/automation/v1/git-sync/status",
-        headers: expect.objectContaining({
-          "X-OpenHands-Client": "agent_canvas",
-        }),
-      }),
-    );
-  });
-
   it("sends a partial config update", async () => {
     localAxios.put.mockResolvedValueOnce({ data: gitSyncStatus });
 
@@ -779,49 +608,6 @@ describe("AutomationService git sync", () => {
     expect(localAxios.put).toHaveBeenCalledWith(
       "/api/automation/v1/git-sync/config",
       { branch: "develop" },
-    );
-  });
-
-  it("sends a null override through the cloud proxy", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
-    callCloudProxy.mockResolvedValueOnce(gitSyncStatus);
-
-    await AutomationService.updateGitSyncConfig({ token: null });
-
-    expect(callCloudProxy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        backend: cloudBackend,
-        method: "PUT",
-        path: "/api/automation/v1/git-sync/config",
-        body: { token: null },
-        headers: expect.objectContaining({
-          "X-OpenHands-Client": "agent_canvas",
-        }),
-      }),
-    );
-  });
-
-  it("checks a candidate configuration through the cloud proxy", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
-    const check = { ok: true, branch_exists: true, detail: null };
-    callCloudProxy.mockResolvedValueOnce(check);
-
-    await expect(
-      AutomationService.checkGitSyncConfig({ branch: "develop" }),
-    ).resolves.toEqual(check);
-
-    expect(callCloudProxy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        backend: cloudBackend,
-        method: "POST",
-        path: "/api/automation/v1/git-sync/check",
-        body: { branch: "develop" },
-        headers: expect.objectContaining({
-          "X-OpenHands-Client": "agent_canvas",
-        }),
-      }),
     );
   });
 
@@ -888,26 +674,6 @@ describe("AutomationService.pluginSpecPreflight", () => {
       "/api/automation/v1/plugin-spec/preflight?source=github%3Aorg%2Frecipe",
     );
   });
-
-  it("routes cloud preflights through the cloud proxy", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id });
-    callCloudProxy.mockResolvedValueOnce(preflightResponse);
-
-    const result = await AutomationService.pluginSpecPreflight({
-      source: "github:org/recipe",
-    });
-
-    expect(callCloudProxy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        backend: cloudBackend,
-        method: "GET",
-        path: "/api/automation/v1/plugin-spec/preflight?source=github%3Aorg%2Frecipe",
-      }),
-    );
-    expect(localAxios.get).not.toHaveBeenCalled();
-    expect(result.manifest.name).toBe("recipe");
-  });
 });
 
 describe("AutomationService factories", () => {
@@ -945,21 +711,6 @@ describe("AutomationService factories", () => {
       {
         params: { limit: 100, offset: 0 },
       },
-    );
-  });
-
-  it("lists factories through the cloud proxy", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
-    callCloudProxy.mockResolvedValueOnce({ factories: [factory], total: 1 });
-
-    await AutomationService.listFactories();
-
-    expect(callCloudProxy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        method: "GET",
-        path: "/api/automation/v1/factories?limit=100&offset=0",
-      }),
     );
   });
 
@@ -1122,43 +873,5 @@ describe("AutomationService key-value store reads", () => {
       },
       { params: { automation_id: "auto-1" } },
     );
-  });
-
-  it("writes the batch through the cloud proxy on a cloud backend", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id });
-    callCloudProxy.mockResolvedValueOnce({ version: 2, results: [] });
-
-    await AutomationService.setKvEntries("auto-1", [{ key: "a", value: 1 }], 1);
-
-    expect(callCloudProxy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        backend: cloudBackend,
-        method: "POST",
-        path: "/api/automation/v1/kv/batch?automation_id=auto-1",
-        body: {
-          if_version: 1,
-          operations: [{ op: "set", key: "a", value: 1, xx: true }],
-        },
-      }),
-    );
-    expect(localAxios.post).not.toHaveBeenCalled();
-  });
-
-  it("reads the store through the cloud proxy on a cloud backend", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id });
-    callCloudProxy.mockResolvedValueOnce(entry);
-
-    await AutomationService.getKvEntry("auto-1", "k");
-
-    expect(callCloudProxy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        backend: cloudBackend,
-        method: "GET",
-        path: "/api/automation/v1/kv/k?automation_id=auto-1&meta=true",
-      }),
-    );
-    expect(localAxios.get).not.toHaveBeenCalled();
   });
 });

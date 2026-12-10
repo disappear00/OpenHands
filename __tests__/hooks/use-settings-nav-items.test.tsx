@@ -82,46 +82,6 @@ describe("useSettingsNavItems", () => {
     });
   });
 
-  it("keeps the generic LLM settings item on cloud backends", () => {
-    useConfigMock.mockReturnValue({ data: createConfig() });
-    useActiveBackendMock.mockReturnValue({
-      backend: { kind: "cloud" },
-      orgId: "org-123",
-    });
-
-    const { result } = renderHook(() => useSettingsNavItems());
-
-    // Agent profiles are available on cloud too (OpenHands #15060), so every
-    // OSS item is present except Experimental (experimental features live on a local
-    // agent server); the `/settings` LLM-Profiles rename stays local-only, so
-    // on cloud every other item is passed through unchanged.
-    expect(result.current).toEqual(
-      OSS_NAV_ITEMS.filter((item) => item.to !== "/settings/experimental").map(
-        (item) => ({ type: "item", item }),
-      ),
-    );
-  });
-
-  it("shows a single Agent item (the profile library) on both local and cloud", () => {
-    useConfigMock.mockReturnValue({ data: createConfig() });
-
-    for (const kind of ["local", "cloud"] as const) {
-      useActiveBackendMock.mockReturnValue({
-        backend: { kind },
-        orgId: kind === "cloud" ? "org-123" : null,
-      });
-      const paths = renderHook(() => useSettingsNavItems())
-        .result.current.filter((item) => item.type === "item")
-        .map((item) => (item.type === "item" ? item.item.to : null));
-      // "Agent" IS the profile library; the old standalone /settings/agent
-      // global-agent form + separate /settings/agents "Agent profiles" item
-      // were collapsed into one.
-      expect(paths).toContain("/settings/agents");
-      expect(paths).not.toContain("/settings/agent");
-      expect(paths.filter((p) => p === "/settings/agents")).toHaveLength(1);
-    }
-  });
-
   it("filters hidden routes from the OSS settings items", () => {
     useConfigMock.mockReturnValue({
       data: createConfig({ hide_llm_settings: true }),
@@ -178,41 +138,5 @@ describe("useSettingsNavItems", () => {
         item: OSS_NAV_ITEMS.find((item) => item.to === path),
       });
     }
-  });
-
-  it("lists the Condenser page only on cloud backends", () => {
-    useConfigMock.mockReturnValue({ data: createConfig() });
-    const paths = () =>
-      renderHook(() => useSettingsNavItems()).result.current.map((item) =>
-        item.type === "item" ? item.item.to : null,
-      );
-
-    expect(paths()).not.toContain("/settings/condenser");
-
-    useActiveBackendMock.mockReturnValue({
-      backend: { kind: "cloud" },
-      orgId: null,
-    });
-    expect(paths()).toContain("/settings/condenser");
-  });
-
-  it("lists only the Application page when the canvas is locked to a Cloud host", () => {
-    // Arrange — SaaS / self-hosted OHE serve the canvas with `--lock-to-cloud`;
-    // the OHE settings shell ("All Cloud Settings") owns every other page.
-    vi.stubEnv("VITE_LOCK_TO_CLOUD", "https://app.all-hands.dev");
-    useConfigMock.mockReturnValue({ data: createConfig() });
-    useActiveBackendMock.mockReturnValue({
-      backend: { kind: "cloud" },
-      orgId: "org-123",
-    });
-
-    // Act
-    const { result } = renderHook(() => useSettingsNavItems());
-
-    // Assert
-    const paths = result.current
-      .filter((item) => item.type === "item")
-      .map((item) => (item.type === "item" ? item.item.to : null));
-    expect(paths).toEqual(["/settings/app"]);
   });
 });

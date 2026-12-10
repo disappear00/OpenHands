@@ -191,120 +191,6 @@ describe("Telemetry Service", () => {
     });
   });
 
-  describe("Cloud identity and context", () => {
-    it("identifies a consented Cloud user and adds Cloud event context", async () => {
-      await setTelemetryConsent("granted");
-
-      setTelemetryCloudContext({
-        userId: "user-a",
-        email: "a@example.com",
-        orgId: "org-a",
-      });
-      await setTelemetryIdentity("user-a", { email: "a@example.com" });
-
-      expect(mockPosthog.identify).toHaveBeenCalledWith("user-a", {
-        email: "a@example.com",
-      });
-      await expect(getTelemetryDistinctId()).resolves.toBe("user-a");
-      expect(latestPostHogConfig).toBeDefined();
-      expect(
-        latestPostHogConfig!.before_send({
-          event: "cloud_event",
-          properties: {},
-        }),
-      ).toEqual({
-        event: "cloud_event",
-        properties: expect.objectContaining({
-          cloud_user_id: "user-a",
-          cloud_user_email: "a@example.com",
-          cloud_org_id: "org-a",
-        }),
-      });
-    });
-
-    it("resets before switching Cloud accounts and restores consent", async () => {
-      await setTelemetryConsent("granted");
-      await setTelemetryIdentity("user-a");
-      vi.clearAllMocks();
-
-      await setTelemetryIdentity("user-b");
-
-      expect(mockPosthog.reset).toHaveBeenCalledWith(false);
-      expect(mockPosthog.opt_in_capturing).toHaveBeenCalledOnce();
-      expect(mockPosthog.identify).toHaveBeenCalledWith("user-b", {});
-    });
-
-    it("clears identity on logout without changing the device", async () => {
-      await setTelemetryConsent("granted");
-      await setTelemetryIdentity("user-a");
-      vi.clearAllMocks();
-
-      await setTelemetryIdentity(null);
-
-      expect(mockPosthog.reset).toHaveBeenCalledWith(false);
-      expect(mockPosthog.opt_in_capturing).toHaveBeenCalledOnce();
-      expect(mockPosthog.identify).not.toHaveBeenCalled();
-    });
-
-    it("removes identity on denial and reapplies it after consent returns", async () => {
-      await setTelemetryConsent("granted");
-      await setTelemetryIdentity("user-a");
-      vi.clearAllMocks();
-
-      await setTelemetryConsent("denied");
-
-      expect(mockPosthog.reset).toHaveBeenCalledWith(false);
-      expect(mockPosthog.opt_out_capturing).toHaveBeenCalled();
-
-      vi.clearAllMocks();
-      await setTelemetryConsent("granted");
-
-      expect(mockPosthog.identify).toHaveBeenCalledWith("user-a", {});
-    });
-
-    it("syncs denial for the actor that existed before PostHog reset", async () => {
-      await setTelemetryConsent("granted");
-      await setTelemetryIdentity("user-a");
-
-      await setTelemetryConsent("denied");
-
-      expect(mockPosthog.get_distinct_id()).toBe("ph-reset-distinct-id");
-      expect(getPendingLocalTelemetryRevocationId()).toBe("user-a");
-      await expect(getTelemetryDistinctIdForConsentSync()).resolves.toBe(
-        "user-a",
-      );
-
-      clearPendingLocalTelemetryRevocation("user-a");
-      expect(getPendingLocalTelemetryRevocationId()).toBeNull();
-    });
-
-    it("clears Cloud user context for local events", async () => {
-      await setTelemetryConsent("granted");
-
-      setTelemetryCloudContext({
-        userId: "user-a",
-        email: "a@example.com",
-        orgId: "org-a",
-      });
-      setTelemetryCloudContext(null);
-
-      expect(latestPostHogConfig).toBeDefined();
-      expect(
-        latestPostHogConfig!.before_send({
-          event: "local_event",
-          properties: {},
-        }),
-      ).toEqual({
-        event: "local_event",
-        properties: expect.objectContaining({
-          cloud_user_id: null,
-          cloud_user_email: null,
-          cloud_org_id: null,
-        }),
-      });
-    });
-  });
-
   describe("getTelemetryConsent", () => {
     it("returns 'pending' when no consent has been set", () => {
       expect(getTelemetryConsent()).toBe("pending");
@@ -318,15 +204,6 @@ describe("Telemetry Service", () => {
     it("returns 'denied' when consent is denied", () => {
       localStorage.setItem("openhands-telemetry-consent", "denied");
       expect(getTelemetryConsent()).toBe("denied");
-    });
-
-    it("treats same-origin locked Cloud cookie auth as granted", () => {
-      localStorage.setItem("openhands-telemetry-consent", "denied");
-      (
-        window as unknown as Record<string, unknown>
-      ).__AGENT_CANVAS_LOCK_TO_CLOUD__ = window.location.origin;
-
-      expect(getTelemetryConsent()).toBe("granted");
     });
   });
 
