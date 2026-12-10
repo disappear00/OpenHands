@@ -4,11 +4,8 @@ import { useMatch, useNavigate } from "react-router";
 import { Plus, Settings } from "lucide-react";
 import { Dropdown } from "#/ui/dropdown/dropdown";
 import { DropdownOption } from "#/ui/dropdown/types";
-import { getLockedCloudHost } from "#/api/agent-server-config";
 import { isNoBackend } from "#/api/backend-registry/active-store";
 import { useActiveBackendContext } from "#/contexts/active-backend-context";
-import { useAllCloudOrganizations } from "#/hooks/query/use-cloud-organizations";
-import { useCloudCurrentUserId } from "#/hooks/query/use-cloud-current-user-id";
 import {
   useBackendsHealth,
   type BackendHealth,
@@ -61,18 +58,11 @@ function buildNoBackendPrefix() {
 
 function buildOptions(
   registered: Backend[],
-  personalWorkspaceLabel: string,
-  cloudOrgs: ReturnType<typeof useAllCloudOrganizations>,
-  currentUserIds: ReturnType<typeof useCloudCurrentUserId>,
   healthByBackendId: Record<string, BackendHealth>,
 ): DropdownOption[] {
   const options: DropdownOption[] = [];
 
   const locals = registered.filter((b) => b.kind === "local");
-  const clouds = registered.filter((b) => b.kind === "cloud");
-  // With a single backend (e.g. a Canvas locked to one cloud) the backend
-  // name tells the rows nothing, so give the org name the full width.
-  const showBackendName = registered.length > 1;
 
   for (const b of locals) {
     options.push({
@@ -80,39 +70,6 @@ function buildOptions(
       label: b.name,
       prefix: buildStatusPrefix(healthByBackendId[b.id]),
     });
-  }
-
-  for (const b of clouds) {
-    const entry = cloudOrgs[b.id];
-    const prefix = buildStatusPrefix(healthByBackendId[b.id]);
-    if (!entry || entry.orgs.length === 0) {
-      options.push({
-        value: makeOptionValue(b.id, null),
-        label: b.name,
-        prefix,
-      });
-    } else {
-      // Personal-workspace rule (per the cloud contract): the org whose
-      // id matches the calling user's id is the user's personal
-      // workspace. We resolve `user_id` once per backend (via /me on any
-      // one org) and apply it across all orgs of that backend.
-      const userIdForBackend = currentUserIds[b.id]?.userId ?? null;
-
-      for (const org of entry.orgs) {
-        const isPersonal = !!userIdForBackend && userIdForBackend === org.id;
-        const orgLabel = isPersonal ? personalWorkspaceLabel : org.name;
-        options.push({
-          value: makeOptionValue(b.id, org.id),
-          label: showBackendName ? `${b.name} – ${orgLabel}` : orgLabel,
-          // Rows list orgs under one backend heading instead of repeating
-          // the backend name; the full label stays on the trigger.
-          ...(showBackendName ? { group: b.name, groupLabel: orgLabel } : {}),
-          // All org rows for the same cloud backend share that backend's
-          // single connectivity verdict — there is no per-org probe.
-          prefix,
-        });
-      }
-    }
   }
 
   return options;
@@ -159,8 +116,6 @@ export function BackendSelector({
 }: BackendSelectorProps = {}) {
   const { t } = useTranslation("openhands");
   const { backends, active, setActive } = useActiveBackendContext();
-  const cloudOrgs = useAllCloudOrganizations();
-  const currentUserIds = useCloudCurrentUserId();
   // Probe each registered backend every 10s.
   const healthByBackendId = useBackendsHealth(backends);
   const navigate = useNavigate();
@@ -172,24 +127,9 @@ export function BackendSelector({
   const [manageBackendsModalOpen, setManageBackendsModalOpen] =
     React.useState(false);
 
-  const personalWorkspaceLabel = t(I18nKey.BACKEND$PERSONAL_WORKSPACE);
-
   const options = React.useMemo(
-    () =>
-      buildOptions(
-        backends,
-        personalWorkspaceLabel,
-        cloudOrgs,
-        currentUserIds,
-        healthByBackendId,
-      ),
-    [
-      backends,
-      personalWorkspaceLabel,
-      cloudOrgs,
-      currentUserIds,
-      healthByBackendId,
-    ],
+    () => buildOptions(backends, healthByBackendId),
+    [backends, healthByBackendId],
   );
 
   const noBackendSelected = isNoBackend(active.backend);
@@ -200,11 +140,6 @@ export function BackendSelector({
     : options.find((o) => o.value === activeValue);
   const isSettingsActive = Boolean(settingsMatch || settingsSubrouteMatch);
   const settingsLabel = t(I18nKey.SIDEBAR$SETTINGS);
-  // `org` is consumed by the cloud settings loader so the page opens on the
-  // org that is active here instead of the cloud's last-used org.
-  const cloudSettingsOrgQuery = active.orgId
-    ? `?org=${encodeURIComponent(active.orgId)}`
-    : "";
   const isRightPanelShown = useConversationStore(
     (state) => state.isRightPanelShown,
   );
@@ -215,8 +150,6 @@ export function BackendSelector({
     !sidebarCollapsed || (conversationMatch && isRightPanelShown)
       ? "top"
       : "left";
-
-  const someCloudLoading = Object.values(cloudOrgs).some((c) => c.isLoading);
 
   const openAddBackendModal = React.useCallback(() => {
     if (onOpenAddBackend) {
@@ -236,11 +169,7 @@ export function BackendSelector({
     setManageBackendsModalOpen(true);
   }, [onOpenManageBackends, onSelectOption]);
 
-  const isLockedToCloud = getLockedCloudHost() !== null;
-  // A cookie-auth (OHE-hosted) Canvas has nothing to add, manage, or
-  // reconnect — its single locked backend is owned by the main-app session.
-  const hideBackendFooter =
-    isLockedToCloud && active.backend.authMode === "cookie";
+  const hideBackendFooter = false;
 
   const preventDropdownMenuClose = React.useCallback(
     (event: React.SyntheticEvent<HTMLButtonElement>) => {
@@ -284,25 +213,23 @@ export function BackendSelector({
 
   const addBackendFooter = hideBackendFooter ? undefined : (
     <div className={dropdownMenuListClassName}>
-      {isLockedToCloud ? null : (
-        <button
-          type="button"
-          data-testid="add-backend-menu-item"
-          onMouseDown={preventDropdownMenuClose}
-          onTouchStart={preventDropdownMenuClose}
-          onTouchEnd={handleAddBackendTouchEnd}
-          onClick={handleAddBackendClick}
-          className={cn(
-            dropdownFooterActionClassName,
-            "cursor-pointer rounded-md",
-          )}
-        >
-          <span className={dropdownMenuRowIconWrapperClassName} aria-hidden>
-            <Plus width={16} height={16} />
-          </span>
-          {t(I18nKey.BACKEND$ADD)}
-        </button>
-      )}
+      <button
+        type="button"
+        data-testid="add-backend-menu-item"
+        onMouseDown={preventDropdownMenuClose}
+        onTouchStart={preventDropdownMenuClose}
+        onTouchEnd={handleAddBackendTouchEnd}
+        onClick={handleAddBackendClick}
+        className={cn(
+          dropdownFooterActionClassName,
+          "cursor-pointer rounded-md",
+        )}
+      >
+        <span className={dropdownMenuRowIconWrapperClassName} aria-hidden>
+          <Plus width={16} height={16} />
+        </span>
+        {t(I18nKey.BACKEND$ADD)}
+      </button>
       <button
         type="button"
         data-testid="manage-backends-menu-item"
@@ -318,11 +245,7 @@ export function BackendSelector({
         <span className={dropdownMenuRowIconWrapperClassName} aria-hidden>
           <Settings width={16} height={16} />
         </span>
-        {t(
-          isLockedToCloud
-            ? I18nKey.BACKEND$RECONNECT_CLOUD
-            : I18nKey.BACKEND$MANAGE,
-        )}
+        {t(I18nKey.BACKEND$MANAGE)}
       </button>
     </div>
   );
@@ -397,7 +320,7 @@ export function BackendSelector({
                 ? noBackendLabel
                 : (activeOption?.label ?? active.backend.name)
             }
-            loading={someCloudLoading}
+            loading={false}
             options={options}
             className="h-10 px-2 py-0 bg-transparent border-transparent hover:bg-surface-raised focus-within:bg-surface-raised focus-within:border-transparent focus-within:ring-0"
           />
@@ -408,41 +331,25 @@ export function BackendSelector({
             placement={settingsTooltipPlacement}
             offset={10}
           >
-            {active.backend.kind === "cloud" ? (
-              <a
-                href={`${active.backend.host.replace(/\/+$/, "")}/settings${cloudSettingsOrgQuery}`}
-                target={isLockedToCloud ? undefined : "_blank"}
-                rel={isLockedToCloud ? undefined : "noopener noreferrer"}
-                data-testid="backend-selector-settings-link"
-                aria-label={settingsLabel}
-                className={cn(
-                  "inline-flex items-center justify-center shrink-0 w-9 h-9 rounded-md text-muted hover:text-contrast hover:bg-surface-raised cursor-pointer",
-                  formControlTransitionClassName,
-                )}
-              >
-                <Settings width={16} height={16} />
-              </a>
-            ) : (
-              <NavigationLink
-                to="/settings"
-                data-testid="backend-selector-settings-link"
-                data-active={isSettingsActive}
-                aria-label={settingsLabel}
-                className={
-                  isSettingsActive
-                    ? cn(
-                        "inline-flex items-center justify-center shrink-0 w-9 h-9 rounded-md bg-tertiary text-contrast font-normal cursor-pointer",
-                        formControlTransitionClassName,
-                      )
-                    : cn(
-                        "inline-flex items-center justify-center shrink-0 w-9 h-9 rounded-md text-muted hover:text-contrast hover:bg-surface-raised cursor-pointer",
-                        formControlTransitionClassName,
-                      )
-                }
-              >
-                <Settings width={16} height={16} />
-              </NavigationLink>
-            )}
+            <NavigationLink
+              to="/settings"
+              data-testid="backend-selector-settings-link"
+              data-active={isSettingsActive}
+              aria-label={settingsLabel}
+              className={
+                isSettingsActive
+                  ? cn(
+                      "inline-flex items-center justify-center shrink-0 w-9 h-9 rounded-md bg-tertiary text-contrast font-normal cursor-pointer",
+                      formControlTransitionClassName,
+                    )
+                  : cn(
+                      "inline-flex items-center justify-center shrink-0 w-9 h-9 rounded-md text-muted hover:text-contrast hover:bg-surface-raised cursor-pointer",
+                      formControlTransitionClassName,
+                    )
+              }
+            >
+              <Settings width={16} height={16} />
+            </NavigationLink>
           </StyledTooltip>
         ) : null}
       </div>
