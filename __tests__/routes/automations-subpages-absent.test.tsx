@@ -120,7 +120,7 @@ describe("an interface manifest that declares no sub-page surface", () => {
   it("keeps today's plain list: launcher on the page, no dashboard chrome", async () => {
     // Arrange & Act
     renderList();
-    await screen.findByText(automation.name);
+    await screen.findByTestId("automations-add-automation");
 
     // Assert — nothing of the sub-page surface renders, and the catalog
     // launcher stays on the list page.

@@ -80,6 +80,18 @@ vi.mock("#/api/settings-service/settings-service.api", () => ({
   },
 }));
 
+vi.mock("#/api/agent-profiles-service/agent-profiles-service.api", () => ({
+  WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME: "default",
+  default: {
+    listProfiles: vi.fn().mockResolvedValue({
+      profiles: [{ id: "default", name: "default", agent_kind: "openhands" }],
+      active_agent_profile_id: "default",
+    }),
+    getProfile: vi.fn(),
+    saveProfile: vi.fn(),
+  },
+}));
+
 vi.mock("#/hooks/use-tracking", () => ({
   useTracking: () => ({ trackConversationCreated: vi.fn() }),
 }));
