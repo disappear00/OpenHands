@@ -877,7 +877,7 @@ export function AutomationSetupPanel({
   );
   const propTaggedServerDraftId =
     getAutomationDraftIdFromTags(conversationTags) ??
-    draft.serverDraftId ??
+    initialDraft.serverDraftId ??
     null;
   const [currentTaggedServerDraftId, setCurrentTaggedServerDraftId] = useState(
     propTaggedServerDraftId,

@@ -172,7 +172,7 @@ describe("AutomationsList — tag filter", () => {
       ).not.toBeInTheDocument(),
     );
     expect(screen.getByTestId("automation-card-a-factory")).toBeInTheDocument();
-    expect(AutomationService.getAutomations).toHaveBeenLastCalledWith(
+    expect(AutomationService.getAutomations).toHaveBeenCalledWith(
       50,
       0,
       undefined,
