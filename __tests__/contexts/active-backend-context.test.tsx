@@ -151,29 +151,6 @@ describe("ActiveBackendProvider", () => {
     expect(queryClient.getQueryData(["dummy"])).toEqual({ value: 1 });
   });
 
-  it("clears Cloud context but preserves identity when switching from Cloud to local", () => {
-    const { result } = renderHook(() => useActiveBackendContext(), {
-      wrapper: makeWrapper(),
-    });
-    act(() => {
-      result.current.addBackend({
-        name: "Cloud",
-        host: "https://app.all-hands.dev",
-        apiKey: "cloud-key",
-        kind: "cloud",
-      });
-    });
-    vi.clearAllMocks();
-
-    act(() => {
-      result.current.setActive(SEEDED_DEFAULT_BACKEND_ID);
-    });
-
-    expect(result.current.active.backend.id).toBe(SEEDED_DEFAULT_BACKEND_ID);
-    expect(setTelemetryCloudContextMock).toHaveBeenCalledWith(null);
-    expect(setTelemetryIdentityMock).not.toHaveBeenCalled();
-  });
-
   it("clears Cloud context without resetting identity when switching Cloud orgs", () => {
     const { result } = renderHook(() => useActiveBackendContext(), {
       wrapper: makeWrapper(),

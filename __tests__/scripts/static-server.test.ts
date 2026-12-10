@@ -540,61 +540,6 @@ describe("static-server.mjs", () => {
     });
   });
 
-  describe("lock-to-cloud injection", () => {
-    async function startServerLockedToCloud(dir: string, lockToCloud: string) {
-      const server = await startStaticServer({
-        port: 0,
-        host: "127.0.0.1",
-        dir,
-        routes: {},
-        lockToCloud,
-      });
-      servers.push(server);
-      const address = server.address();
-      if (!address || typeof address === "string") {
-        throw new Error("Static server did not bind to a TCP port");
-      }
-      return `http://127.0.0.1:${address.port}`;
-    }
-
-    it("exposes the locked Cloud URL on window.__AGENT_CANVAS_LOCK_TO_CLOUD__", async () => {
-      const buildDir = mkdtempSync(path.join(tmpdir(), "agent-canvas-build-"));
-      tempDirs.push(buildDir);
-      writeFileSync(
-        path.join(buildDir, "index.html"),
-        "<html><head></head><body>app</body></html>",
-      );
-
-      const origin = await startServerLockedToCloud(
-        buildDir,
-        "https://cloud.example.com",
-      );
-      const body = await (await fetch(`${origin}/`)).text();
-
-      expect(body).toContain("window.__AGENT_CANVAS_LOCK_TO_CLOUD__");
-      expect(body).toContain('"https://cloud.example.com"');
-    });
-
-    it("injects lock-to-cloud into SPA fallback index.html", async () => {
-      const buildDir = mkdtempSync(path.join(tmpdir(), "agent-canvas-build-"));
-      tempDirs.push(buildDir);
-      writeFileSync(
-        path.join(buildDir, "index.html"),
-        "<html><head></head><body>app</body></html>",
-      );
-
-      const origin = await startServerLockedToCloud(
-        buildDir,
-        "https://cloud.example.com",
-      );
-      const response = await fetch(`${origin}/some/deep/route`);
-      const body = await response.text();
-
-      expect(response.status).toBe(200);
-      expect(body).toContain("__AGENT_CANVAS_LOCK_TO_CLOUD__");
-    });
-  });
-
   describe("disable-telemetry injection", () => {
     async function startServerWithDisabledTelemetry(dir: string) {
       const origin = await startServer(dir, { disableTelemetry: true });

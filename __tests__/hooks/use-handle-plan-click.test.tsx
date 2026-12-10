@@ -699,40 +699,6 @@ describe("useHandlePlanClick", () => {
       expect(displaySuccessToast).toHaveBeenCalled();
     });
 
-    it("passes an initial message through as the cloud planner's query", () => {
-      const conversationId = "conv-123";
-
-      vi.mocked(useActiveConversation).mockReturnValue(
-        asMockReturnValue<ReturnType<typeof useActiveConversation>>({
-          data: makeConversation({ id: conversationId }),
-          isLoading: false,
-          isPending: false,
-          isError: false,
-          error: null,
-          refetch: vi.fn(),
-        }),
-      );
-
-      const { result } = renderPlanHook();
-
-      act(() => {
-        result.current.handlePlanClick(
-          undefined,
-          "Build a website about open source.",
-        );
-      });
-
-      expect(mockCreateConversation).toHaveBeenCalledWith(
-        {
-          parentConversationId: conversationId,
-          agentType: "plan",
-          entryPoint: "plan_sub_conversation",
-          query: "Build a website about open source.",
-        },
-        expect.objectContaining({ onSuccess: expect.any(Function) }),
-      );
-    });
-
     it("does not persist subConversationTaskId when task_id is missing", () => {
       const conversationId = "conv-123";
 

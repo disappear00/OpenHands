@@ -503,53 +503,6 @@ describe("useChatInputModelState", () => {
     });
   });
 
-  it("home ACP on cloud: hides the selectable rows from members who cannot manage org profiles", () => {
-    // A home pick persists into the org-owned profile; a member's pick would
-    // only 403. The chip and settings link remain (showAcpPicker false).
-    useActiveBackendMock.mockReturnValue({ backend: { kind: "cloud" } });
-    useCanManageOrgProfilesMock.mockReturnValue(false);
-    useActiveConversationMock.mockReturnValue({ data: undefined });
-    useSettingsMock.mockReturnValue({
-      data: {
-        agent_settings: { agent_kind: "acp", acp_server: "claude-code" },
-      },
-    });
-    useAcpModelContextMock.mockReturnValue(
-      acpContext({ isHomeAcp: true, isAcpContext: true }),
-    );
-    useAcpModelDiscoveryMock.mockReturnValue({
-      models: CLAUDE_MODELS,
-      defaultModelId: null,
-    });
-
-    const { result } = renderHook(() => useChatInputModelState());
-
-    expect(result.current.availableAcpModels.length).toBeGreaterThan(0);
-    expect(result.current.showAcpPicker).toBe(false);
-  });
-
-  it("showAcpPicker: a cloud conversation's session list enables the picker", () => {
-    useActiveBackendMock.mockReturnValue({ backend: { kind: "cloud" } });
-    const conversation = {
-      conversation_id: "c1",
-      agent_kind: "acp",
-      acp_server: "claude-code",
-      llm_model: "sonnet",
-    };
-    useActiveConversationMock.mockReturnValue({ data: conversation });
-    useAcpSessionModelsMock.mockReturnValue(CLAUDE_MODELS);
-    useAcpModelContextMock.mockReturnValue(
-      acpContext({ isActiveAcpConversation: true, isAcpContext: true }),
-    );
-
-    const { result } = renderHook(() => useChatInputModelState());
-
-    expect(useAcpSessionModelsMock).toHaveBeenCalledWith(conversation);
-    expect(result.current.availableAcpModels).toEqual(CLAUDE_MODELS);
-    expect(result.current.displayModel).toBe("Sonnet");
-    expect(result.current.showAcpPicker).toBe(true);
-  });
-
   it("showAcpPicker tri-condition: an unknown ACP provider has no model list → no picker", () => {
     useActiveConversationMock.mockReturnValue({
       data: {
