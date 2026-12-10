@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AgentServerUIRoot } from "#/components/providers/agent-server-ui-root";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
 import { ModalBackdrop } from "#/components/shared/modals/modal-backdrop";
+import { COLOR_THEMES, DEFAULT_COLOR_THEME } from "#/themes/color-themes";
 
 describe("AppearancePortal", () => {
   it.each(["dark", "light"] as const)(
@@ -65,7 +66,7 @@ describe("AppearancePortal", () => {
 
     expect(screen.getByTestId("portaled").parentElement).toHaveAttribute(
       "data-theme",
-      "dark",
+      COLOR_THEMES[DEFAULT_COLOR_THEME].appearance,
     );
   });
 

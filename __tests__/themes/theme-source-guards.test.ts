@@ -20,8 +20,11 @@ const SOURCES = sourceFiles(SRC).map((file) => ({
 }));
 
 function offenders(pattern: RegExp, allow: string[] = []): string[] {
+  const normalizedAllow = new Set(
+    allow.map((file) => file.replaceAll("/", path.sep)),
+  );
   return SOURCES.filter(
-    ({ file, text }) => !allow.includes(file) && pattern.test(text),
+    ({ file, text }) => !normalizedAllow.has(file) && pattern.test(text),
   ).map(({ file }) => file);
 }
 

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentServerUIRoot } from "#/components/providers/agent-server-ui-root";
 import {
   AVAILABLE_COLOR_THEMES,
+  COLOR_THEMES,
   COLOR_THEME_BOOTSTRAP_SCRIPT,
   DEFAULT_COLOR_THEME,
   applyColorTheme,
@@ -94,7 +95,10 @@ describe("color themes", () => {
     // Reproduce the prerendered dark wrapper while app initialization waits.
     render(<AgentServerUIRoot data-testid="shell">Canvas</AgentServerUIRoot>);
     const wrapper = screen.getByTestId("shell").firstElementChild!;
-    expect(wrapper).toHaveAttribute("data-theme", "dark");
+    expect(wrapper).toHaveAttribute(
+      "data-theme",
+      COLOR_THEMES[DEFAULT_COLOR_THEME].appearance,
+    );
     localStorage.setItem("openhands-color-theme", key);
     document.getElementById("oh-color-theme-override")?.remove();
     window.eval(COLOR_THEME_BOOTSTRAP_SCRIPT);
