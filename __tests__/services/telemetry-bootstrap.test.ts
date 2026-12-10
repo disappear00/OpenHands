@@ -47,8 +47,6 @@ describe("Telemetry bootstrap identity migration", () => {
     vi.clearAllMocks();
     localStorage.clear();
     sessionStorage.clear();
-    delete (window as unknown as Record<string, unknown>)
-      .__AGENT_CANVAS_LOCK_TO_CLOUD__;
   });
 
   it("preserves OAuth bootstrap identity instead of resetting legacy users", async () => {

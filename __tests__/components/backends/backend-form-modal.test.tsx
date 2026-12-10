@@ -84,8 +84,6 @@ beforeEach(() => {
 afterEach(() => {
   window.localStorage.clear();
   vi.unstubAllEnvs();
-  delete (window as unknown as Record<string, unknown>)
-    .__AGENT_CANVAS_LOCK_TO_CLOUD__;
   __resetActiveStoreForTests();
 });
 

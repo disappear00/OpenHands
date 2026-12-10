@@ -171,7 +171,6 @@ describe("settings route", () => {
 
   it("keeps the section title of a page that is not in the listed navigation", () => {
     // Arrange — the nav mock above lists only LLM + Application, mirroring a
-    // locked-to-Cloud deployment where deep-linked pages stay routable but are
     // unlisted; the header must still describe the visited page.
     const RouterStub = createRoutesStub([
       {

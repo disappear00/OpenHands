@@ -21,8 +21,6 @@ function mockWindowLocation(url: string) {
 afterEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
-  delete (window as unknown as Record<string, unknown>)
-    .__AGENT_CANVAS_LOCK_TO_CLOUD__;
   Object.defineProperty(window, "location", {
     configurable: true,
     value: ORIGINAL_LOCATION,

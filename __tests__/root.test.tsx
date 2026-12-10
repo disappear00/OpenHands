@@ -206,35 +206,6 @@ const renderApp = async (initialEntries: string[] = ["/"]) => {
   return result;
 };
 
-const COOKIE_DEPLOYMENT_ORIGIN = "https://pr-254.staging.openhands.dev";
-
-/**
- * Simulate an OHE-hosted Canvas: served from the locked Cloud host itself, so
- * the single locked backend authenticates with the main-app session cookie.
- * Returns the `window.location.assign` spy that observes login redirects.
- */
-function mockLockedCookieDeployment() {
-  const assign = vi.fn();
-  Object.defineProperty(window, "location", {
-    configurable: true,
-    value: {
-      ...ORIGINAL_LOCATION,
-      origin: COOKIE_DEPLOYMENT_ORIGIN,
-      hostname: "pr-254.staging.openhands.dev",
-      pathname: "/canvas",
-      search: "",
-      hash: "",
-      assign,
-    },
-  });
-  vi.stubEnv("VITE_LOCK_TO_CLOUD", COOKIE_DEPLOYMENT_ORIGIN);
-  vi.stubEnv("VITE_SESSION_API_KEY", "");
-  delete (window as unknown as Record<string, unknown>)
-    .__AGENT_CANVAS_SESSION_API_KEY__;
-  __resetActiveStoreForTests();
-  return assign;
-}
-
 describe("App root agent-server availability guard", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -242,8 +213,6 @@ describe("App root agent-server availability guard", () => {
     vi.unstubAllEnvs();
     delete (window as unknown as Record<string, unknown>)
       .__AGENT_CANVAS_AUTH_REQUIRED__;
-    delete (window as unknown as Record<string, unknown>)
-      .__AGENT_CANVAS_LOCK_TO_CLOUD__;
     (
       window as unknown as Record<string, unknown>
     ).__AGENT_CANVAS_SESSION_API_KEY__ = "test-session-key";

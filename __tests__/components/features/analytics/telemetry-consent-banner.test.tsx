@@ -14,7 +14,6 @@ const localBackend: Backend = {
 const mocks = vi.hoisted(() => ({
   ready: true,
   backend: null as Backend | null,
-  lockedCloudHost: null as string | null,
   health: {} as Record<string, { isConnected: boolean }>,
   settings: null as { user_consents_to_analytics: boolean | null } | null,
   hasLoadedSettings: true,
@@ -39,10 +38,6 @@ vi.mock("react-i18next", () => ({
     mocks.useTranslation(namespace);
     return { t: mocks.translate, ready: mocks.ready };
   },
-}));
-
-vi.mock("#/api/agent-server-config", () => ({
-  getLockedCloudHost: () => mocks.lockedCloudHost,
 }));
 
 vi.mock("#/contexts/active-backend-context", () => ({
@@ -85,7 +80,6 @@ function prime() {
   vi.clearAllMocks();
   mocks.ready = true;
   mocks.backend = localBackend;
-  mocks.lockedCloudHost = null;
   mocks.health = { local: { isConnected: true } };
   mocks.settings = { user_consents_to_analytics: null };
   mocks.hasLoadedSettings = true;
@@ -126,26 +120,6 @@ afterEach(() => {
 });
 
 describe("telemetry consent banner", () => {
-  it("renders nothing when a cloud host is locked", () => {
-    prime();
-    mocks.lockedCloudHost = "https://locked.example.com";
-    render(<TelemetryConsentBanner />);
-    advanceBy(50);
-    expect(
-      screen.queryByTestId("telemetry-consent-form"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("renders nothing for a non-local backend", () => {
-    prime();
-    mocks.backend = { ...localBackend, kind: "cloud" } as Backend;
-    render(<TelemetryConsentBanner />);
-    advanceBy(50);
-    expect(
-      screen.queryByTestId("telemetry-consent-form"),
-    ).not.toBeInTheDocument();
-  });
-
   it.each([
     [
       "the backend is not connected",

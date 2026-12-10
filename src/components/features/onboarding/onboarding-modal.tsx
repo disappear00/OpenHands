@@ -152,13 +152,6 @@ export function OnboardingModal({
   const healthByBackendId = useBackendsHealth(
     noBackendSelected ? [] : [backend],
   );
-  // In locked-to-Cloud mode the backend slide may only be skipped when the
-  // active backend IS the configured locked Cloud host. A reachable stale
-  // Local backend (or a Cloud backend on a different host) must keep
-  // `CheckBackendStep` visible so the user can log into Cloud and replace
-  // the stale backend — otherwise they would continue as Local despite
-  // `VITE_LOCK_TO_CLOUD`. Outside locked mode the existing behavior
-  // (skip once the active backend is healthy) is unchanged.
   const skipBackendStep =
     !noBackendSelected && healthByBackendId[backend.id]?.isConnected === true;
 

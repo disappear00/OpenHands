@@ -70,8 +70,6 @@ describe("Telemetry Service", () => {
     localStorage.clear();
     sessionStorage.clear();
     delete (window as unknown as Record<string, unknown>)
-      .__AGENT_CANVAS_LOCK_TO_CLOUD__;
-    delete (window as unknown as Record<string, unknown>)
       .__AGENT_CANVAS_DO_NOT_TRACK__;
     // Reset mock
     vi.clearAllMocks();
@@ -90,8 +88,6 @@ describe("Telemetry Service", () => {
     configureTelemetry({});
     localStorage.clear();
     sessionStorage.clear();
-    delete (window as unknown as Record<string, unknown>)
-      .__AGENT_CANVAS_LOCK_TO_CLOUD__;
     delete (window as unknown as Record<string, unknown>)
       .__AGENT_CANVAS_DO_NOT_TRACK__;
   });

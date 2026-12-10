@@ -25,14 +25,6 @@ import { getBackendStatusLabel } from "#/components/features/backends/backend-st
 interface CheckBackendStepProps {
   onBack?: () => void;
   onNext: () => void;
-  /**
-   * Dismisses the entire onboarding modal. Called when Cloud login succeeds
-   * in locked-to-Cloud mode: there the Cloud login IS the onboarding
-   * completion, so the modal must disappear immediately rather than
-   * advancing to the next slide (which previously flickered — the next
-   * slide flashed before the root gate tore the modal down). Standard mode
-   * still walks the user through agent/LLM setup via `onNext`.
-   */
 }
 
 function ConnectionBanner({
