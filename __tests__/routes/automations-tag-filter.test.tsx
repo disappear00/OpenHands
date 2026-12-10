@@ -151,6 +151,9 @@ describe("AutomationsList — tag filter", () => {
     // Arrange
     const user = userEvent.setup();
     renderList();
+    await waitFor(() =>
+      expect(AutomationService.getAutomations).toHaveBeenCalled(),
+    );
     await screen.findByTestId("automation-card-a-other");
 
     // Act

@@ -87,7 +87,9 @@ vi.mock("#/api/agent-profiles-service/agent-profiles-service.api", () => ({
       profiles: [{ id: "default", name: "default", agent_kind: "openhands" }],
       active_agent_profile_id: "default",
     }),
-    getProfile: vi.fn(),
+    getProfile: vi.fn().mockResolvedValue({
+      profile: { id: "default", name: "default", agent_kind: "openhands" },
+    }),
     saveProfile: vi.fn(),
   },
 }));
