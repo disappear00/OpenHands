@@ -10,7 +10,6 @@ import {
   Monitor,
 } from "lucide-react";
 import { ServerClient } from "@openhands/typescript-client/clients";
-import OpenHandsLogoWhite from "#/assets/branding/openhands-logo-white.svg?react";
 import DigitalOceanLogo from "#/assets/branding/digitalocean-logo.svg?react";
 import { getMarsBridge } from "#/api/mars/mars-tunnel-backend";
 import { DigitalOceanConnectPanel } from "./managed-agents/digitalocean-connect-panel";
@@ -28,13 +27,11 @@ import { useActiveBackendContext } from "#/contexts/active-backend-context";
 import { useBackendsHealth } from "#/hooks/query/use-backends-health";
 import { useTracking } from "#/hooks/use-tracking";
 import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
-import { getLockedCloudHost } from "#/api/agent-server-config";
 import { isOpenHandsCloudHost } from "#/api/device-flow-client";
 import {
   getDisplayAgentServerVersion,
   validateLocalBackend,
 } from "#/api/agent-server-compatibility";
-import ChevronDownSmallIcon from "#/icons/chevron-down-small.svg?react";
 import { I18nKey } from "#/i18n/declaration";
 import type { Backend, BackendKind } from "#/api/backend-registry/types";
 import { getUserFacingConnectionErrorMessage } from "#/utils/user-facing-error";
@@ -48,7 +45,6 @@ import ExternalLinkIcon from "#/icons/external-link.svg?react";
 import ServerIcon from "#/icons/server.svg?react";
 import { getBackendStatusLabel } from "./backend-status-label";
 import { BackendStatusDot } from "./backend-status-dot";
-import { DeviceFlowAuth } from "./device-flow-auth";
 import { useBackendSwitchRedirect } from "./use-backend-switch-redirect";
 
 export type BackendFormMode = "add" | "edit";
@@ -727,9 +723,8 @@ interface BackendConnectionOptionsProps {
 }
 
 /**
- * Manual agent-server connection plus OpenHands Cloud OAuth login.
- * Used by both the Add Backend modal and the onboarding backend step so
- * supported backend choices stay consistent across first-run and settings UI.
+ * Manual agent-server connection options shared by the Add Backend modal and
+ * onboarding backend step.
  */
 export function BackendConnectionOptions({
   onConnected,
@@ -739,35 +734,15 @@ export function BackendConnectionOptions({
   manualSubmitLabel,
   manualSubmittingLabel,
   manualSubmitTestId,
-  analyticsSource,
 }: BackendConnectionOptionsProps) {
   const { t } = useTranslation("openhands");
-  const lockedCloudHost = getLockedCloudHost();
-
-  if (lockedCloudHost) {
-    return (
-      <div
-        data-testid={`${testIdRoot}-connection-options`}
-        className="flex justify-center"
-      >
-        <div className="w-full">
-          <CloudLoginColumn
-            onConnected={onConnected}
-            testIdRoot={testIdRoot}
-            lockedHost={lockedCloudHost}
-            analyticsSource={analyticsSource}
-          />
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div
       data-testid={`${testIdRoot}-connection-options`}
-      className="flex flex-col gap-6 md:flex-row"
+      className="flex flex-col gap-6"
     >
-      <div className="flex-1 min-w-0">
+      <div className="w-full min-w-0">
         <ManualConnectionColumn
           onConnected={onConnected}
           testIdRoot={testIdRoot}
@@ -779,14 +754,6 @@ export function BackendConnectionOptions({
             t(I18nKey.ONBOARDING$BACKEND_STATUS_CHECKING)
           }
           submitTestId={manualSubmitTestId}
-        />
-      </div>
-
-      <div className="flex-1 min-w-0">
-        <CloudLoginColumn
-          onConnected={onConnected}
-          testIdRoot={testIdRoot}
-          analyticsSource={analyticsSource}
         />
       </div>
     </div>
@@ -959,176 +926,17 @@ function ManualConnectionColumn({
   );
 }
 
-interface CloudLoginColumnProps {
-  onConnected: (
-    payload: BackendFormSubmitPayload,
-    connectionMethod: BackendConnectionMethod,
-    metadata?: BackendConnectionTestMetadata,
-  ) => void;
-  testIdRoot: string;
-  lockedHost?: string;
-  analyticsSource?: string;
-  /** Omit repeated branding when a surrounding chooser already names Cloud. */
-  showBranding?: boolean;
-}
-
-/**
- * One-click OAuth login with OpenHands Cloud. Includes an "Advanced"
- * disclosure for users who self-host OpenHands Cloud and need to override the
- * host.
- */
-function CloudLoginColumn({
-  onConnected,
-  testIdRoot,
-  lockedHost,
-  analyticsSource,
-  showBranding = true,
-}: CloudLoginColumnProps) {
-  const { t } = useTranslation("openhands");
-
-  const [advancedOpen, setAdvancedOpen] = React.useState(false);
-  const [customHost, setCustomHost] = React.useState("");
-  const advancedPanelId = `${testIdRoot}-advanced-panel`;
-
-  const effectiveHost =
-    lockedHost ?? (customHost.trim() || DEFAULT_OPENHANDS_CLOUD_HOST);
-
-  const handleLoginSuccess = (apiKey: string) => {
-    onConnected(
-      {
-        name: "Micho Cloud",
-        host: normalizeHost(effectiveHost),
-        apiKey,
-        kind: "cloud",
-      },
-      "cloud_login",
-    );
-  };
-
-  return (
-    <div className="flex w-full min-w-0 flex-col items-center gap-3">
-      {showBranding ? (
-        <div className="flex flex-col items-center gap-1">
-          <OpenHandsLogoWhite
-            width={56}
-            height={56}
-            className="text-contrast [&_path:not([fill=transparent])]:fill-current"
-            aria-hidden
-          />
-
-          <h4
-            className={modalTitleLgMediumClassName}
-            data-testid={`${testIdRoot}-cloud-title`}
-          >
-            {t(I18nKey.BACKEND$CLOUD_TITLE)}
-          </h4>
-        </div>
-      ) : null}
-
-      <DeviceFlowAuth
-        host={effectiveHost}
-        onSuccess={handleLoginSuccess}
-        testIdRoot={testIdRoot}
-        analyticsSource={analyticsSource}
-        className="w-full items-center"
-        idleDescription={
-          <p
-            className="text-center text-sm leading-relaxed text-muted"
-            data-testid={`${testIdRoot}-cloud-description`}
-          >
-            {t(I18nKey.BACKEND$CLOUD_DESCRIPTION)}
-          </p>
-        }
-        // Host overriding only matters before the flow starts, so it rides the
-        // same idle-only slot as the description instead of sitting under the
-        // authorization status.
-        idleFooter={
-          lockedHost ? null : (
-            // Keep the Advanced disclosure at the original compact width even
-            // though the surrounding cloud panel spans the full chooser.
-            <div className="mx-auto w-full max-w-md">
-              <button
-                type="button"
-                onClick={() => setAdvancedOpen((open) => !open)}
-                aria-expanded={advancedOpen}
-                aria-controls={advancedPanelId}
-                data-testid={`${testIdRoot}-advanced-toggle`}
-                className="flex w-full cursor-pointer items-center justify-center gap-1 text-center text-xs text-muted transition-colors hover:text-content-2"
-              >
-                <span>{t(I18nKey.BACKEND$ADVANCED)}</span>
-                <ChevronDownSmallIcon
-                  className={cn(
-                    "h-4 w-4 shrink-0 text-muted transition-transform duration-200 ease-out",
-                    advancedOpen && "rotate-180",
-                  )}
-                  aria-hidden
-                />
-              </button>
-              {/* Height animates through `grid-template-rows` (0fr ↔ 1fr) so no
-                  max-height guess is needed; the inner clip is what makes `0fr`
-                  collapse. Content stays mounted so a typed host survives, and
-                  `inert` keeps the collapsed field out of the tab order. */}
-              <div
-                className={cn(
-                  "grid backend-chooser-disclosure duration-200 ease-out motion-reduce:transition-none",
-                  advancedOpen
-                    ? "backend-chooser-disclosure-open"
-                    : "backend-chooser-disclosure-closed",
-                )}
-              >
-                <div className="overflow-hidden">
-                  <div
-                    id={advancedPanelId}
-                    data-testid={`${testIdRoot}-advanced-panel`}
-                    aria-hidden={!advancedOpen}
-                    inert={!advancedOpen ? true : undefined}
-                    className={cn(
-                      "pt-3 transition-opacity duration-200 ease-out motion-reduce:transition-none",
-                      advancedOpen ? "opacity-100" : "opacity-0",
-                    )}
-                  >
-                    <SettingsInput
-                      testId={`${testIdRoot}-cloud-host`}
-                      name={`${testIdRoot}-cloud-host`}
-                      type="text"
-                      label={t(I18nKey.BACKEND$HOST_LABEL)}
-                      value={customHost}
-                      onChange={setCustomHost}
-                      placeholder={DEFAULT_OPENHANDS_CLOUD_HOST}
-                      className="w-full"
-                    />
-                    <p className="mt-1 text-xs text-muted">
-                      {t(I18nKey.BACKEND$LOGIN_CLOUD_HINT)}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )
-        }
-      />
-    </div>
-  );
-}
-
 interface BackendOptionTabProps {
   value: AddBackendOption;
   selectedValue: AddBackendOption;
-  title: string;
-  description: string;
+  title: React.ReactNode;
+  description: React.ReactNode;
   icon: React.ReactNode;
   onSelect: (value: AddBackendOption) => void;
   panelId: string;
   testId: string;
 }
 
-/**
- * Presents a connection-method tab: icon, title, and a one-line subtitle.
- *
- * The shared tablist owns the outer border, so these buttons meet cleanly at
- * the center. Selection uses a bottom bar instead of recoloring the full
- * outline, preserving the group as one visual control.
- */
 function BackendOptionTab({
   value,
   selectedValue,
@@ -1526,7 +1334,6 @@ function AddBackendConnectionOptions({
   // (BM-001), so leave any detail page that belongs to the previous backend.
   const redirectAfterAdd = useBackendSwitchRedirect();
   const { trackBackendAdded } = useTracking();
-  const lockedCloudHost = getLockedCloudHost();
 
   const handleConnected = React.useCallback(
     (
@@ -1547,17 +1354,6 @@ function AddBackendConnectionOptions({
     },
     [addBackend, redirectAfterAdd, onClose, trackBackendAdded, source],
   );
-
-  if (lockedCloudHost) {
-    return (
-      <CloudLoginColumn
-        onConnected={handleConnected}
-        testIdRoot="add-backend"
-        lockedHost={lockedCloudHost}
-        analyticsSource={source}
-      />
-    );
-  }
 
   return (
     <AddBackendChooser
