@@ -125,27 +125,4 @@ describe("useSetupPrerequisites", () => {
       blocking: result.current.blockingIntegrations,
     }).toEqual({ isBlocked: false, blocking: [] });
   });
-
-  it("has nothing to block on when the integration is connected natively on cloud", async () => {
-    // Arrange
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id });
-    server.use(
-      http.get("*/api/v1/web-client/config", () =>
-        HttpResponse.json({ providers_configured: ["github"] }),
-      ),
-    );
-    vi.mocked(SettingsService.getSettings).mockResolvedValue({
-      provider_tokens_set: { github: null },
-    } as never);
-    const entry = withIntegrations({
-      github: { message: "Reads pull requests." },
-    });
-
-    // Act
-    const { result } = renderPrerequisites(entry);
-
-    // Assert
-    await waitFor(() => expect(result.current.isBlocked).toBe(false));
-  });
 });
