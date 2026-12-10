@@ -1062,21 +1062,10 @@ class AutomationService {
     target?: AutomationDraftCreateTarget,
     selectedAction?: string | null,
   ): Promise<Record<string, unknown>> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${automationCreateEndpointForTarget(
       target,
       selectedAction,
     )}`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<Record<string, unknown>>({
-        backend: active,
-        method: "POST",
-        path,
-        body,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.post<Record<string, unknown>>(
       path,
@@ -1095,7 +1084,6 @@ class AutomationService {
   static async createServerDraft(
     body: CreateAutomationDraftApiRequest,
   ): Promise<AutomationDraftApiResponse> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}/v1/drafts`;
     const requestBody = {
       endpoint: body.endpoint,
@@ -1105,17 +1093,6 @@ class AutomationService {
         ? { source_automation_id: body.sourceAutomationId }
         : {}),
     };
-
-    if (active.kind === "cloud") {
-      const data = await callCloudProxy<AutomationDraftApiResponse>({
-        backend: active,
-        method: "POST",
-        path,
-        body: requestBody,
-        headers: await buildAutomationRequestHeaders(),
-      });
-      return normalizeDraftResponse(data);
-    }
 
     const { data } =
       await localAutomationAxios.post<AutomationDraftApiResponse>(
@@ -1128,18 +1105,7 @@ class AutomationService {
   static async getServerDraft(
     draftId: string,
   ): Promise<AutomationDraftApiResponse> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}/v1/drafts/${encodeURIComponent(draftId)}`;
-
-    if (active.kind === "cloud") {
-      const data = await callCloudProxy<AutomationDraftApiResponse>({
-        backend: active,
-        method: "GET",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-      });
-      return normalizeDraftResponse(data);
-    }
 
     const { data } =
       await localAutomationAxios.get<AutomationDraftApiResponse>(path);
@@ -1150,23 +1116,11 @@ class AutomationService {
     draftId: string,
     body: UpdateAutomationDraftApiRequest,
   ): Promise<AutomationDraftApiResponse> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}/v1/drafts/${encodeURIComponent(draftId)}`;
     const requestBody: Record<string, unknown> = {};
     if (body.endpoint !== undefined) requestBody.endpoint = body.endpoint;
     if (body.draft !== undefined) requestBody.draft = body.draft;
     if (body.name !== undefined) requestBody.name = body.name;
-
-    if (active.kind === "cloud") {
-      const data = await callCloudProxy<AutomationDraftApiResponse>({
-        backend: active,
-        method: "PATCH",
-        path,
-        body: requestBody,
-        headers: await buildAutomationRequestHeaders(),
-      });
-      return normalizeDraftResponse(data);
-    }
 
     const { data } =
       await localAutomationAxios.patch<AutomationDraftApiResponse>(
@@ -1177,18 +1131,7 @@ class AutomationService {
   }
 
   static async deleteServerDraft(draftId: string): Promise<void> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}/v1/drafts/${encodeURIComponent(draftId)}`;
-
-    if (active.kind === "cloud") {
-      await callCloudProxy<unknown>({
-        backend: active,
-        method: "DELETE",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-      });
-      return;
-    }
 
     await localAutomationAxios.delete(path);
   }
@@ -1197,18 +1140,7 @@ class AutomationService {
     params: { limit?: number; offset?: number } = {},
   ): Promise<AutomationDraftListResponse> {
     const { limit = 50, offset = 0 } = params;
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}/v1/drafts?${buildListQuery(limit, offset)}`;
-
-    if (active.kind === "cloud") {
-      const data = await callCloudProxy<AutomationDraftListResponse>({
-        backend: active,
-        method: "GET",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-      });
-      return normalizeDraftListResponse(data);
-    }
 
     const { data } =
       await localAutomationAxios.get<AutomationDraftListResponse>(path);
@@ -1227,21 +1159,10 @@ class AutomationService {
     draftId: string,
     options: { eventPayload?: Record<string, unknown> } = {},
   ): Promise<AutomationRun> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}/v1/drafts/${encodeURIComponent(draftId)}/dispatch`;
     const body = options.eventPayload
       ? { event_payload: options.eventPayload }
       : undefined;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<AutomationRun>({
-        backend: active,
-        method: "POST",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-        body,
-      });
-    }
 
     const { data } = body
       ? await localAutomationAxios.post<AutomationRun>(path, body)
