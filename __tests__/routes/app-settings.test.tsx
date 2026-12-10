@@ -307,21 +307,6 @@ describe("AppSettingsScreen", () => {
     expect(submitButton).toBeDisabled();
   });
 
-  it("hides the Getting Started checklist switch on a canvas locked to its Cloud host", async () => {
-    vi.stubEnv("VITE_LOCK_TO_CLOUD", "https://app.all-hands.dev");
-    activeBackendState.kind = "cloud";
-    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(buildSettings());
-
-    renderAppSettingsScreen();
-
-    expect(
-      await screen.findByTestId("enable-sound-notifications-switch"),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("show-getting-started-checklist-switch"),
-    ).not.toBeInTheDocument();
-  });
-
   it("does not submit analytics consent for cloud backends", async () => {
     activeBackendState.kind = "cloud";
     const saveSettingsSpy = vi

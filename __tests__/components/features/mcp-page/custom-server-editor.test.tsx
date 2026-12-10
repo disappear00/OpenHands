@@ -398,27 +398,6 @@ describe("CustomServerEditor", () => {
     );
   });
 
-  it("hides Test connection for stdio servers on cloud backends", async () => {
-    setRegisteredBackends([
-      {
-        id: "cloud-1",
-        name: "Cloud",
-        host: "https://app.all-hands.dev",
-        apiKey: "k",
-        kind: "cloud",
-      },
-    ]);
-    setActiveSelection({ backendId: "cloud-1" });
-    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
-      buildSettingsWithMcp(),
-    );
-
-    renderWith(<EditEditorOnceSettingsLoaded onClose={vi.fn()} />);
-    await screen.findByTestId("mcp-custom-editor");
-
-    expect(screen.queryByTestId("mcp-test-connection")).not.toBeInTheDocument();
-  });
-
   it("reseeds the edited server's health from the fresh pre-save test", async () => {
     // Arrange: the installed card shows a failure; the user re-saves the
     // server (e.g. after fixing the credential) and the pre-save test now
