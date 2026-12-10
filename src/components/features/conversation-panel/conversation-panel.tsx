@@ -1571,9 +1571,7 @@ export function ConversationPanel({
               </span>
             )}
             <div className="ml-auto flex shrink-0 items-center gap-0.5">
-              <ConversationPanelNewThreadPicker
-                backendKind={activeBackend.kind}
-              />
+              <ConversationPanelNewThreadPicker />
               <ConversationLayoutsMenu
                 menuOpen={filterMenuOpen}
                 setMenuOpen={setFilterMenuOpen}
