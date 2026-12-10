@@ -20,12 +20,7 @@ import {
   isAgentServerUnavailableError,
   isAgentServerAuthError,
 } from "#/api/agent-server-compatibility";
-import {
-  getLockedCloudAuthMode,
-  getLockedCloudHost,
-  isAuthRequiredAndMissing,
-  isSameCloudHost,
-} from "#/api/agent-server-config";
+import { isAuthRequiredAndMissing } from "#/api/agent-server-config";
 import {
   authenticateWithMainAppCookie,
   redirectToMainAppLogin,
@@ -37,11 +32,7 @@ import {
 } from "#/api/backend-registry/active-store";
 import type { Backend } from "#/api/backend-registry/types";
 import { useActiveBackendContext } from "#/contexts/active-backend-context";
-import {
-  isCloudBackendApiKeyOrNetworkHealthError,
-  isCloudBackendLoggedOutHealthError,
-  useBackendsHealth,
-} from "#/hooks/query/use-backends-health";
+import { useBackendsHealth } from "#/hooks/query/use-backends-health";
 import { TOAST_OPTIONS } from "#/utils/custom-toast-handlers";
 import { LoadingSpinner } from "#/components/shared/loading-spinner";
 import { useConfig } from "#/hooks/query/use-config";
@@ -88,14 +79,6 @@ const ApiKeyEntryScreen = React.lazy(
 const OnboardingModal = React.lazy(() =>
   import("#/components/features/onboarding/onboarding-modal").then((m) => ({
     default: m.OnboardingModal,
-  })),
-);
-
-// Rendered for first-run in locked-to-Cloud mode; shows Cloud login directly
-// without the onboarding progress bars.
-const BackendFormModal = React.lazy(() =>
-  import("#/components/features/backends/backend-form-modal").then((m) => ({
-    default: m.BackendFormModal,
   })),
 );
 
@@ -148,7 +131,6 @@ function AgentServerBootstrapLoading() {
  */
 function MissingAgentServerScreen() {
   const queryClient = useQueryClient();
-
   // The modal is the no-backend gate. Selecting or adding a reachable
   // backend must re-run the /server_info probe; otherwise the app stays
   // behind the recovery screen because the failed bootstrap query will not
@@ -197,31 +179,6 @@ function FirstRunOnboardingScreen({ onClose }: { onClose: () => void }) {
       getCurrentPath,
     ],
   );
-
-  const lockedCloudHost = getLockedCloudHost();
-  const isLockedToCloud = lockedCloudHost !== null;
-
-  // In locked-to-Cloud mode, show the Add Backend modal directly with Cloud
-  // login, instead of the full onboarding flow with progress bars. This
-  // matches the UX expectation for canvas.openhands.dev where Cloud is the
-  // only backend option.
-  if (isLockedToCloud) {
-    return (
-      <main
-        data-testid="first-run-onboarding-screen"
-        className="min-h-screen bg-canvas-base"
-      >
-        <React.Suspense fallback={<AgentServerBootstrapLoading />}>
-          <BackendFormModal
-            mode="add"
-            onClose={onClose}
-            source="manage_backends_modal"
-            hideCloseButton
-          />
-        </React.Suspense>
-      </main>
-    );
-  }
 
   return (
     <main
@@ -301,11 +258,7 @@ function FirstRunOnboardingSequence({
   backend: Backend;
   onClose: () => void;
 }) {
-  if (
-    getLockedCloudHost() !== null ||
-    backend.kind !== "local" ||
-    isNoBackend(backend)
-  ) {
+  if (backend.kind !== "local" || isNoBackend(backend)) {
     return <FirstRunOnboardingScreen onClose={onClose} />;
   }
 
@@ -346,42 +299,10 @@ export default function App() {
   const { active } = useActiveBackendContext();
   const bakedKeyMissing = isAuthRequiredAndMissing();
   const hasRegisteredKey = Boolean(getEffectiveLocalBackend()?.apiKey);
-  // When the active backend is cloud, local session-key auth is irrelevant —
-  // the cloud backend uses its own bearer token. Skip the API-key entry screen
-  // in that case so Docker/public mode doesn't block cloud-only sessions.
-  const isActiveCloudBackend = active.backend.kind === "cloud";
-  // A DigitalOcean MARS session is registered as an ordinary `kind: "local"`
-  // backend whose guest key is intentionally empty (the in-guest agent-server
-  // key is set by the sandbox template, not us; the DigitalOcean token is the
-  // authorization boundary). On a page with no baked session key it must not
-  // be mistaken for an unkeyed local backend: the same-origin `/mars/sessions/*`
-  // proxy is authenticated by the bridge cookie, not by a per-backend key.
   const isActiveMarsSession = Boolean(active.backend.marsSessionId);
   const authMissing =
-    bakedKeyMissing &&
-    !hasRegisteredKey &&
-    !isActiveCloudBackend &&
-    !isActiveMarsSession;
+    bakedKeyMissing && !hasRegisteredKey && !isActiveMarsSession;
   const restoringMarsTunnel = useRestoreMarsTunnels();
-  const queryClient = useQueryClient();
-  // In locked-to-Cloud mode the only valid backend is a Cloud backend whose
-  // host matches the configured locked Cloud host. A missing backend, a stale
-  // Local backend (e.g. one persisted from a previous non-locked session), or
-  // a Cloud backend pointing at a *different* host must all trigger first-run
-  // onboarding instead of the Manage Backends recovery modal — the onboarding
-  // flow owns the Cloud login that replaces the stale backend.
-  const lockedCloudHost = getLockedCloudHost();
-  const lockedCloudAuthMode = getLockedCloudAuthMode();
-  const isLockedToCloud = lockedCloudHost !== null;
-  // True only when the active backend IS the configured locked Cloud host
-  // (normalized comparison so trailing slash / case / protocol differences
-  // don't cause false negatives). This is the single signal the locked-mode
-  // gates key off of: a reachable stale Local backend or a Cloud backend on
-  // another host must never be treated as the locked backend.
-  const isActiveLockedCloudBackend =
-    isLockedToCloud &&
-    active.backend.kind === "cloud" &&
-    isSameCloudHost(active.backend.host, lockedCloudHost);
   const { isCompleted: onboardingCompleted, markCompleted } =
     useOnboardingCompletion();
 
@@ -402,11 +323,7 @@ export default function App() {
   // active backend really is the locked Cloud host, so the stale-flag bypass
   // concerns above don't apply here.)
   const shouldCheckMainAppAuth = shouldUseMainAppCookieAuth();
-  const showFirstRunOnboarding = isLockedToCloud
-    ? !shouldCheckMainAppAuth &&
-      (!isActiveLockedCloudBackend ||
-        (lockedCloudAuthMode !== "cookie" && !onboardingCompleted))
-    : !onboardingCompleted;
+  const showFirstRunOnboarding = !onboardingCompleted;
   const mainAppAuth = useQuery({
     queryKey: QUERY_KEYS.MAIN_APP_COOKIE_AUTH,
     queryFn: authenticateWithMainAppCookie,
@@ -440,37 +357,7 @@ export default function App() {
       !restoringMarsTunnel &&
       mainAppAuthAllowsBackendQueries,
   });
-  const activeCloudHealth = useBackendsHealth(
-    active.backend.kind === "cloud" && mainAppAuthAllowsBackendQueries
-      ? [active.backend]
-      : [],
-  )[active.backend.id];
-  const activeCloudLoggedOut =
-    active.backend.kind === "cloud" &&
-    activeCloudHealth?.isConnected === false &&
-    isCloudBackendLoggedOutHealthError(activeCloudHealth.lastError);
-  // Cookie-auth (OHE-hosted) deployments: a logged-out Cloud backend means the
-  // main-app session likely expired. Re-run the main-app auth probe and let its
-  // verdict drive the /login redirect above; never redirect off the health
-  // verdict itself — it can be a stale persisted entry that the recovery
-  // modal's one-shot re-probe clears.
-  const cookieSessionMaybeExpired =
-    shouldCheckMainAppAuth && activeCloudLoggedOut;
-  React.useEffect(() => {
-    if (!cookieSessionMaybeExpired) return;
-    void queryClient.invalidateQueries({
-      queryKey: QUERY_KEYS.MAIN_APP_COOKIE_AUTH,
-    });
-  }, [cookieSessionMaybeExpired, queryClient]);
-  // A cloud backend the health probe has given up on (disabled after repeated
-  // CORS/network failures) is unreachable from this origin — most commonly a
-  // self-hosted OHE that doesn't allow this frontend's origin. Route to the
-  // same recovery screen as a logged-out backend so the user sees the real
-  // connectivity error, not a misleading "LLM not configured" home page.
-  const activeCloudUnreachable =
-    active.backend.kind === "cloud" &&
-    activeCloudHealth?.disabled === true &&
-    isCloudBackendApiKeyOrNetworkHealthError(activeCloudHealth.lastError);
+  useBackendsHealth([active.backend]);
 
   if (showFirstRunOnboarding) {
     return (
@@ -484,8 +371,7 @@ export default function App() {
   if (
     waitingForMainAppAuth ||
     redirectingToMainAppLogin ||
-    restoringMarsTunnel ||
-    (cookieSessionMaybeExpired && mainAppAuth.isFetching)
+    restoringMarsTunnel
   ) {
     return <AgentServerBootstrapLoading />;
   }
@@ -504,11 +390,7 @@ export default function App() {
     return <AgentServerBootstrapLoading />;
   }
 
-  if (
-    activeCloudLoggedOut ||
-    activeCloudUnreachable ||
-    isAgentServerUnavailableError(config.error)
-  ) {
+  if (isAgentServerUnavailableError(config.error)) {
     return <MissingAgentServerScreen />;
   }
 
