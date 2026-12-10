@@ -21,23 +21,6 @@ import * as telemetry from "#/services/telemetry";
 const getServerInfoMock = vi.hoisted(() => vi.fn());
 const getSettingsMock = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 
-const deviceFlowMocks = vi.hoisted(() => ({
-  startDeviceFlow: vi.fn(),
-  pollForToken: vi.fn(),
-}));
-
-// Partial mock: only the network calls are stubbed so the rest of the module
-// (host classification) keeps its production behavior.
-vi.mock("#/api/device-flow-client", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("#/api/device-flow-client")>();
-  return {
-    ...actual,
-    startDeviceFlow: deviceFlowMocks.startDeviceFlow,
-    pollForToken: deviceFlowMocks.pollForToken,
-  };
-});
-
 vi.mock("@openhands/typescript-client/clients", () => ({
   ServerClient: vi.fn(function ServerClientMock() {
     return {
@@ -89,18 +72,6 @@ beforeEach(() => {
   window.localStorage.clear();
   getServerInfoMock.mockReset();
   getServerInfoMock.mockResolvedValue({ version: "1.63.1" });
-  deviceFlowMocks.startDeviceFlow.mockReset();
-  deviceFlowMocks.startDeviceFlow.mockResolvedValue({
-    device_code: "device-code",
-    user_code: "ABCD-EFGH",
-    verification_uri: "https://app.all-hands.dev/device",
-    verification_uri_complete:
-      "https://app.all-hands.dev/device?user_code=ABCD-EFGH",
-    expires_in: 600,
-    interval: 5,
-  });
-  deviceFlowMocks.pollForToken.mockReset();
-  deviceFlowMocks.pollForToken.mockImplementation(() => new Promise(() => {}));
   __resetActiveStoreForTests();
 });
 

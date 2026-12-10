@@ -27,7 +27,6 @@ import { useActiveBackendContext } from "#/contexts/active-backend-context";
 import { useBackendsHealth } from "#/hooks/query/use-backends-health";
 import { useTracking } from "#/hooks/use-tracking";
 import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
-import { isOpenHandsCloudHost } from "#/api/device-flow-client";
 import {
   getDisplayAgentServerVersion,
   validateLocalBackend,
@@ -65,17 +64,12 @@ interface BackendFormModalProps {
 }
 
 /**
- * Seed the default backend kind from the host. Uses proper hostname-suffix
- * matching (via {@link isOpenHandsCloudHost}) rather than a substring test, so
- * a look-alike host such as `all-hands-testing.dev` isn't misread as cloud.
- *
- * This is only a *default*: a self-hosted OpenHands Cloud/Enterprise instance
- * on a truly custom domain is indistinguishable from a local agent-server by
- * host alone, so the manual add form lets the user override the kind
- * explicitly (see the Type selector in ManualConnectionColumn).
+ * New backend registrations use the local Agent Server protocol. Existing
+ * Cloud records remain readable through the backend registry for compatibility.
  */
 function inferKindFromHost(host: string): BackendKind {
-  return isOpenHandsCloudHost(host) ? "cloud" : "local";
+  void host;
+  return "local";
 }
 
 /**
