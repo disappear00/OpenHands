@@ -22,22 +22,31 @@ function hasCapability(
   return capabilities?.includes(capability) === true;
 }
 
+/**
+ * A disabled query must not expose a cached capability answer to the Home
+ * composer after the user leaves a conversation.
+ */
+function capabilitiesWhenEnabled(
+  enabled: boolean,
+  capabilities: string[] | undefined,
+): string[] | undefined {
+  return enabled ? capabilities : undefined;
+}
+
 function useRuntimeConfigurationCapabilities(
   enabled: boolean,
   runtime: ConversationRuntimeCapabilityOptions = {},
 ) {
   const { backend } = useActiveBackend();
-  const runtimeUrl =
-    false ? runtime.conversationUrl : backend.host;
-  const apiKey =
-    false ? runtime.sessionApiKey : backend.apiKey;
+  const runtimeUrl = backend.host;
+  const apiKey = backend.apiKey;
   const isRuntimeReachable =
     backend.kind === "local" || runtime.sandboxStatus === "RUNNING";
   const shouldQuery = enabled && !!runtimeUrl && isRuntimeReachable;
 
   // The connection revision/runtime URL change with credentials; keep API keys out of the cache key.
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
-  return useQuery({
+  const { data } = useQuery({
     queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.runtimeCapability(
       backend.id,
       backend.connectionRevision,
@@ -46,9 +55,7 @@ function useRuntimeConfigurationCapabilities(
     queryFn: async () => {
       const info = await new ServerClient(
         getAgentServerClientOptions({
-          ...(false
-            ? { conversationUrl: runtime.conversationUrl }
-            : { host: backend.host }),
+          host: backend.host,
           apiKey,
           sessionApiKey: apiKey,
         }),
@@ -60,6 +67,7 @@ function useRuntimeConfigurationCapabilities(
     retry: false,
     meta: { disableToast: true },
   });
+  return { data: capabilitiesWhenEnabled(enabled, data) };
 }
 
 export function useConversationConfigurationCapability(
