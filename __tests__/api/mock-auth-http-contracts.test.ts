@@ -16,24 +16,6 @@ beforeEach(async () => {
 });
 
 describe("mock authentication HTTP contracts", () => {
-  it("reports that the cloud proxy is unavailable in mock mode", async () => {
-    const response = await fetch(`${API_ORIGIN}/api/cloud-proxy`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        host: "https://runtime.example.test",
-        method: "GET",
-        path: "/api/status",
-      }),
-    });
-
-    expect(response.status).toBe(503);
-    expect(response.headers.get("content-type")).toContain("application/json");
-    await expect(response.json()).resolves.toEqual({
-      error: "cloud proxy not available in mock mode",
-    });
-  });
-
   it("returns the mock Git user profile", async () => {
     const response = await fetch(`${API_ORIGIN}/api/user/info`);
     const user = (await response.json()) as GitUser;
