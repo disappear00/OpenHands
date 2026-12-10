@@ -9,8 +9,7 @@ describe("AutomationsDashboardControls — creator filter declaration", () => {
   const noop = () => {};
 
   it("hides the creator field and its value when the manifest does not declare it", async () => {
-    // Arrange — a cloud team workspace, which offers the creator filter
-    // whenever the manifest declares it, and a manifest without created_by
+    // Arrange — a manifest without created_by
     // (as in a package before the filter was added). The creator value is
     // not the default, so a badge or Reset all would come only from it.
     const user = userEvent.setup();
@@ -28,7 +27,6 @@ describe("AutomationsDashboardControls — creator filter declaration", () => {
         trigger="all"
         createdBy="me"
         canFilterByCreator
-        canFilterByServiceAccount={false}
         tag={null}
         tagOptions={[]}
         sort={spec.sort.default}
@@ -85,7 +83,6 @@ describe("AutomationsDashboardControls — tag filter", () => {
         trigger="all"
         createdBy="all"
         canFilterByCreator={false}
-        canFilterByServiceAccount={false}
         tag={props.tag ?? null}
         tagOptions={props.tagOptions ?? ["software-factory", "ci"]}
         sort={spec.sort.default}

@@ -69,7 +69,6 @@ import {
   useAutomationCreatorFilterUserId,
   useAutomationPermissions,
 } from "#/hooks/use-automation-permissions";
-import { useCloudIntegrationsConfig } from "#/hooks/query/use-cloud-integrations-config";
 import type {
   Automation,
   AutomationExportFile,
@@ -379,14 +378,6 @@ export function AutomationsDashboard({
     creatorFilterUserId !== null && createdByFilter !== "all"
       ? createdByFilter
       : undefined;
-  // The Service accounts option follows the instance's service accounts flag,
-  // like the run-as UI; the config is read only where the filter is shown.
-  const { data: cloudConfig } = useCloudIntegrationsConfig({
-    enabled: creatorFilterUserId !== null,
-  });
-  const canFilterByServiceAccount =
-    cloudConfig?.isServiceAccountsEnabled === true;
-
   const {
     data: healthData,
     isLoading: isHealthLoading,
@@ -945,7 +936,6 @@ export function AutomationsDashboard({
             trigger={triggerFilter}
             createdBy={createdByFilter}
             canFilterByCreator={creatorFilterUserId !== null}
-            canFilterByServiceAccount={canFilterByServiceAccount}
             tag={tagFilter}
             tagOptions={tagOptions}
             sort={sortValue}
