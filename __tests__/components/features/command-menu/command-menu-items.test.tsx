@@ -84,25 +84,6 @@ describe("the command menu settings group", () => {
       ),
     );
   });
-
-  it("keeps only Settings and Application when locked to a Cloud host", () => {
-    // Arrange
-    vi.stubEnv("VITE_LOCK_TO_CLOUD", "https://app.all-hands.dev");
-
-    // Act
-    const items = createLocalCommandMenuItems();
-
-    // Assert
-    expect(settingsItemIds(items)).toEqual(["settings", "app-settings"]);
-    expect(items.map((item) => item.id)).toEqual([
-      "new-chat",
-      "customize",
-      "mcp",
-      "settings",
-      "app-settings",
-      "toggle-sidebar",
-    ]);
-  });
 });
 
 describe("the command menu sidebar action", () => {

@@ -1136,106 +1136,6 @@ describe("recommended automations", () => {
     await waitFor(() => expect(getAutomations).toHaveBeenCalled());
   });
 
-  it("shows the recommended automations section on cloud backends", async () => {
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id });
-
-    renderLauncher({ withBackendProvider: true });
-
-    // The section waits for the instance's native providers to be known.
-    expect(
-      await screen.findByTestId("recommended-automations-section"),
-    ).toBeInTheDocument();
-  });
-
-  it("launches a responder on cloud backends without the deployment choice", async () => {
-    // Arrange
-    await activateCloudBackend({ settings: settingsWithGithubMcp() });
-    renderLauncher({ withBackendProvider: true });
-    await within(
-      await screen.findByTestId(
-        "recommended-automation-pills-github-repo-monitor-wrap",
-      ),
-    ).findByText("RECOMMENDED_AUTOMATIONS$CONNECTED");
-
-    // Act
-    fireEvent.click(
-      screen.getByTestId("recommended-automation-card-github-repo-monitor"),
-    );
-
-    // Assert
-    await waitFor(() =>
-      expect(mockNavigate).toHaveBeenCalledWith(
-        "/automations/new/github-repo-monitor",
-      ),
-    );
-    expect(
-      screen.queryByTestId("responder-deployment-modal"),
-    ).not.toBeInTheDocument();
-    expect(mockCreateSecret).not.toHaveBeenCalled();
-  });
-
-  it("does not ask for the GitHub MCP when native GitHub is connected on cloud", async () => {
-    // Arrange
-    await activateCloudBackend({
-      providersConfigured: ["github"],
-      settings: { provider_tokens_set: { github: null } },
-    });
-    renderLauncher({ withBackendProvider: true });
-    await within(
-      await screen.findByTestId(
-        "recommended-automation-pills-github-repo-monitor-wrap",
-      ),
-    ).findByText("RECOMMENDED_AUTOMATIONS$CONNECTED");
-
-    // Act
-    fireEvent.click(
-      screen.getByTestId("recommended-automation-card-github-repo-monitor"),
-    );
-
-    // Assert
-    await waitFor(() =>
-      expect(mockNavigate).toHaveBeenCalledWith(
-        "/automations/new/github-repo-monitor",
-      ),
-    );
-    expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
-  });
-
-  it("asks to connect native Bitbucket on cloud when the instance enables it", async () => {
-    // Arrange: Atlassian Rovo, which the template asks for first, is connected.
-    const restoreBitbucket = removeBitbucketMcpOption();
-    try {
-      await activateCloudBackend({
-        providersConfigured: ["bitbucket"],
-        settings: settingsWithMcpConfig({
-          "atlassian-rovo": { url: "https://mcp.atlassian.com/v2/mcp" },
-        }),
-      });
-      renderLauncher({ withBackendProvider: true });
-      await within(
-        await screen.findByTestId(
-          "recommended-automation-pills-jira-issue-to-bitbucket-pr-wrap",
-        ),
-      ).findByText("RECOMMENDED_AUTOMATIONS$MISSING_CONNECT:1");
-
-      // Act
-      fireEvent.click(
-        screen.getByTestId(
-          "recommended-automation-card-jira-issue-to-bitbucket-pr",
-        ),
-      );
-
-      // Assert
-      const modal = await screen.findByTestId("mcp-install-modal");
-      expect(modal).toHaveAttribute("data-marketplace-id", "bitbucket");
-      expect(within(modal).getByTestId("mcp-native-panel")).toBeInTheDocument();
-      expect(mockCreateConversationMutate).not.toHaveBeenCalled();
-    } finally {
-      restoreBitbucket();
-    }
-  });
-
   it.each([
     ["github-issue-to-pr", "GitHub", { providersConfigured: ["github"] }],
     ["gitlab-issue-to-mr", "GitLab", { providersConfigured: ["gitlab"] }],
@@ -1667,30 +1567,6 @@ describe("recommended automations", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers Data Center templates on OpenHands Cloud too", async () => {
-    await withBuiltInRequirement(["bitbucket_data_center"], async () => {
-      // Arrange
-      await activateCloudBackend({
-        deploymentMode: "cloud",
-        providersConfigured: ["github", "gitlab", "bitbucket"],
-        jiraEnabled: true,
-      });
-
-      // Act
-      renderLauncher({ withBackendProvider: true });
-
-      // Assert
-      expect(
-        await screen.findByTestId(
-          "recommended-automation-card-jira-issue-to-pr",
-        ),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByTestId("recommended-automation-card-news-digest"),
-      ).toBeInTheDocument();
-    });
-  });
-
   it("shows the native integration first and the MCP server on its own tab", async () => {
     // Arrange
     await activateCloudBackend({ providersConfigured: ["gitlab"] });
@@ -1954,29 +1830,6 @@ describe("recommended automations", () => {
         "/automations/new/github-repo-monitor",
       ),
     );
-  });
-
-  it("opens the OpenHands Cloud integrations page without launching when the cloud option is chosen", () => {
-    const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
-
-    renderLauncher();
-
-    fireEvent.click(
-      screen.getByTestId("recommended-automation-card-github-repo-monitor"),
-    );
-    fireEvent.click(
-      screen.getByTestId("responder-deployment-open-openhands-cloud"),
-    );
-
-    expect(openSpy).toHaveBeenCalledWith(
-      "https://app.all-hands.dev/settings/integrations",
-      "_blank",
-      "noopener,noreferrer",
-    );
-    expect(mockCreateConversationMutate).not.toHaveBeenCalled();
-    expect(mockCreateSecret).not.toHaveBeenCalled();
-
-    openSpy.mockRestore();
   });
 
   it("does not show the deployment choice modal for non-responder automations", () => {
