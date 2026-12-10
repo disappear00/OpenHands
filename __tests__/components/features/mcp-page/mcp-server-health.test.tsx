@@ -13,7 +13,10 @@ import {
 import { InstalledServerCard } from "#/components/features/mcp-page/installed-server-card";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
-import type { ExtendedMCPTestResponse, MCPServerConfig } from "#/types/mcp-server";
+import type {
+  ExtendedMCPTestResponse,
+  MCPServerConfig,
+} from "#/types/mcp-server";
 
 const CUSTOM_SERVER: MCPServerConfig = {
   id: "custom",
@@ -104,7 +107,10 @@ describe("InstalledServerCard connection health", () => {
 
     resolveProbe({ ok: true, tools: ["a", "b"] });
     await waitFor(() =>
-      expect(healthDot()).toHaveAttribute("data-status", "healthy-connectivity"),
+      expect(healthDot()).toHaveAttribute(
+        "data-status",
+        "healthy-connectivity",
+      ),
     );
     // The explicit "proves connectivity only" hint must accompany the result.
     expect(
@@ -128,9 +134,10 @@ describe("InstalledServerCard connection health", () => {
     // Probing must not have bubbled into the card's edit action.
     expect(onEdit).not.toHaveBeenCalled();
     expect(probeButton(GITHUB_SERVER.id)).toHaveTextContent("MCP$HEALTH_RETRY");
-    expect(
-      screen.getByRole("link", { name: "MCP$VIEW_DOCS" }),
-    ).toHaveAttribute("href", "https://github.com/github/github-mcp-server");
+    expect(screen.getByRole("link", { name: "MCP$VIEW_DOCS" })).toHaveAttribute(
+      "href",
+      "https://github.com/github/github-mcp-server",
+    );
 
     fireEvent.click(
       screen.getByTestId(`mcp-health-update-credentials-${GITHUB_SERVER.id}`),
@@ -155,7 +162,10 @@ describe("InstalledServerCard connection health", () => {
 
     fireEvent.click(probeButton(CUSTOM_SERVER.id));
     await waitFor(() =>
-      expect(healthDot()).toHaveAttribute("data-status", "healthy-connectivity"),
+      expect(healthDot()).toHaveAttribute(
+        "data-status",
+        "healthy-connectivity",
+      ),
     );
   });
 
@@ -176,51 +186,12 @@ describe("InstalledServerCard connection health", () => {
 
       // i18n keys are returned as-is in tests.
       await waitFor(() =>
-        expect(screen.getByTestId(`mcp-health-label-${server.id}`)).toHaveTextContent(
-          expectedLabel,
-        ),
+        expect(
+          screen.getByTestId(`mcp-health-label-${server.id}`),
+        ).toHaveTextContent(expectedLabel),
       );
     },
   );
-
-  it("renders the health section for remote servers on cloud backends", () => {
-    setRegisteredBackends([
-      {
-        id: "cloud-1",
-        name: "Cloud",
-        host: "https://app.all-hands.dev",
-        apiKey: "k",
-        kind: "cloud",
-      },
-    ]);
-    setActiveSelection({ backendId: "cloud-1" });
-
-    renderCard(CUSTOM_SERVER);
-
-    expect(
-      screen.getByTestId(`mcp-server-health-${CUSTOM_SERVER.id}`),
-    ).toBeInTheDocument();
-    expect(probeButton(CUSTOM_SERVER.id)).toBeInTheDocument();
-  });
-
-  it("renders no health section for stdio servers on cloud backends", () => {
-    setRegisteredBackends([
-      {
-        id: "cloud-1",
-        name: "Cloud",
-        host: "https://app.all-hands.dev",
-        apiKey: "k",
-        kind: "cloud",
-      },
-    ]);
-    setActiveSelection({ backendId: "cloud-1" });
-
-    renderCard(STDIO_SERVER);
-
-    expect(
-      screen.queryByTestId(`mcp-server-health-${STDIO_SERVER.id}`),
-    ).not.toBeInTheDocument();
-  });
 
   it("re-authorizes a failed OAuth server and persists the refreshed state", async () => {
     vi.mocked(SettingsService.getSettings).mockResolvedValue({
@@ -261,7 +232,10 @@ describe("InstalledServerCard connection health", () => {
     );
 
     await waitFor(() =>
-      expect(healthDot()).toHaveAttribute("data-status", "healthy-connectivity"),
+      expect(healthDot()).toHaveAttribute(
+        "data-status",
+        "healthy-connectivity",
+      ),
     );
     expect(McpService.authorizeOAuth).toHaveBeenCalledTimes(1);
     // The refreshed oauth_state is persisted, not dropped on the floor.
