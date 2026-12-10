@@ -14,7 +14,6 @@ import {
   VSCodeClient,
 } from "@openhands/typescript-client/clients";
 import { randomUUID } from "#/utils/random-uuid";
-import { isOpenHandsProviderModel } from "#/utils/format-model-name";
 import { AgentKind, Provider } from "#/types/settings";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { getAgentServerWorkingDir } from "../agent-server-config";
@@ -137,58 +136,6 @@ async function getConversationProfilesClient(
       sessionApiKey: runtime?.sessionApiKey,
     }),
   );
-}
-
-function nonBlankString(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-async function addRuntimeOpenHandsCredentialIfNeeded(
-  profilesClient: ProfilesClient,
-  profileName: string,
-  request: SaveProfileRequest,
-): Promise<SaveProfileRequest> {
-  if (getActiveBackend().backend.kind !== "cloud") return request;
-  const llm = isRecord(request.llm) ? request.llm : null;
-  const model = nonBlankString(llm?.model);
-  if (!llm || !isOpenHandsProviderModel(model)) return request;
-  if (nonBlankString(llm.api_key)) return request;
-
-  let profileNames: string[] = [];
-  try {
-    const profiles = await profilesClient.listProfiles();
-    profileNames = [
-      profiles.active_profile,
-      ...profiles.profiles
-        .filter((profile) => profile.name !== profileName)
-        .map((profile) => profile.name),
-    ].filter((name): name is string => Boolean(name));
-  } catch {
-    return request;
-  }
-
-  for (const sourceName of [...new Set(profileNames)]) {
-    try {
-      const source = await profilesClient.getProfile(sourceName, {
-        exposeSecrets: "encrypted",
-      });
-      const config = isRecord(source.config) ? source.config : {};
-      if (!isOpenHandsProviderModel(nonBlankString(config.model))) continue;
-      const apiKey = nonBlankString(config.api_key);
-      if (!apiKey) continue;
-
-      const nextLlm = { ...llm, api_key: apiKey };
-      const baseUrl = nonBlankString(config.base_url);
-      if (baseUrl && !nonBlankString(nextLlm.base_url)) {
-        nextLlm.base_url = baseUrl;
-      }
-      return { ...request, llm: nextLlm as SaveProfileRequest["llm"] };
-    } catch {
-      // Try the next profile; a dangling active_profile should not block save.
-    }
-  }
-
-  return request;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -628,12 +575,6 @@ class AgentServerConversationService {
     answer: { optionIndex?: number; text?: string },
     runtime?: ConversationRuntimeContext | null,
   ) {
-    if (
-      getActiveBackend().backend.kind === "cloud" &&
-      (!runtime?.conversationUrl || !runtime.sessionApiKey)
-    ) {
-      throw new Error("Conversation sandbox is still starting.");
-    }
     return new ConversationClient(
       getAgentServerClientOptions(runtime ?? {}),
     ).answerAskUser(conversationId, askId, answer);
@@ -818,10 +759,6 @@ class AgentServerConversationService {
     parentConversationId: string,
     initialMessage?: string,
   ): Promise<AppConversation> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      throw new Error("Local planning conversations require a local backend.");
-    }
-
     const [parent] = await this.batchGetAppConversations([
       parentConversationId,
     ]);
@@ -1283,12 +1220,6 @@ class AgentServerConversationService {
     fromEventId: string,
     title?: string,
   ): Promise<DirectConversationInfo> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      throw new Error(
-        "Branching a conversation isn't supported on the cloud backend yet.",
-      );
-    }
-
     // `from_event_id` is accepted by `/fork` but not yet typed in
     // ForkConversationRequest (through client 1.32.0); the client forwards the
     // body verbatim, so cast to carry it. A title also suppresses the backend
@@ -1340,27 +1271,8 @@ class AgentServerConversationService {
   static async switchProfile(
     conversationId: string | null,
     profileName: string,
-    runtime?: ConversationRuntimeContext | null,
+    _runtime?: ConversationRuntimeContext | null,
   ): Promise<void> {
-    const { backend } = getActiveBackend();
-
-    if (backend.kind === "cloud") {
-      // No conversation (home page): activate globally so the next
-      // conversation starts with it. ProfilesService routes to the cloud
-      // activate endpoint.
-      if (!conversationId) {
-        await ProfilesService.activateProfile(profileName);
-        return;
-      }
-      await this.addModelRouterRoute(conversationId, profileName, runtime);
-      const conversationClient = await getConversationRuntimeClient(
-        conversationId,
-        runtime,
-      );
-      await conversationClient.switchModelRouter(conversationId, profileName);
-      return;
-    }
-
     if (!conversationId) {
       await new ProfilesClient(getAgentServerClientOptions()).activateProfile(
         profileName,
@@ -1378,7 +1290,6 @@ class AgentServerConversationService {
   static async getConversationMcpConfig(
     conversationId: string,
   ): Promise<MCPConfig> {
-    if (getActiveBackend().backend.kind === "cloud") return {};
     const info = await new ConversationClient(
       getAgentServerClientOptions(),
     ).getConversation<
@@ -1392,9 +1303,6 @@ class AgentServerConversationService {
   static async getConversationSecretRefs(
     conversationId: string,
   ): Promise<{ names: string[]; includesAllSavedSecrets: boolean }> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return { names: [], includesAllSavedSecrets: false };
-    }
     const info = await new ConversationClient(
       getAgentServerClientOptions(),
     ).getConversation<DirectConversationInfo>(conversationId);
@@ -1433,12 +1341,7 @@ class AgentServerConversationService {
       conversationId,
       runtime,
     );
-    const requestToSave = await addRuntimeOpenHandsCredentialIfNeeded(
-      profilesClient,
-      profileName,
-      request,
-    );
-    return profilesClient.saveProfile(profileName, requestToSave);
+    return profilesClient.saveProfile(profileName, request);
   }
 
   static async getModelRouter(
