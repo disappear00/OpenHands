@@ -1,7 +1,6 @@
 import { FileClient } from "@openhands/typescript-client/clients";
 import { RemoteWorkspace } from "@openhands/typescript-client/workspace/remote-workspace";
 import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
-import { getActiveBackend } from "#/api/backend-registry/active-store";
 
 export interface CommandResult {
   exit_code: number;
@@ -29,14 +28,6 @@ class AgentServerRuntimeService {
     timeout = 30,
     conversationId?: string,
   ): Promise<CommandResult> {
-    const active = getActiveBackend().backend;
-
-    if (active.kind === "cloud" && !conversationUrl) {
-      throw new Error(
-        "AgentServerRuntimeService.executeCommand requires a conversation URL on cloud backends",
-      );
-    }
-
     // `RemoteWorkspace.executeCommand` forwards `timeout` (seconds) to the
     // agent-server as the command timeout AND sets the HTTP request timeout to
     // `(timeout + 10) * 1000` ms — the same +10s buffer the old cloud
@@ -69,14 +60,6 @@ class AgentServerRuntimeService {
     sessionApiKey: string | null | undefined,
     path: string,
   ): Promise<ArrayBuffer> {
-    const active = getActiveBackend().backend;
-
-    if (active.kind === "cloud" && !conversationUrl) {
-      throw new Error(
-        "AgentServerRuntimeService.downloadFile requires a conversation URL on cloud backends",
-      );
-    }
-
     return new FileClient(
       getAgentServerClientOptions({ conversationUrl, sessionApiKey }),
     ).downloadFile(path);
