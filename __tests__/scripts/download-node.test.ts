@@ -39,7 +39,7 @@ describe("download-node getPlatformSpec", () => {
   it("defaults platform/arch to the host values", () => {
     const spec = getPlatformSpec("22.12.0");
     expect(spec.name.startsWith("node-v22.12.0-")).toBe(true);
-    expect(["darwin", "linux", "win32"]).toContain(
+    expect(["darwin", "linux", "win32", "win"]).toContain(
       spec.name.replace("node-v22.12.0-", "").split("-")[0],
     );
   });
