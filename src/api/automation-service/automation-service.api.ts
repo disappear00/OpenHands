@@ -964,16 +964,7 @@ class AutomationService {
     limit: number;
     offset: number;
   }): Promise<CustomWebhookListResponse> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("webhooks") || "/v1/webhooks"}`;
-    if (active.kind === "cloud") {
-      return callCloudProxy<CustomWebhookListResponse>({
-        backend: active,
-        method: "GET",
-        path: `${path}?limit=${options.limit}&offset=${options.offset}`,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
     const { data } = await localAutomationAxios.get<CustomWebhookListResponse>(
       path,
       { params: options },
@@ -984,18 +975,7 @@ class AutomationService {
   static async createCustomWebhook(
     body: CustomWebhookCreateRequest,
   ): Promise<CustomWebhookCreateResponse> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("webhooks") || "/v1/webhooks"}`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<CustomWebhookCreateResponse>({
-        backend: active,
-        method: "POST",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-        body: body as unknown as Record<string, unknown>,
-      });
-    }
 
     const { data } =
       await localAutomationAxios.post<CustomWebhookCreateResponse>(path, body);
@@ -1015,17 +995,7 @@ class AutomationService {
   }
 
   static async getFactory(id: string): Promise<Factory> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories/${encodeURIComponent(id)}`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<Factory>({
-        backend: active,
-        method: "GET",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.get<Factory>(path);
     return data;
@@ -1033,18 +1003,7 @@ class AutomationService {
 
   /** Create a factory. Needs `manage_automations`. */
   static async createFactory(name: string): Promise<Factory> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<Factory>({
-        backend: active,
-        method: "POST",
-        path,
-        body: { name },
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.post<Factory>(path, { name });
     return data;
@@ -1052,18 +1011,7 @@ class AutomationService {
 
   /** Rename a factory. Needs `manage_automations`. */
   static async renameFactory(id: string, name: string): Promise<Factory> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories/${encodeURIComponent(id)}`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<Factory>({
-        backend: active,
-        method: "PATCH",
-        path,
-        body: { name },
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.patch<Factory>(path, { name });
     return data;
@@ -1074,18 +1022,7 @@ class AutomationService {
    * while a live automation still belongs to the factory.
    */
   static async deleteFactory(id: string): Promise<void> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories/${encodeURIComponent(id)}`;
-
-    if (active.kind === "cloud") {
-      await callCloudProxy<unknown>({
-        backend: active,
-        method: "DELETE",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-      });
-      return;
-    }
 
     await localAutomationAxios.delete(path);
   }
@@ -1104,18 +1041,7 @@ class AutomationService {
   static async validateDraft(
     body: SetupRequestBody,
   ): Promise<ValidateDraftResponse> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("validate")}`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<ValidateDraftResponse>({
-        backend: active,
-        method: "POST",
-        path,
-        body,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.post<ValidateDraftResponse>(
       path,
