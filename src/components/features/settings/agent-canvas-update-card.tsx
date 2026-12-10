@@ -13,7 +13,6 @@ import {
   AGENT_CANVAS_UPDATE_COMMANDS,
 } from "#/api/agent-canvas-updates";
 import { compareAgentServerVersions } from "#/api/agent-server-compatibility";
-import { getLockedCloudHost } from "#/api/agent-server-config";
 import { AGENT_CANVAS_CLIENT_VERSION } from "#/api/client-source";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { BaseModalTitle } from "#/components/shared/modals/confirmation-modals/base-modal";
@@ -297,20 +296,16 @@ interface AgentCanvasUpdateCardProps {
 /**
  * Information-only version/update card for settings and the main sidebar.
  * Opens update details in a modal. Never blocks or toasts; check failures
- * degrade to a quiet inline message. Hidden in locked-to-Cloud deployments —
- * the hosted canvas has no npm/docker install to update.
+ * degrade to a quiet inline message.
  */
 export function AgentCanvasUpdateCard({
   hideWhenUpToDate = false,
 }: AgentCanvasUpdateCardProps) {
   const { t } = useTranslation("openhands");
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const isLockedToCloud = getLockedCloudHost() !== null;
   const latestVersionQuery = useLatestAgentCanvasVersion({
-    enabled: !isLockedToCloud,
+    enabled: true,
   });
-
-  if (isLockedToCloud) return null;
 
   const latestVersion = latestVersionQuery.data;
   const comparison =

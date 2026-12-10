@@ -23,9 +23,7 @@ import {
   getInterfaceCopy,
   hasAutomationInterface,
 } from "#/manifests/automation-interface";
-import { getLockedCloudHost } from "#/api/agent-server-config";
 import type { BackendKind } from "#/api/backend-registry/types";
-import { LOCKED_CLOUD_SETTINGS_NAV_PATH } from "#/constants/settings-nav";
 import { isApplePlatform } from "#/utils/utils";
 
 const ICON_SIZE = 18;
@@ -282,9 +280,6 @@ export const createCommandMenuItems = ({
     ...(includeDesktopSidebarToggle ? [desktopSidebarToggleItem] : []),
   ];
 
-  // Locked-to-Cloud (SaaS / self-hosted OHE) lists only the Application page;
-  // the OHE settings shell owns the rest (OHE-3168).
-  const isLockedToCloud = getLockedCloudHost() !== null;
   // Locally each agent profile has its own condenser.
   const isCloud = backendKind === "cloud";
 
@@ -292,10 +287,6 @@ export const createCommandMenuItems = ({
     (item) =>
       (isCloud || item.to !== COMMAND_MENU_ROUTE.condenserSettings) &&
       // Experimental features live on a local agent server.
-      (!isCloud || item.to !== COMMAND_MENU_ROUTE.experimentalSettings) &&
-      (!isLockedToCloud ||
-        item.group !== "settings" ||
-        item.to === COMMAND_MENU_ROUTE.settings ||
-        item.to === LOCKED_CLOUD_SETTINGS_NAV_PATH),
+      (!isCloud || item.to !== COMMAND_MENU_ROUTE.experimentalSettings),
   );
 };

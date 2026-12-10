@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { getLockedCloudHost } from "#/api/agent-server-config";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useCloudMyBudget } from "#/hooks/query/use-cloud-my-budget";
 import { I18nKey } from "#/i18n/declaration";
@@ -66,8 +65,7 @@ export function useBudgetLimitError(
     link: {
       href: `${backend.host.replace(/\/+$/, "")}/settings/your-budget${orgQuery}`,
       label: t(I18nKey.ERROR$BUDGET_VIEW_YOUR_BUDGET),
-      // The settings page shares the host when the canvas is locked to it.
-      openInNewTab: getLockedCloudHost() === null,
+      openInNewTab: true,
     },
   };
 }
