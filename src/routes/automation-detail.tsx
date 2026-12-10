@@ -159,7 +159,6 @@ export default function AutomationDetail() {
     enabled: isFactoriesSupported,
   });
   // Change Runs As and the service-account name need the service account list,
-  // which only managers on a cloud team workspace with the capability can read.
   const serviceAccountRunAsEnabled = useServiceAccountRunAsEnabled();
   const serviceAccountsQuery = useServiceAccounts();
   // Permission hooks must run before any early return (rules-of-hooks). The
@@ -329,12 +328,11 @@ export default function AutomationDetail() {
     trackAutomationExported({ backendKind: active.backend.kind });
   };
 
-  // The service mints run credentials for `automation.user_id`. Cloud only:
   // show the person's email once resolved, fall back to the raw user id when
   // the lookup fails (they left the org, or an app-server without
   // GET /members/{user_id}), nothing while loading.
   let person: string | null = null;
-  if (active.backend.kind === "cloud" && personId) {
+  if (false && personId) {
     person = personId;
   }
   const isDraft = isDraftAutomation(automation);
@@ -343,11 +341,10 @@ export default function AutomationDetail() {
   const templateOverview = automation.description
     ? null
     : getAutomationTemplateOverview(automation);
-  // `keep_alive` only matters on cloud, where each run gets its own sandbox.
   // An automation service that does not return it would reject it in a PATCH.
   // Changing it is an edit, so it follows canEdit.
   const canToggleKeepAlive =
-    active.backend.kind === "cloud" &&
+    false &&
     canEdit &&
     !isDraft &&
     automation.keep_alive !== undefined &&

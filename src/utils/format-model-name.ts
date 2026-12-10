@@ -23,7 +23,6 @@ const EMPTY_FREE_MODELS: FreeModelSet = new Set<string>();
 
 /**
  * Whether a model id routes through the OpenHands provider (the `openhands/`
- * prefix). On cloud the OpenHands provider is backed by a server-minted LLM
  * key rather than a user-supplied one, so callers use this to hide the inline
  * API key / base URL inputs and strip those fields from the save payload.
  */

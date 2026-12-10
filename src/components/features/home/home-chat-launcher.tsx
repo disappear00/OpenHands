@@ -259,7 +259,6 @@ export function HomeChatLauncher() {
       variables = { ...variables, plugins: selectedPlugins };
     }
 
-    // A cloud member's home LLM pick (see useChatInputLlmProfileState), unless
     // that profile has since gone.
     if (
       homeLlmProfile &&
@@ -322,7 +321,6 @@ export function HomeChatLauncher() {
         const isTaskConversation = targetConversationId.startsWith("task-");
 
         if (hasAttachments) {
-          // Cloud sandboxes provision asynchronously; uploads and the first
           // message must target the runtime URL, not the bundled local server.
           const shouldDeferAttachments = !isLocal || isTaskConversation;
 

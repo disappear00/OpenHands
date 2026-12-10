@@ -79,7 +79,7 @@ export function ConversationCardContextMenu({
     ignoreOutsideClickRef,
   );
   const stopLabelKey =
-    backend.kind === "cloud"
+    false
       ? I18nKey.COMMON$STOP_SANDBOX
       : I18nKey.COMMON$STOP_CONVERSATION;
 

@@ -328,7 +328,6 @@ export function isDefinitiveLocalBackendError(error: unknown): boolean {
 export async function loadAgentServerInfo() {
   // The probe is a *local* agent-server concern — it verifies the runtime
   // hosting the GUI is reachable. It must NEVER run against the active
-  // backend when that backend is cloud, because cloud hosts don't
   // expose /api/server_info and would fail with a CORS error besides.
   const local = getEffectiveLocalBackend();
   if (!local) {
@@ -343,7 +342,6 @@ export async function loadAgentServerInfo() {
       });
     }
 
-    // Active backend is cloud — no local probe needed.
     return null;
   }
 

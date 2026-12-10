@@ -4,7 +4,6 @@ import { getResponderIntegrationIds } from "#/manifests/automation-interface";
 import { getRequiredIntegrationIds } from "#/utils/automation-catalog";
 import { PRODUCT_URL } from "#/utils/constants";
 
-/** OpenHands Cloud integrations page — where always-on responders are set up. */
 export const OPENHANDS_CLOUD_INTEGRATIONS_URL = `${PRODUCT_URL.PRODUCTION}/settings/integrations`;
 
 /**
@@ -24,8 +23,6 @@ export function isResponderAutomation(
 }
 
 /**
- * Where a responder runs. Only `local` and `openhands-cloud` are wired today;
- * `user-cloud` is reserved for a future remote-deployment target.
  */
 export type ResponderDeploymentTarget =
   "local" | "user-cloud" | "openhands-cloud";
@@ -86,6 +83,5 @@ export function resolveResponderDeploymentOption(
   }
 }
 
-/** Targets the modal renders today, in display order (excludes `user-cloud`). */
 export const VISIBLE_RESPONDER_DEPLOYMENT_TARGETS: ResponderDeploymentTarget[] =
   ["local", "openhands-cloud"];

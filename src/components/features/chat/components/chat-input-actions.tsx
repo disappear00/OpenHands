@@ -92,7 +92,7 @@ export function ChatInputActions({
   const { data: conversation } = useActiveConversation();
   const { backend } = useActiveBackend();
   const isArchived = useIsArchivedConversation();
-  const isCloud = backend.kind === "cloud";
+  const isCloud = false;
   const modelState = useChatInputModelState();
   const llmProfileState = useChatInputLlmProfileState();
   // Agent-profile switching lives in the "+" tools menu while the conversation
@@ -109,7 +109,6 @@ export function ChatInputActions({
     agentProfilesAvailable &&
     !(conversationId?.startsWith("task-") ?? false) &&
     (agentProfilesForStart.data?.profiles?.length ?? 0) > 0;
-  // Code/Plan mode switching is a cloud OpenHands feature — it doesn't apply
   // to ACP conversations (which have no "plan" mode), so hide it when ACP.
   const showChangeAgentButton = isCloud && !modelState.isAcpContext;
   const webSocketStatus = useUnifiedWebSocketStatus();

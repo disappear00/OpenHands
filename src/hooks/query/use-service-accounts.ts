@@ -7,7 +7,6 @@ export interface LocalServiceAccount {
 }
 
 /**
- * Whether the service-account run-as UI applies: a cloud team workspace whose
  * automation service advertises `serviceAccountRunAs`, for a caller with
  * `manage_automations`. Hidden on local, on personal workspaces (the org id is
  * the user id), without the capability, and for members.

@@ -1,7 +1,6 @@
 import type { SandboxStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
 
 /**
- * A sandbox whose runtime is gone and cannot be resumed. Set for a Cloud
  * `sandbox_status: "MISSING"` and for a local runtime the adapter maps from
  * `runtime_info.runtime_status: "missing"` with `can_resume: false`.
  *

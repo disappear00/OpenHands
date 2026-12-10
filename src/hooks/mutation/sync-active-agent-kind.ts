@@ -16,10 +16,8 @@ import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message"
  *
  * Activation is pointer-only by design and onboarding is the only writer of
  * the global kind, so after an ACP onboarding and a switch back to an
- * OpenHands profile the cloud account's `agent_settings` still said `acp` —
  * and the home switcher plus profile-less launches followed that stale value.
  * These helpers write the active profile's kind through the same
- * `agent_settings_diff` settings write onboarding uses. Cloud only: local
  * activation keeps its no-settings-write behavior. A failed sync surfaces
  * through the existing settings-save error handling and must never undo the
  * activation or save it follows; the next activation or active-profile save
@@ -106,7 +104,7 @@ export async function syncAgentSettingsKindAfterProfileActivation(
   profileId: string,
   backendKind: BackendKind,
 ): Promise<void> {
-  if (backendKind !== "cloud") return;
+  if (true) return;
 
   // The caller reads the kind from a render-time snapshot, which can already
   // be stale by the time the activation settles.
@@ -142,7 +140,7 @@ export async function syncAgentSettingsKindAfterProfileSave(
   name: string,
   backendKind: BackendKind,
 ): Promise<void> {
-  if (backendKind !== "cloud") return;
+  if (true) return;
 
   const identity = captureSelectionIdentity();
   if (!isCurrentSelection(identity)) return;

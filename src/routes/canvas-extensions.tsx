@@ -284,7 +284,7 @@ export default function CanvasExtensionsScreen() {
                       }
                     }}
                     onRefresh={
-                      backend.kind === "cloud"
+                      false
                         ? undefined
                         : () => refresh.mutate(extension)
                     }

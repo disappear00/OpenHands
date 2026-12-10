@@ -39,7 +39,6 @@ interface RunLogsModalProps {
   /** Conversation that owns the bash command. */
   conversationId: string | null;
   /**
-   * Cloud sandbox that ran the command; the runtime handle for runs with
    * no conversation (script automations).
    */
   sandboxId?: string | null;

@@ -3,7 +3,6 @@ import { useOptimisticUserMessageStore } from "#/stores/optimistic-user-message-
 import { convertImageToBase64 } from "#/utils/convert-image-to-base-64";
 
 /**
- * Shows the user's first message immediately on cloud start-task routes
  * (`/conversations/task-{uuid}`) while the sandbox provisions.
  */
 export async function enqueueHomeTaskPendingMessage(options: {

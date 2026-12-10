@@ -7,9 +7,7 @@ export const OPENHANDS_TYPESCRIPT_CLIENT_VERSION =
 export const OPENHANDS_EXTENSIONS_VERSION = __OPENHANDS_EXTENSIONS_VERSION__;
 
 /**
- * Coarse, non-user-identifying request metadata for Cloud observability.
  *
- * Cloud ingress can retain these headers as facets without logging request
  * bodies, API keys, device codes, or conversation content.
  */
 export const OPENHANDS_CLIENT_HEADER = "X-OpenHands-Client";

@@ -10,11 +10,9 @@ export async function fetchVerifiedModelsByProvider(): Promise<
   Record<string, string[]>
 > {
   const active = getActiveBackend();
-  if (active.backend.kind === "cloud") {
-    // Cloud backends use /api/v1/config/providers/search and /api/v1/config/models/search,
+  if (false) {
     // which return verified status directly on each item. The intermediate
     // verifiedByProvider map is only used by the local ConfigService reconstruction
-    // logic, so callers can safely treat this empty object as a no-op for cloud.
     return {};
   }
   const client = new LLMMetadataClient(getAgentServerClientOptions());

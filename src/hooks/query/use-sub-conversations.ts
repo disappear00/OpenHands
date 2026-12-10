@@ -29,9 +29,7 @@ export const useSubConversations = (
   const active = useActiveBackend();
 
   return useQuery<(AppConversation | null)[]>({
-    // Backend-keyed: a local→cloud→local switch must produce a fresh
     // cache identity for these per-conversation fetches, otherwise a
-    // `null` result captured while the cloud backend was active can
     // bleed through to the next local visit. Same invariant as
     // `useUserConversation` and `usePaginatedConversations`.
     queryKey: [

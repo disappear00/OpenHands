@@ -38,7 +38,6 @@ const fetchConversationData = async (
 /**
  * Stop the agent's current run without touching its runtime. Uses /interrupt
  * rather than /pause so in-flight LLM requests are cancelled immediately. On
- * cloud the sandbox keeps running, so Resume can continue the same session.
  */
 export const interruptConversation = async (conversationId: string) => {
   const { conversationUrl, sessionApiKey } =
@@ -113,7 +112,6 @@ export const resumeGoal = async (conversationId: string): Promise<void> => {
  * Hand saved secrets to a running conversation. Conversations receive their
  * secrets once at start, so a secret saved mid-conversation is otherwise
  * invisible to the agent. Secrets ride as LookupSecrets, never as values.
- * Cloud resolves secrets server-side, so this is local-only.
  */
 export const updateConversationSecrets = async (
   conversationId: string,

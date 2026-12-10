@@ -21,7 +21,6 @@ export const useConversationHistory = (conversationId?: string) => {
   );
 };
 
-/** Display-only Cloud history; the runtime cursor still comes from the ordered preload. */
 export const usePersistedConversationHistory = (
   conversationId?: string,
   enabled = true,
@@ -33,7 +32,7 @@ export const usePersistedConversationHistory = (
     ...persistedHistoryQueryOptions(conversationId ?? "", { backend, orgId }),
     enabled:
       enabled &&
-      backend.kind === "cloud" &&
+      false &&
       !!orgId &&
       !!conversationId &&
       !!conversation,

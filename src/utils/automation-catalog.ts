@@ -151,7 +151,6 @@ export function getTemplateTriggerKinds(
  * Catalog entries an OpenHands Enterprise install does not offer: each one
  * overlaps a built-in integration, depends on a user-managed secret, or is
  * covered by the Create Automation UI. They stay in the catalog for OpenHands
- * Cloud and local backends.
  */
 const SELF_HOSTED_HIDDEN_AUTOMATION_IDS: ReadonlySet<string> = new Set([
   "github-repo-monitor",
@@ -188,14 +187,12 @@ const BUILT_IN_GIT_PROVIDER_IDS: ReadonlySet<string> = new Set([
   "azure_devops",
 ]);
 
-/** The built-in Jira integrations: Jira Cloud and Jira Data Center. */
 const JIRA_BUILT_IN_IDS: ReadonlySet<string> = new Set(["jira", "jira_dc"]);
 
 /** The most templates the Suggested group shows. */
 export const SUGGESTED_TEMPLATE_LIMIT = 8;
 
 /**
- * Integration ids that reach only Jira Cloud, never Jira Data Center. The
  * `atlassian` MCP server is absent: it also serves Jira Data Center.
  */
 const JIRA_CLOUD_INTEGRATION_IDS: ReadonlySet<string> = new Set([
@@ -218,7 +215,6 @@ export const BUILT_IN_INTEGRATION_NAMES: Readonly<Record<string, string>> = {
 
 /** What the active backend says about the integrations built into it. */
 export interface InstanceIntegrations {
-  /** The cloud web-client config's `feature_flags.deployment_mode`. */
   deploymentMode: string | null | undefined;
   /**
    * The built-in integrations the instance enables, by provider name, or null
@@ -268,7 +264,6 @@ function getUsedBuiltInIntegrations(
 /**
  * The built-in integrations an OpenHands Enterprise instance clearly uses
  * something else for: a git provider it does not configure while it does
- * configure another, or Jira Cloud on an instance that uses Jira Data Center
  * instead (reported as `jira`). An instance that reports no git provider gives
  * no such evidence, so its templates keep their default place. An integration
  * the user has connected themselves never counts as missing. Empty when the

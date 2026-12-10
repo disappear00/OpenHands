@@ -37,7 +37,6 @@ interface UseLoadOlderEventsResult {
  * into the event store on demand when the user scrolls up.
  *
  * Prefer the server cursor so equal-timestamp boundary rows are included.
- * Cursorless backends retain the legacy timestamp fallback. The Cloud
  * EventService path also retains its empty-page fallback when pagination
  * params are unsupported (OpenHands/OpenHands#14399).
  */
@@ -90,7 +89,6 @@ export const useLoadOlderEvents = (
       return;
     }
 
-    // Cloud/local metadata (runtime URL, session key) isn't available on
     // start-task placeholder routes and may still be loading right after
     // redirect from `/conversations/task-{uuid}`.
     if (!conversation) {

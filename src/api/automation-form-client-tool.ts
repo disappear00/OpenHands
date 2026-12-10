@@ -16,7 +16,6 @@ Useful fields:
 * kind: "prompt", "plugin", or "custom".
 * name: short automation name.
 * prompt: natural-language instruction for prompt/plugin automations.
-* repository: optional repository the run clones, for prompt/plugin automations: its URL on any of this instance's git providers (GitHub, GitLab, Bitbucket Cloud or Data Center, Azure DevOps), or owner/repo for GitHub.
 * pluginSource and pluginRef: source and optional ref for the first plugin. The form can hold more than one plugin; these fields only change the first.
 * pluginConfig: the complete configuration JSON object, encoded as a string, for an existing executable plugin. Preserve keys the user did not ask to change. Its source and runtime fields are fixed in this editor. If adding a repository, also update eventFilter when it has a separate repository allowlist.
 * customCode, entrypoint, setupScriptPath, setupScript: custom Python bundle fields.

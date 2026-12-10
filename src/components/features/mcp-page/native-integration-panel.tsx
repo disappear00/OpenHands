@@ -19,7 +19,6 @@ interface NativeIntegrationPanelProps {
 }
 
 /**
- * The "Native" option for a git integration on a cloud backend. Connecting
  * happens on the instance's Settings > Integrations page (an OAuth flow the
  * canvas cannot host), so Install opens it in a new tab and Continue re-reads
  * the user's connected providers.

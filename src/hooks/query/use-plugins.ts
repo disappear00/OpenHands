@@ -7,7 +7,6 @@ import { PLUGINS_QUERY_KEYS } from "./query-keys";
 
 /**
  * Query hook for the plugins installed on the local agent-server. Local-backend
- * only — a cloud backend yields an empty list. Mirrors `useSkills`.
  */
 export const usePlugins = () => {
   const { backend, orgId } = useActiveBackend();

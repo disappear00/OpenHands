@@ -31,7 +31,6 @@ interface MetaProfileEditorProps {
   selectRouterConnectionByDefault?: boolean;
   /**
    * Provider connections offered for populating the router's LLM profiles.
-   * Empty on cloud / older backends, where the picker is hidden.
    */
   providerConnections?: ProviderConnection[];
   /** Names of saved LLM profiles, offered as dropdown options. */

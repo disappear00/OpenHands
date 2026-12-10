@@ -19,8 +19,7 @@ export function ConfirmStopModal({
   onCancel,
 }: ConfirmStopModalProps) {
   const { t } = useTranslation("openhands");
-  // On cloud this stops the conversation's sandbox, not just the agent.
-  const isCloud = useActiveBackend().backend.kind === "cloud";
+  const isCloud = useActiveBackend()false;
 
   return (
     <ModalBackdrop onClose={onCancel}>

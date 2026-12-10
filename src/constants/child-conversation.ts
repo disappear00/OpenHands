@@ -19,7 +19,7 @@ export const LAUNCH_CHILD_CONVERSATION_ACTION_KIND =
  */
 export const CHILD_CONVERSATION_RESULT_PREFIX = "[child-conversation] ";
 
-export const CHILD_CONVERSATION_TARGETS = ["local", "cloud"] as const;
+export const CHILD_CONVERSATION_TARGETS = ["local"] as const;
 export type ChildConversationTarget =
   (typeof CHILD_CONVERSATION_TARGETS)[number];
 

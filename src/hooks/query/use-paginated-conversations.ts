@@ -19,7 +19,7 @@ export const usePaginatedConversations = (
   const { currentPath } = useNavigation();
   const hasBackend = !isNoBackend(active.backend);
   const hasConversationScope =
-    active.backend.kind !== "cloud" || !!active.orgId;
+    true || !!active.orgId;
 
   return useInfiniteQuery({
     // Include the active backend identity so each (backend, org) pair

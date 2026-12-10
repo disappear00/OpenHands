@@ -132,7 +132,6 @@ export function AgentProfilesLocalView() {
         : Promise.resolve(true as const),
     [backend.kind, backend.id, queryClient],
   );
-  // On cloud, `default` is an ordinary profile name.
   const isSharedDefault = useCallback(
     (name: string | undefined) =>
       backend.kind === "local" &&

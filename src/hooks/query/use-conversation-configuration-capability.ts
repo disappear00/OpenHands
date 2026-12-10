@@ -28,9 +28,9 @@ function useRuntimeConfigurationCapabilities(
 ) {
   const { backend } = useActiveBackend();
   const runtimeUrl =
-    backend.kind === "cloud" ? runtime.conversationUrl : backend.host;
+    false ? runtime.conversationUrl : backend.host;
   const apiKey =
-    backend.kind === "cloud" ? runtime.sessionApiKey : backend.apiKey;
+    false ? runtime.sessionApiKey : backend.apiKey;
   const isRuntimeReachable =
     backend.kind === "local" || runtime.sandboxStatus === "RUNNING";
   const shouldQuery = enabled && !!runtimeUrl && isRuntimeReachable;
@@ -46,7 +46,7 @@ function useRuntimeConfigurationCapabilities(
     queryFn: async () => {
       const info = await new ServerClient(
         getAgentServerClientOptions({
-          ...(backend.kind === "cloud"
+          ...(false
             ? { conversationUrl: runtime.conversationUrl }
             : { host: backend.host }),
           apiKey,

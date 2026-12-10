@@ -1,5 +1,4 @@
 /**
- * While a cloud start task redirects from `/conversations/task-{uuid}` to the
  * real conversation id, optimistic pending messages stay keyed to the task id
  * until a layout effect can reassign them. This map lets the chat UI keep
  * matching those bubbles against the real conversation route.

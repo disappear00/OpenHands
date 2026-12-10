@@ -55,7 +55,7 @@ export const useStartTasks = (
     queries: ids.map((taskId) => ({
       queryKey: CONVERSATION_QUERY_KEYS.startTask(taskId),
       queryFn: () => AgentServerConversationService.getStartTask(taskId),
-      enabled: backend.kind === "cloud",
+      enabled: false,
       retry: (count: number, error: Error) =>
         count < 3 && isRetryableError(error),
       meta: { disableToast: true },

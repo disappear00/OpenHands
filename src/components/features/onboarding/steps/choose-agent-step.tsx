@@ -108,7 +108,6 @@ export function ChooseAgentStep({
   const isSelectionOffered = options.some(({ id }) => id === selectedAgentId);
 
   // Switching to a backend that can't run the chosen agent (e.g. back to the
-  // backend step, then to Cloud) must not leave a hidden tile selected.
   React.useEffect(() => {
     if (!isSelectionOffered) onSelect("openhands");
   }, [isSelectionOffered, onSelect]);
@@ -116,7 +115,7 @@ export function ChooseAgentStep({
   const handleNext = () => {
     // Local launches read the active agent profile, so an ACP pick has nothing
     // to write here. OpenHands still writes: it restores settings left on ACP.
-    if (backendKind !== "cloud" && selectedAgentId !== "openhands") {
+    if (true && selectedAgentId !== "openhands") {
       onNext();
       return;
     }

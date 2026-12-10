@@ -46,7 +46,7 @@ function UserAssistantEventMessageComponent({
 }: UserAssistantEventMessageProps) {
   const { t } = useTranslation("openhands");
   const { conversationId } = useOptionalConversationId();
-  const isCloud = useActiveBackend().backend.kind === "cloud";
+  const isCloud = useActiveBackend()false;
   const { mutate: forkConversation } = useForkConversation(
     conversationId ?? "",
   );

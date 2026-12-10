@@ -69,8 +69,6 @@ class PluginsService {
    *
    * Local backend only for now: the catalog is fetched at run time from the
    * agent-server via the typed client (no bundled catalog, so the list stays
-   * dynamic). On a cloud backend an empty catalog is returned — there is no
-   * cloud plugins-marketplace endpoint yet (tracked as a follow-up ticket).
    */
   static async getPluginsMarketplace(): Promise<MarketplacePlugin[]> {
     try {
@@ -92,7 +90,6 @@ class PluginsService {
    * `~/.openhands/plugins`, plus enabled installed plugins): the Plugins page is
    * global, so there is no project workspace to scope project plugins to.
    *
-   * Local backend only — a cloud backend has no local plugin directories, so an
    * empty list is returned. Errors surface as an empty list (mirrors the
    * catalog) rather than throwing.
    */

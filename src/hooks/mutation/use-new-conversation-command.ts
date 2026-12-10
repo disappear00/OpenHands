@@ -32,18 +32,16 @@ export const useNewConversationCommand = () => {
       }
 
       // /new reuses the parent conversation's sandbox (matches OpenHands
-      // cloud behavior); it is NOT a sub-conversation, so parent_conversation_id
       // and agent_type stay undefined.
       const startTask = await launchConversation(
         {
           queryClient,
           backendId: backend.id,
           orgId,
-          isCloud: backend.kind === "cloud",
+          isCloud: false,
         },
         {
           sandboxId: conversation.sandbox_id ?? undefined,
-          // Cloud only; a local launch reads the toggle itself and gates it
           // on the launched profile's router. The active meta-profile gates
           // the suffix: no router attached means no route-at-start
           // instruction.
@@ -62,7 +60,6 @@ export const useNewConversationCommand = () => {
         );
       }
 
-      // Cloud returns a WORKING task (no app_conversation_id yet);
       // navigate to /conversations/task-{id} so useTaskPolling drives it
       // to READY. Local creates synchronously — app_conversation_id is
       // already set, so we navigate straight to it.

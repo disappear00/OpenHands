@@ -59,7 +59,6 @@ export function ChatInputLlmProfileMenuContent({
     canSwitchProfile,
     selectProfile,
   } = useChatInputLlmProfileState();
-  // A read-only surface (a cloud start-task route) still names the active
   // profile — the same shape ChatInputModelMenuContent uses when the ACP
   // picker is gated off.
   const showProfileList = canSwitchProfile && profiles.length > 0;

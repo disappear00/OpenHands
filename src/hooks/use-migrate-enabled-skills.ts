@@ -13,7 +13,6 @@ import {
  *
  * It runs at the app root, not on the Customize page: until it has run the
  * resolver falls back to the curated default, which would silently drop
- * catalog skills an existing workspace had switched on. Local only — cloud
  * never reads the field.
  */
 export function useMigrateEnabledSkills(): void {

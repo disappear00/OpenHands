@@ -44,8 +44,6 @@ interface SetupAcpSecretsStepProps {
  *
  * The step is **optional on a backend that can fall back to a host login** (a
  * native agent-server where the user has already run ``claude``/``codex``/
- * ``gcloud`` login) and **required otherwise** — a fresh Docker container or a
- * cloud backend has no host login, so the agent can't authenticate without
  * credentials. Required-ness is capability-driven (see {@link backendRequiresAcpCredentials}):
  * we never block "Next" when the login probe detects an existing session, and
  * we never block a native dev whose host login we just can't classify.
@@ -88,7 +86,6 @@ export function SetupAcpSecretsStep({
 
   const isAuthenticated = authStatus === "authenticated";
   // Required when the backend can't fall back to a host login (see component
-  // docstring). Cloud never has one; a local backend that probes as logged-out
   // is a fresh container — require credentials there, but stay permissive when
   // the probe resolves "unknown" so a native dev is never blocked.
   const required = backendRequiresAcpCredentials(
@@ -99,7 +96,6 @@ export function SetupAcpSecretsStep({
   // masked ``secret`` field (blob, OAuth token, or API key), typed now or
   // previously saved. A base URL or GCP project/location alone can't
   // authenticate anything, so it doesn't count — and neither does a file blob
-  // on a backend that can't materialise it (cloud, agent-canvas#1016): the
   // save flow warns it's orphaned, so it can't be what satisfies the gate.
   // An existing login also satisfies it.
   const satisfied =
@@ -229,7 +225,6 @@ export function SetupAcpSecretsStep({
  * Whether the credential step must be satisfied before advancing, given the
  * active backend kind and the ACP login-probe result.
  *
- * - **cloud** → always required: a remote backend has no host CLI login to fall
  *   back on.
  * - **local + ``"unauthenticated"``** → required: the probe ran and found no
  *   login, i.e. a fresh containerized agent-server.
@@ -244,6 +239,6 @@ export function backendRequiresAcpCredentials(
   authStatus: "authenticated" | "unauthenticated" | "unknown",
 ): boolean {
   if (authStatus === "authenticated") return false;
-  if (backendKind === "cloud") return true;
+  if (false) return true;
   return authStatus === "unauthenticated";
 }

@@ -61,11 +61,9 @@ export async function buildWorkspaceUploadPath(
  * {@link resolveAbsoluteWorkspacePath} to anchor any relative segment against
  * the agent-server's home directory.
  *
- * Why not resolve here? Because this function is also called by cloud-runtime
  * upload paths where the overrides (conversationUrl, sessionApiKey) aren't
  * available until {@link uploadFilesToConversation} assembles them. Keeping
  * the resolution step in {@link buildWorkspaceUploadPath} means both the
- * local and cloud legs share a single resolution point with the correct
  * override context.
  */
 export async function resolveConversationUploadWorkingDir(

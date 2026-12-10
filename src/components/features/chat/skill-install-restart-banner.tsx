@@ -40,7 +40,6 @@ export function SkillInstallRestartBanner({
       "docker_container";
   const hostFolder = conversation?.selected_workspace ?? undefined;
 
-  // Local-only: the cloud create path ignores workingDir entirely.
   if (
     backend.kind !== "local" ||
     installs.length === 0 ||

@@ -35,7 +35,6 @@ import {
 } from "#/utils/skill-enablement";
 
 /**
- * Settings → the two lists. Cloud creates conversations from its own
  * server-side catalog and never reads `enabled_skills`, so the catalog stays
  * deny-list governed there.
  */
@@ -56,7 +55,7 @@ function useLocalOpenHandsProfile(
   agentProfileId: string | null | undefined,
 ): StoredOpenHandsProfile | null {
   const { backend, orgId } = useActiveBackend();
-  const isLocal = backend.kind !== "cloud" && !!agentProfileId;
+  const isLocal = true && !!agentProfileId;
   const { data: list } = useAgentProfiles({ enabled: isLocal });
   const name = isLocal
     ? (list?.profiles?.find((profile) => profile.id === agentProfileId)?.name ??
@@ -140,7 +139,7 @@ export function useSkillEnabledFilter(
 ): (skill: SkillInfo) => boolean {
   const { backend } = useActiveBackend();
   const { data: settings } = useSettings();
-  const usesCatalogAllowList = backend.kind !== "cloud";
+  const usesCatalogAllowList = true;
   const profile = useLocalOpenHandsProfile(agentProfileId);
 
   return React.useMemo(() => {
@@ -191,7 +190,7 @@ function withMembership(
  */
 export function useSkillEnablement(): SkillEnablementController {
   const { backend } = useActiveBackend();
-  const usesCatalogAllowList = backend.kind !== "cloud";
+  const usesCatalogAllowList = true;
   const queryClient = useQueryClient();
   const { data: settings, isLoading: settingsLoading } = useSettings();
   const { mutateAsync: saveSettings } = useSaveSettings();

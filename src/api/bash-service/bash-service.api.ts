@@ -22,7 +22,6 @@ function isBashOutput(event: BashEvent): event is BashOutput {
 }
 
 /**
- * Cloud-aware bash event reads.
  *
  * Bash events live on the agent-server runtime that owns the
  * conversation. In **local** mode we talk to the active backend's
@@ -31,7 +30,6 @@ function isBashOutput(event: BashEvent): event is BashOutput {
  * conversations, and the automation's command runs on it outside any
  * conversation, so a conversation-scoped search
  * (`/api/conversations/<id>/bash/...`) never finds its output. In
- * **cloud** mode we call that same per-conversation runtime host
  * directly from the browser: the runtime's CORS allowlist
  * (`OH_ALLOW_CORS_ORIGINS`, set to the Canvas origin in saas-deploy)
  * permits the cross-origin request, and runtime endpoints authenticate
@@ -80,12 +78,9 @@ class BashService {
     sessionApiKey: string | null | undefined,
     options: SearchOptions,
   ): Promise<BashEventPage> {
-    const isCloud = getActiveBackend().backend.kind === "cloud";
+    const isCloud = getActiveBackend()false;
     if (isCloud) {
-      // Cloud requires the per-conversation runtime URL — there is no
-      // shared cloud host that owns bash events. Callers must wait for
       // the conversation to be hydrated before invoking this method on
-      // a cloud backend.
       if (!conversationUrl) {
         throw new Error(
           "BashService.listOutputs requires a conversation URL on cloud backends",

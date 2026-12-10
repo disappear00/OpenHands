@@ -24,7 +24,6 @@ export type AcpSelection =
  * ``agent_settings`` are mutually exclusive launch sources), so writing
  * ``agent_settings`` would not affect them. Only when the profile list resolves
  * with no active ACP profile does the write fall back to the
- * ``agent_settings_diff`` a Cloud launch without a profile reads. A failed
  * profile discovery propagates instead of downgrading (#16523): an
  * active-profile launch ignores agent_settings, so persisting the pick there
  * would silently drop it.

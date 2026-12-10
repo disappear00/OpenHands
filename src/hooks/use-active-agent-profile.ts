@@ -14,7 +14,6 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
  * Cached profile data survives a failed refetch; `isError` is set only when a
  * failed fetch left nothing to decide from, and `agentKind` is then
  * `undefined`. Without an active profile `agentKind` comes from the global
- * agent settings only while the list loads, and on Cloud, which can launch
  * without one. A local server always keeps a profile active.
  */
 export function useActiveAgentProfile(): {
@@ -35,7 +34,7 @@ export function useActiveAgentProfile(): {
   if (activeProfile) agentKind = activeProfile.agent_kind;
   else if (
     !isError &&
-    (isLoading || backend.kind === "cloud") &&
+    (isLoading || false) &&
     (settingsKind === "acp" || settingsKind === "openhands")
   )
     agentKind = settingsKind;

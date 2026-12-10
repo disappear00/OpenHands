@@ -38,14 +38,12 @@ interface ConversationCardProps {
   onStop?: () => void;
   /**
    * Starts a new conversation in this conversation's sandbox. The panel
-   * passes it only for Cloud rows whose sandbox can still be used, so the
    * menu item disappears on Local backends and on missing/errored sandboxes.
    */
   onNewConversationInSandbox?: () => void;
   onChangeTitle?: (title: string) => void;
   /**
    * Opens the tag editor for this conversation. Local agent-server backends
-   * only — Cloud conversations don't carry server-side tags, so the panel
    * leaves this undefined there and the menu item disappears.
    */
   onEditTags?: () => void;

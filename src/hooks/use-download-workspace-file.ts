@@ -22,11 +22,8 @@ async function fetchWorkspaceFile(file: WorkspaceFileContent): Promise<Blob> {
  * Save a Files tab file to the user's machine under its own file name.
  *
  * Local backends fetch the bytes from the workspace fileserver `staticUrl`,
- * so every kind (text, image, PDF, binary) downloads byte-for-byte. Cloud
  * backends only hand the file back as UTF-8 text through
  * `GET /api/v1/app-conversations/{id}/file` (the `data:` `staticUrl`), so the
- * blob is rebuilt from that text. Cloud binaries wait on OHE-3631; callers
- * should not offer the download for a Cloud file without decoded text.
  */
 export function useDownloadWorkspaceFile() {
   const { t } = useTranslation("openhands");

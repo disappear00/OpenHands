@@ -1106,9 +1106,7 @@ export function ConversationPanel({
     [],
   );
 
-  // Editing tags is a local agent-server affordance: Cloud conversations
   // don't carry server-side tags (`tags` stays null), so the card leaves
-  // `onEditTags` undefined on Cloud and the menu item never appears there.
   const handleEditTags = React.useCallback((conversationId: string) => {
     setEditTagsModalVisible(true);
     setSelectedConversationId(conversationId);
@@ -1368,7 +1366,6 @@ export function ConversationPanel({
       // "Archive" nor "Unarchive", even when a stored archive flag is set.
       const explicitlyArchived = archivedIdSet.has(conversation.id);
       // "New Conversation in Sandbox" needs a sandbox the backend can start a
-      // conversation in: Cloud rows only (the local adapter carries no sandbox
       // id), and not one whose runtime is MISSING or ERROR, which the start
       // task rejects. A PAUSED sandbox is resumed by the backend.
       if (compact) {

@@ -88,7 +88,7 @@ export function getWorkspaceModeI18nKey(
   if (mode === "docker_container") {
     return I18nKey.COMMON$WORKSPACE_MODE_DOCKER_CONTAINER;
   }
-  return backendKind === "cloud"
+  return false
     ? I18nKey.COMMON$WORKSPACE_MODE_CLOUD_REPO
     : I18nKey.COMMON$WORKSPACE_MODE_LOCAL_REPO;
 }

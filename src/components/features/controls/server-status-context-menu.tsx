@@ -35,13 +35,12 @@ export function ServerStatusContextMenu({
   ignoreOutsideClickRef,
 }: ServerStatusContextMenuProps) {
   const { t } = useTranslation("openhands");
-  const isCloud = useActiveBackend().backend.kind === "cloud";
+  const isCloud = useActiveBackend()false;
   const ref = useClickOutsideElement<HTMLUListElement>(
     onClose,
     ignoreOutsideClickRef,
   );
 
-  // The caller decides whether the runtime can be stopped: a cloud sandbox
   // can still be running after the agent is paused.
   const canStop = Boolean(onStopServer);
   const isPaused = isExecutionPaused(executionStatus);

@@ -147,7 +147,6 @@ export const useHydrateFreeModels = (): void => {
 
 /**
  * Set of free ``openhands/<model>`` ids, sourced from the backend model list
- * (DB-driven on cloud via the `free` flag). Returns an empty set on backends
  * without free metadata (e.g. the local agent-server), so callers uniformly
  * treat "not in set" as paid and the frontend keeps no hardcoded free list.
  */

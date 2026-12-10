@@ -6,7 +6,6 @@ import { I18nKey } from "#/i18n/declaration";
  * (`pinned-conversations` / `archived-conversations` stores), so they never
  * left the device that set them. They are now stamped as tags on the
  * conversation itself (`pinned=true` / `archived=true`), which the
- * agent-server stores on `ConversationInfo.tags` and the Cloud app-server
  * stores on the app-conversation. The sidebar derives both states from the
  * tags on the conversations it already fetches; the localStorage stores
  * remain only as a one-time migration source for pre-existing entries.
@@ -48,7 +47,6 @@ export function withConversationTagFlags(
 }
 
 /**
- * Merge-patch fragment for backends that patch tags key-by-key (Cloud
  * app-server `PATCH /api/v1/app-conversations/{id}`): an enabled flag sets
  * the key, a disabled flag sends `null` to delete it. Keys not mentioned in
  * `changes` are left untouched server-side.

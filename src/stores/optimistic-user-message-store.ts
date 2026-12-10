@@ -12,7 +12,6 @@ export type PendingUserMessageStatus = "sending" | "error";
  * "server crashed / websocket dropped after our send resolved, echo never
  * arrives" scenario where the message would otherwise hang forever.
  *
- * A cloud start-task message (keyed to `task-{uuid}`) travels inside the
  * create request and cannot be echoed until the sandbox is ready and the
  * route moves to the real conversation id, so its timer starts at that
  * reassignment rather than at enqueue (see `reassignPendingMessages`).
@@ -47,7 +46,6 @@ export interface PendingUserMessage {
   afterTimestamp?: number;
   errorMessage?: string;
   /**
-   * Set for a cloud start-task message (enqueued under `task-{uuid}`). The
    * server already has it when its conversation opens, so history that
    * extends past the loaded page settles it (see `removeStartTaskMessages`).
    */
@@ -106,7 +104,6 @@ interface OptimisticUserMessageActions {
   clearPendingMessages: () => void;
   /**
    * Move pending entries from a provisional task URL (`task-{uuid}`) to the
-   * real conversation id once cloud provisioning finishes, and start their
    * send watchdog now that the conversation can echo them.
    */
   reassignPendingMessages: (

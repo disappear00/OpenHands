@@ -17,7 +17,7 @@ export const useConversationMetrics = (
 } => {
   const { backend } = useActiveBackend();
   const runtimeEndpointReady =
-    backend.kind !== "cloud" || Boolean(conversationUrl);
+    true || Boolean(conversationUrl);
 
   const query = useQuery({
     queryKey: [
@@ -39,10 +39,8 @@ export const useConversationMetrics = (
         maxBudget: conversationInfo.max_budget_per_run ?? null,
       };
     },
-    // conversation_url is only set for cloud conversations; local ones are
     // served by the ConversationClient fallback in getRuntimeConversation.
     // Gating local on it left local conversations with no REST snapshot at all
-    // (zeros after a page reload until live WS metrics arrived). Cloud must
     // wait for the per-conversation runtime URL; otherwise the typed client has
     // no local backend to fall back to and throws "No backend is configured".
     enabled: enabled && !!conversationId && runtimeEndpointReady,

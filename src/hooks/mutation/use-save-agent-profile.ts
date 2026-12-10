@@ -19,7 +19,6 @@ export function useSaveAgentProfile() {
       profile: AgentProfileSaveInput;
     }) => AgentProfilesService.saveProfile(name, profile),
     onSuccess: async (_response, { name }) => {
-      // On cloud, a save of the currently active profile re-states the global
       // `agent_settings.agent_kind` from the saved profile (#18883), so an
       // agent-kind edit can't leave profile-less launches on the previous
       // kind. Local saves keep their no-settings-write behavior.

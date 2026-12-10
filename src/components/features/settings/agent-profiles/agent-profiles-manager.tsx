@@ -22,7 +22,6 @@ export function AgentProfilesManager({
   const { t } = useTranslation("openhands");
   const { data, isLoading, error } = useAgentProfiles();
   const activateProfile = useActivateAgentProfile();
-  // Cloud members are view-only; only owners/admins (and all local users) may
   // add, edit, delete, or activate agent profiles (org-scoped, same permission
   // as LLM profiles). Mirrors LlmProfilesManager.
   const canManage = useCanManageOrgProfiles();

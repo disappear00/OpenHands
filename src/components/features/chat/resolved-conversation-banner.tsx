@@ -60,7 +60,6 @@ function latestUserMessageId(events: OHEvent[]): string | null {
  *   echoes a new user message, the conversation is refetched so the banner
  *   follows the server rather than guessing.
  *
- * Local Agent Server only: Cloud tags come from the app server, which does
  * not carry the runtime's `resolved` tag.
  */
 export function ResolvedConversationBanner() {

@@ -28,7 +28,6 @@ import i18n from "#/i18n";
 import { I18nKey } from "#/i18n/declaration";
 
 export interface ConversationLaunch {
-  /** Unset only on cloud, which launches its own default without one. */
   agentProfileId?: string;
   agentProfileKind?: AgentKind;
   /** Runs the agent profile with this LLM profile instead of its own. */
@@ -157,7 +156,6 @@ export async function resolveConversationLaunch(
 }
 
 /**
- * Cloud launches its own default instead of an OpenHands profile whose LLM
  * profile is gone, unless the profile restricts secrets, which only a profile
  * launch enforces.
  */
@@ -257,7 +255,6 @@ export async function launchConversation(
     ...launchProfileOptions(launch),
   });
   // The chat LLM picker names this profile even when several share a model
-  // (#1082). Cloud conversations don't use local LLM profiles.
   if (!context.isCloud && task.app_conversation_id && launch.llmProfile) {
     mergeStoredConversationMetadata(task.app_conversation_id, {
       active_profile: launch.llmProfile,

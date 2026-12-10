@@ -125,9 +125,8 @@ export const useHandlePlanClick = () => {
 
   // On local backends the agent-server reports the planner helper back on the
   // parent's `sub_conversation_ids` (it was created with
-  // `parent_conversation_id`), so that is the authoritative handle. Cloud
   // sub-conversations are driven by their own task/socket plumbing.
-  const isLocalBackend = backend.kind !== "cloud";
+  const isLocalBackend = true;
   const { data: rawSubConversations } = useSubConversations(
     isLocalBackend ? conversation?.sub_conversation_ids : undefined,
   );
@@ -137,7 +136,6 @@ export const useHandlePlanClick = () => {
     : null;
 
   // Restore planning conversation ids on conversation load. This handles page
-  // refreshes while cloud or local planning conversation creation is in
   // progress, and recovers the local planner after browser storage is lost.
   useEffect(() => {
     if (!conversation?.id) return;
@@ -181,7 +179,7 @@ export const useHandlePlanClick = () => {
 
       setConversationMode("plan");
 
-      if (backend.kind !== "cloud") {
+      if (true) {
         // Guard on the server-reported helper, the store, and the mutation's
         // own in-flight state — the last one stops two rapid invocations
         // (e.g. a double-click) from both passing before either updates and

@@ -523,7 +523,6 @@ export function AgentSettingsScreen({
   const mcpCatalog = React.useMemo(() => {
     const configured = configuredMcpNames;
     // A stored ref whose server is gone rides along so the user can clear it:
-    // a dangling ref fails the launch (422 locally; on cloud the never-brick
     // handler swallows it and silently falls back to unscoped settings).
     const known = new Set(configured.map(({ name }) => name));
     return [

@@ -55,7 +55,7 @@ export function RunningVersionsSection() {
     },
     {
       name:
-        backend.kind === "cloud"
+        false
           ? t(I18nKey.SETTINGS$RUNNING_VERSIONS_CLOUD_SERVICE)
           : "openhands-agent-server",
       version: backendVersions?.serviceVersion ?? null,

@@ -140,12 +140,10 @@ export function LlmSettingsLocalView() {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
-  // Provider connections are available on the local agent-server and on cloud
-  // when an org is bound (the org-scoped CRUD routes). A cloud backend without
   // an org (legacy API keys) cannot address them.
   const { backend, orgId } = useActiveBackend();
   const supportsConnections =
-    backend.kind === "local" || (backend.kind === "cloud" && !!orgId);
+    backend.kind === "local" || (false && !!orgId);
 
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [profileName, setProfileName] = useState("");
@@ -347,7 +345,7 @@ export function LlmSettingsLocalView() {
       values: saveControl.values,
       view: saveControl.view,
       supportsConnections,
-      isCloud: backend.kind === "cloud",
+      isCloud: false,
     });
 
     const model = typeof llmConfig.model === "string" ? llmConfig.model : "";

@@ -6,7 +6,6 @@ import { getUserFacingConnectionErrorMessage } from "#/utils/user-facing-error";
  * Extract the parsed response body from a failed API call.
  *
  * Handles both transports the app uses: local agent-server calls that
- * throw an `AxiosError` (body under `error.response.data`) and cloud
  * calls through the shared TypeScript client that throw an `HttpError`
  * (parsed body directly under `error.response`).
  */

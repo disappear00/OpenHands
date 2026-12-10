@@ -47,7 +47,6 @@ function joinPath(parent: string, child: string): string {
  * is the most reliable absolute, writable anchor the agent-server API
  * currently exposes — `/server_info` doesn't include the process CWD.
  *
- * @param overrides Same shape as `getAgentServerClientOptions` — lets cloud
  *   sandboxes pass a `conversationUrl` + `sessionApiKey` so the lookup goes
  *   to the per-conversation runtime rather than the bundled local backend.
  */

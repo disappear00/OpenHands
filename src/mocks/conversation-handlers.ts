@@ -26,7 +26,6 @@ const CONVERSATION_EVENTS: Record<string, unknown[]> = {
 
 const now = Date.now();
 const PAGINATION_LOCAL_CONVERSATION_ID = "pagination-local";
-const PAGINATION_CLOUD_CONVERSATION_ID = "pagination-cloud";
 const PAGINATION_EVENT_COUNT = 100;
 const PAGINATION_PAGE_DELAY_MS = 500;
 const MOBILE_SAFE_AREA_SHARED_CONVERSATION_ID = "mobile-safe-area";
@@ -52,11 +51,6 @@ type MockConversation = DirectConversationInfo & {
   selected_repository?: string | null;
   selected_branch?: string | null;
   git_provider?: string | null;
-};
-
-type CloudProxyEnvelope = {
-  method?: string;
-  path?: string;
 };
 
 const conversations: MockConversation[] = [
@@ -149,10 +143,6 @@ const paginationEventsByConversation = new Map<string, OpenHandsEvent[]>([
     PAGINATION_LOCAL_CONVERSATION_ID,
     createPaginationEvents("Local pagination message"),
   ],
-  [
-    PAGINATION_CLOUD_CONVERSATION_ID,
-    createPaginationEvents("Cloud pagination message"),
-  ],
 ]);
 
 function createPaginationEvent(
@@ -221,35 +211,6 @@ async function maybeReturnPaginationEvents(
   }
   return searchPaginationEvents(events, searchParams);
 }
-
-function createCloudPaginationConversation(): AppConversation {
-  const createdAt = new Date(now - 6 * 24 * 60 * 60 * 1000).toISOString();
-  const updatedAt = createdAt;
-
-  return {
-    id: PAGINATION_CLOUD_CONVERSATION_ID,
-    created_by_user_id: null,
-    selected_repository: null,
-    selected_branch: null,
-    git_provider: null,
-    title: "Cloud pagination fixture",
-    trigger: null,
-    pr_number: [],
-    llm_model: "openhands/claude-haiku-4-5-20251001",
-    metrics: null,
-    created_at: createdAt,
-    updated_at: updatedAt,
-    execution_status: ExecutionStatus.IDLE,
-    conversation_url: null,
-    session_api_key: null,
-    sandbox_id: null,
-    workspace: { working_dir: "/workspace/project" },
-    public: false,
-    sub_conversation_ids: [],
-  };
-}
-
-const CLOUD_PAGINATION_CONVERSATION = createCloudPaginationConversation();
 
 function createConversationResponse(
   conversation: MockConversation,
@@ -582,84 +543,6 @@ export const CONVERSATION_HANDLERS = [
   http.post("*/api/conversations/:conversationId/run", async () =>
     HttpResponse.json({ success: true }),
   ),
-
-  http.post("*/api/cloud-proxy", async ({ request }) => {
-    const envelope = (await request.json()) as CloudProxyEnvelope;
-    const upstreamPath = envelope.path ?? "/";
-    const upstreamUrl = new URL(upstreamPath, "https://mock-cloud.test");
-
-    if (upstreamUrl.pathname === "/api/v1/app-conversations") {
-      const ids = upstreamUrl.searchParams.getAll("ids");
-      if (ids.length > 0) {
-        return HttpResponse.json(
-          ids.map((id) =>
-            id === PAGINATION_CLOUD_CONVERSATION_ID
-              ? CLOUD_PAGINATION_CONVERSATION
-              : null,
-          ),
-        );
-      }
-    }
-
-    if (upstreamUrl.pathname === "/api/v1/app-conversations/search") {
-      return HttpResponse.json({
-        items: [CLOUD_PAGINATION_CONVERSATION],
-        next_page_id: null,
-      });
-    }
-
-    if (
-      upstreamUrl.pathname ===
-      `/api/v1/conversation/${PAGINATION_CLOUD_CONVERSATION_ID}/events/search`
-    ) {
-      const paginationPage = await maybeReturnPaginationEvents(
-        PAGINATION_CLOUD_CONVERSATION_ID,
-        upstreamUrl.searchParams,
-      );
-      return HttpResponse.json(paginationPage);
-    }
-
-    if (upstreamUrl.pathname === "/api/v1/settings") {
-      return HttpResponse.json({
-        llm_model: "openhands/claude-haiku-4-5-20251001",
-        llm_base_url: "",
-        llm_api_key: null,
-        llm_api_key_set: false,
-        search_api_key_set: false,
-        agent: "CodeActAgent",
-        language: "en",
-        user_consents_to_analytics: false,
-        provider_tokens_set: { github: "" },
-      });
-    }
-
-    if (upstreamUrl.pathname === "/api/keys/current") {
-      return HttpResponse.json({
-        id: "mock-key",
-        name: "Mock key",
-        org_id: "org-1",
-        user_id: "user-1",
-        auth_type: "api_key",
-      });
-    }
-
-    if (upstreamUrl.pathname === "/api/organizations") {
-      return HttpResponse.json({
-        items: [{ id: "org-1", name: "Mock Org", is_personal: true }],
-        current_org_id: "org-1",
-      });
-    }
-
-    if (upstreamUrl.pathname === "/api/organizations/org-1/me") {
-      return HttpResponse.json({ org_id: "org-1", user_id: "org-1" });
-    }
-
-    if (upstreamUrl.pathname === "/api/authenticate") {
-      return HttpResponse.json({ ok: true });
-    }
-
-    return HttpResponse.json({});
-  }),
 
   http.post("*/api/conversations/:conversationId/ask_agent", async () =>
     HttpResponse.json({ response: "Mock agent response" }),

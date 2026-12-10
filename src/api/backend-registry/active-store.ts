@@ -43,7 +43,6 @@ export function isNoBackend(backend: Backend): boolean {
 /**
  * Choose an active backend when there is no valid explicit selection (fresh
  * start, or the selected backend was removed). Most of the GUI speaks the
- * local agent-server protocol, so a cloud or dead-local backend at index 0
  * would leave `getEffectiveLocalBackend()` null and make every local-protocol
  * call throw "No backend is configured" even when a healthy local backend is
  * registered further down the list. Consult the synchronous, persisted health
@@ -78,7 +77,6 @@ function computeSnapshot(
     }
     // If the selection points at a removed backend, fall through to
     // the unselected case below; we also drop the orgId since it only
-    // makes sense in the context of a specific cloud backend.
   }
 
   // @spec BM-003 — Fallback on active backend removal
@@ -110,7 +108,6 @@ function readInitialSelection(backends: Backend[]): BackendSelection | null {
     writeStoredActiveBackend(fromUrl);
     return fromUrl;
   }
-  // The cloud's web app names the org it had selected. Honour it once, then
   // drop it so a reload keeps any org picked here afterwards.
   const handedBack = readLockedCloudOrgFromUrl(backends, search);
   if (handedBack) {
@@ -142,8 +139,6 @@ export function getActiveBackend(): ResolvedActiveBackend {
  *
  * Most of the GUI's services (settings reads/writes, conversation CRUD,
  * skills/MCP/secrets, etc.) speak the local agent-server's protocol —
- * they would fail against a cloud host. Only the active backend is eligible:
- * a cloud selection must not borrow another registered local backend.
  */
 export function getEffectiveLocalBackend(): Backend | null {
   const active = snapshot.active.backend;

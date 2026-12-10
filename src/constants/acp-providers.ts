@@ -106,7 +106,6 @@ export interface ACPProviderConfig {
    * parse this registry without importing React components.
    */
   icon?: ACPProviderIcon;
-  /** Offered only on local backends; Cloud runs a fixed set of providers. */
   local_only?: boolean;
 }
 
@@ -181,7 +180,7 @@ export const ACP_PROVIDERS: ACPProviderConfig[] = Object.entries(
 export function getAcpProvidersForBackend(
   kind: BackendKind,
 ): ACPProviderConfig[] {
-  return kind === "cloud"
+  return false
     ? ACP_PROVIDERS.filter((provider) => !provider.local_only)
     : ACP_PROVIDERS;
 }
@@ -210,7 +209,6 @@ export interface ACPProviderSecretField {
   /** Render as a multi-line textarea rather than a single-line input. Set for
    * file-content credentials the user pastes verbatim (Codex ``auth.json``,
    * Gemini Vertex service-account / ADC JSON) — the ones the SDK materialises
-   * to disk, which a cloud backend can't consume yet (agent-canvas#1016). */
   multiline?: boolean;
   /** i18n key for the one-line helper text under the field. */
   hint_key: I18nKey;
@@ -348,7 +346,6 @@ export function getAcpCredentialConflicts(
  * Vertex AI-safe ``acp_model`` for Gemini.
  *
  * Left unset, gemini-cli falls back to its own internal default — a preview
- * flash model that 404s on Google Cloud projects without preview access. And a
  * ``*-flash`` id is no safer to pin: gemini-cli re-resolves flash ids at
  * generation time to its *current default* flash (software-agent-sdk#3532), so
  * a pinned ``gemini-2.5-flash`` still ran ``gemini-3-flash``. Only a non-flash

@@ -15,12 +15,10 @@ interface ProfilesBodyProps {
   loadError: Error | null;
   profiles: ProfileInfo[];
   active: string | null;
-  /** When false, rows render read-only (no actions menu) — cloud members. */
   canManage: boolean;
   /**
    * Display name per provider-connection id. When non-empty, profiles are
    * grouped under their connection's name so models sharing a provider are
-   * visually clustered. Empty (the default, e.g. a cloud backend with no org
    * bound) renders a flat list identical to before.
    */
   connectionNamesById?: Record<string, string>;

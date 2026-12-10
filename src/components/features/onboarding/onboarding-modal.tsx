@@ -31,7 +31,6 @@ import { SayHelloStep } from "./steps/say-hello-step";
  *
  * State is tracked as a phase (not a numeric step) so that the slide
  * indices renumbering when ``skipBackendStep`` flips — e.g. a returning
- * Cloud user finishes the backend slide and the carousel collapses from
  * 4 slides to 3 — cannot accidentally drag the user from "agent" onto
  * the slide that used to live at the agent index ("setup"). See the
  * regression test `onboarding-modal` covering this transition.

@@ -9,10 +9,8 @@ import {
   fetchVerifiedModelsByProvider,
 } from "./use-verified-models";
 
-// Cloud backends paginate `/api/v1/config/providers/search` with a default
 // page size smaller than the provider list (~150 entries from litellm), so a
 // single-page fetch silently drops everything past the cut. Cap the walk
-// in case the cursor ever drifts (e.g. the cloud service returns an unstable
 // `next_page_id` that loops back).
 const MAX_PAGINATION_DEPTH = 10;
 
@@ -37,7 +35,6 @@ async function fetchAllProviders(
     return page.items;
   }
 
-  // Cycle guard: the cloud backend is out of our control — if `next_page_id`
   // repeats, refuse to hang the settings page. Mirrors `use-search-subdirs`.
   if (seenPageIds.has(page.next_page_id)) {
     throw new Error(
@@ -77,7 +74,6 @@ export const useSearchProviders = () => {
         staleTime: VERIFIED_MODELS_STALE_TIME,
       });
       // The local backend returns a single page with `next_page_id: null`
-      // so this loop is a no-op there; on the cloud backend it walks the
       // cursor to exhaustion.
       return fetchAllProviders(verifiedByProvider, null, new Set(), 0);
     },

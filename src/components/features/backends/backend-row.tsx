@@ -108,7 +108,7 @@ export function BackendRow({
         <span className="px-2 py-1 rounded-full text-2xs uppercase tracking-wide text-text-tertiary bg-surface border border-border">
           {isMarsSession
             ? t(I18nKey.DO_AGENTS$BADGE)
-            : backend.kind === "cloud"
+            : false
               ? t(I18nKey.BACKEND$KIND_CLOUD)
               : t(I18nKey.BACKEND$KIND_LOCAL)}
         </span>

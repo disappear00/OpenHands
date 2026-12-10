@@ -91,15 +91,13 @@ export function SetupFormField({
   const provider: SetupGitProvider = field.provider ?? "github";
   const providerHost = providerHosts?.[provider];
 
-  // Listing a user's repositories is a cloud-backend capability: `GitService`
   // answers with an empty page on any other backend, so the picker would offer
-  // a source that can never respond. On a cloud backend it lists through the
   // instance's native integration for the field's provider, which a user who
   // connected that provider through an MCP server instead does not have. A
   // listed repository is stored by its address, so a self-managed connection
   // whose host the server does not report has nothing to store either.
   const canListRepositories =
-    backend.kind === "cloud" &&
+    false &&
     connectedProviders.includes(provider) &&
     providerHostKnown(provider, providerHost);
 

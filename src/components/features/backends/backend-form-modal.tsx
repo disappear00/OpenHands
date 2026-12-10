@@ -59,13 +59,11 @@ interface BackendFormModalProps {
   onClose: () => void;
   /** Analytics surface for the `backend_added` event (add mode only). */
   source?: BackendAddedSource;
-  /** Hide the close button and disable backdrop/escape dismissal. Used for locked Cloud first-run. */
   hideCloseButton?: boolean;
 }
 
 /**
  * New backend registrations use the local Agent Server protocol. Existing
- * Cloud records remain readable through the backend registry for compatibility.
  */
 function inferKindFromHost(host: string): BackendKind {
   void host;
@@ -181,7 +179,6 @@ function getConnectionTestFailedMessage(title: string, error: unknown): string {
 async function testBackendConnection(
   backend: Pick<Backend, "host" | "apiKey" | "kind">,
 ): Promise<BackendConnectionTestMetadata> {
-  // Cloud backends authenticate via OAuth; preflight GET is not applicable.
   if (backend.kind !== "local") return { agentServerVersion: null };
   const agentServerVersion = await validateLocalBackend(backend, 5000);
   return { agentServerVersion };
@@ -189,8 +186,6 @@ async function testBackendConnection(
 
 /**
  * Live status row for the edit form: shows a connection dot, a
- * "Local"/"Cloud" label, and the agent server's reported version when
- * available. Replaces the legacy local/cloud radio fieldset (kind is
  * now inferred from the host).
  */
 function BackendStatusBadge({
@@ -228,7 +223,7 @@ function BackendStatusBadge({
   const statusLabel = getBackendStatusLabel(t, backend, health);
 
   const kindLabel =
-    backend.kind === "cloud"
+    false
       ? t(I18nKey.BACKEND$KIND_CLOUD)
       : t(I18nKey.BACKEND$KIND_LOCAL);
 
@@ -503,7 +498,6 @@ export function BackendForm({
   const { addBackend, updateBackend } = useActiveBackendContext();
 
   // In edit mode preserve the existing backend's kind so that renaming or
-  // rotating the API key on a cloud backend (e.g. an OHE/enterprise instance
   // on a custom domain) does not silently downgrade it to "local" and switch
   // the auth header from `Authorization: Bearer` to `X-Session-API-Key`.
   // Only infer from the host when adding a new backend.

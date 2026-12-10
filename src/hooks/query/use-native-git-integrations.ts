@@ -13,7 +13,6 @@ export function isNativeGitCandidate(entryId: string): boolean {
   return Object.hasOwn(NATIVE_PROVIDER_BY_ENTRY_ID, entryId);
 }
 
-/** Local Agent Server does not expose Cloud-native integrations. */
 export function useNativeGitIntegrations() {
   const { providers: connectedProviders } = useUserProviders();
   const getNativeIntegration = useCallback(

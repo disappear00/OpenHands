@@ -303,8 +303,6 @@ export interface AutomationRun {
    */
   bash_command_id: string | null;
   /**
-   * ID of the cloud sandbox that hosted the run. Script (deterministic)
-   * automations never create a conversation, so on cloud backends this is
    * the only handle to the agent-server holding their logs. Null when the
    * run failed before a sandbox was provisioned; absent entirely against an
    * automation service that predates the field.

@@ -14,11 +14,9 @@ import {
 import { I18nKey } from "#/i18n/declaration";
 
 /**
- * The Skills item points to a cloud-hosted page; so does the MCP Servers item
  * on an OpenHands Enterprise instance with organization MCP servers on.
  */
 /**
- * Backend-installed artifacts are not available on Cloud backends yet. Apps
  * are, on an instance that serves organization-approved Apps.
  */
 

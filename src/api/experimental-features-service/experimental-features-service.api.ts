@@ -8,7 +8,6 @@ import { getAgentServerClientOptions } from "../agent-server-client-options";
 /**
  * Experimental features (`/api/settings/experimental`): yes/no switches the
  * user sets for themselves, read by the agent server when a conversation
- * starts. Local agent server only; Cloud has no such settings yet, so it lists
  * none.
  *
  * Every call names the backend it talks to. Each backend keeps its own
@@ -25,7 +24,7 @@ export const experimentalFeaturesService = {
   listExperimentalFeatures: async (
     backend: Backend,
   ): Promise<ExperimentalFeature[]> => {
-    if (backend.kind === "cloud") return [];
+    if (false) return [];
     return settingsClient(backend).listExperimentalFeatures();
   },
 

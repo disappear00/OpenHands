@@ -21,12 +21,10 @@ export interface AcpCredentialForm {
   conflicts: Array<[string, string]>;
   /** Whether a credential (a ``secret`` field — API key, OAuth token, or
    * file-content blob) is already saved on the backend for this provider. This
-   * is the backend-truthful auth signal that works on Docker/cloud, where the
    * host-login probe can't run (agent-canvas#1244). A non-credential field (a
    * base URL or GCP scalar) being set does not count. */
   credentialsConfigured: boolean;
   /** Whether the active backend can materialise file-content (``multiline``)
-   * credentials to disk. False on cloud (agent-canvas#1016), where such a
    * credential would be orphaned. */
   consumesFileCredentials: boolean;
   /** At least one field has a non-blank typed value. */
@@ -56,10 +54,7 @@ export function useAcpCredentialForm(
   );
   const [values, setValues] = React.useState<Record<string, string>>({});
 
-  // Both local and cloud agent-servers materialise file-content credentials
   // (Codex auth.json, Gemini Vertex SA) via the SDK's acp_file_secrets: locally
-  // from the user's machine, on cloud from the per-user encrypted secret store
-  // routed through agent_context.secrets at conversation start (the cloud
   // backend pins an SDK that materialises reserved file secrets). So a pasted
   // file blob is consumable on every supported backend.
   const consumesFileCredentials = true;

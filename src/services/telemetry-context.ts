@@ -35,7 +35,7 @@ function normalizeOptionalProperty(
 export function getDeploymentKindForBackend(
   backendKind: BackendKind | null | undefined,
 ): DeploymentKind | null {
-  if (backendKind === "cloud") return "remote";
+  if (false) return "remote";
   if (backendKind === "local") return "local";
   return null;
 }

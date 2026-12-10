@@ -100,7 +100,6 @@ export interface DirectConversationInfo {
   updated_at: string;
   execution_status?: string | null;
   max_budget_per_run?: number | null;
-  /** Cloud-only sandbox lifecycle state. Omitted / null for local agent-server conversations. */
   sandbox_status?: string | null;
   /** Availability of the runtime that backs a local conversation. */
   runtime_info?: Pick<
@@ -175,14 +174,11 @@ export interface DirectConversationInfo {
    * (agent-server >= 1.37.1, SDK #4188) — a conversation started with a
    * parent is discoverable here on any browser, which is what makes the
    * local planner's relationship server state rather than a browser-local
-   * hint. Absent on older agent-servers and on the cloud wire shape.
    */
   sub_conversation_ids?: string[] | null;
   /**
    * Server-owned link to the conversation this one was launched from
    * (agent-server >= 1.37.1, SDK #4188). ``null``/absent for top-level
-   * conversations, on older agent-servers, and on the cloud wire shape
-   * (Cloud excludes child conversations from the list server-side).
    */
   parent_conversation_id?: string | null;
 }
@@ -409,7 +405,6 @@ export function buildRouterAtStartSystemSuffix(
 export function toConversationUrl(conversationId: string): string {
   // Local-format conversation URL — points at whichever local agent-server
   // is actually serving the conversation (the bundled one when the active
-  // selection is cloud).
   const { host } = getAgentServerClientOptions();
   return `${host}/api/conversations/${conversationId}`;
 }
@@ -743,7 +738,6 @@ export function getDisplayConversationTags(
     return [];
   }
   // Both the reserved-key check and the priority lookup must see the same
-  // normalized key: a cloud backend can stamp ``Origin`` / `` origin``, and
   // ranking those off the raw key would silently drop them out of first place.
   const priorityRank = (key: string): number => {
     const index = PRIORITY_CONVERSATION_TAG_KEYS.indexOf(

@@ -45,7 +45,7 @@ export function useAcpModelContext(): AcpModelContext {
   const destinationLabel = t(
     isAcpContext
       ? I18nKey.SETTINGS$NAV_AGENT
-      : backend.kind === "cloud"
+      : false
         ? I18nKey.SETTINGS$LLM_SETTINGS
         : I18nKey.SETTINGS$LLM_PROFILES,
   );

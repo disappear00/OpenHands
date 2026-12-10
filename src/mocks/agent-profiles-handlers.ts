@@ -149,7 +149,6 @@ const MOCK_TOOL_CATALOG: ToolCatalogEntry[] = [
 
 /**
  * Mock handlers for the agent-server `/api/agent-profiles` endpoints (the same
- * contract consumed by `AgentProfilesService` and the cloud proxy).
  *
  * Routes mirror `agent_profiles_router.py` in the agent-server. MSW anchors its
  * path matcher, so the list route never claims the `:name` routes below and no

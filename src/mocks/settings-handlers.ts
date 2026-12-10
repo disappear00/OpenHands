@@ -193,7 +193,6 @@ const MOCK_AGENT_SETTINGS_SCHEMA: NonNullable<
           required: false,
         },
         // Rendered as a full-width row (see FIELD_FULL_WIDTH_KEYS) below the
-        // two critical-prominence toggles so the input + OpenHands Cloud help
         // link have room to breathe.
         {
           key: "verification.critic_api_key",
@@ -1047,8 +1046,6 @@ export const SETTINGS_HANDLERS = [
     return HttpResponse.json(config);
   }),
 
-  // Built-in integration connection lookups of a cloud instance; the default
-  // user has linked neither Slack nor a Jira Cloud workspace (Jira answers
   // 404 for "no link").
   http.get("*/slack/status", () => HttpResponse.json({ connected: false })),
 

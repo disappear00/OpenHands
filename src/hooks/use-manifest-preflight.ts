@@ -24,7 +24,6 @@ const NOT_IMPLEMENTED_STATUSES = [404, 501];
 
 /**
  * Whether a failed preflight means "this deployment does not implement it".
- * Local calls throw an `AxiosError` and cloud calls throw the shared client's
  * `HttpError`, so both shapes are read.
  */
 function isPreflightUnimplemented(error: unknown): boolean {

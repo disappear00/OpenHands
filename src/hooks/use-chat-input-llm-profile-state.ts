@@ -129,7 +129,6 @@ export interface ChatInputLlmProfileState {
   isLoading: boolean;
   isSwitching: boolean;
   /**
-   * Whether picking a profile here would actually land. False on a cloud
    * start-task route; the surfaces still name the active profile, they just
    * drop the selectable rows.
    */
@@ -138,7 +137,6 @@ export interface ChatInputLlmProfileState {
    * Switch the LLM profile: live via `/switch_profile` inside a conversation.
    * On the home page it becomes the active agent profile's LLM, which for a
    * local `default` means activating it (see {@link useSwitchLlmProfile}). A
-   * cloud member's home pick is held for the next home launch instead.
    */
   selectProfile: (profileName: string) => void;
 }
@@ -155,7 +153,6 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const { data: conversation, isFetching: isConversationFetching } =
     useActiveConversation();
   const { backend, orgId } = useActiveBackend();
-  // A cloud `task-…` route has no real conversation id yet, so the
   // per-conversation /switch_profile would 404 and there is no runtime profile
   // store to read. Keep it on the launch/global profile list.
   const isTaskRoute = conversationId?.startsWith("task-") ?? false;
@@ -315,7 +312,6 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   // fetch is not in flight.
   const conversationModelConfirmed =
     conversationModel !== null && !isConversationFetching;
-  // A cloud member's home pick names the profile the home launch (and its
   // start-task route) runs, until that profile is gone.
   const homePick =
     (!conversationId || isTaskRoute) &&
@@ -355,7 +351,6 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   //      browser stamp whose model disagrees with backend llm_model falls through
   //      to model matching.
   //   3. Profile whose model matches the running llm_model.
-  //   4. Before the first message, a cloud member's home pick, else the
   //      active agent profile's own LLM, which the launch runs, else the
   //      user-level active_profile.
   const stampedProfile = conversation?.active_profile ?? null;
@@ -478,7 +473,6 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
         // other backends/orgs.
         markHomeModelPick(backend.id, orgId);
         // A home pick edits the org's agent profile or activates the LLM
-        // profile org-wide, both of which a cloud member can only 403 on.
         // Hold a member's pick for the next home launch (sent as
         // `llm_profile`).
         if (!canManageOrgProfiles) {

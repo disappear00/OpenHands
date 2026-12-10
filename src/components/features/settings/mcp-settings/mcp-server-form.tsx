@@ -40,7 +40,6 @@ interface MCPServerFormProps {
   isTestPending?: boolean;
   testMessage?: TestMessage | null;
   /**
-   * Hide the Test button while the form describes a stdio server. Cloud
    * backends can only probe remote servers; the type is live form state in
    * add mode, so the form owns this decision.
    */

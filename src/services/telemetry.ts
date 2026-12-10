@@ -150,7 +150,6 @@ interface TelemetryIdentity {
   properties: Record<string, unknown>;
 }
 
-// undefined means that Cloud identity has not resolved yet; null means that it
 // resolved without a user. This distinction prevents startup from resetting a
 // persisted identity while the current account is still loading.
 let desiredTelemetryIdentity: TelemetryIdentity | null | undefined;
@@ -605,7 +604,6 @@ export async function setTelemetryConsent(
 }
 
 /**
- * Declare the current Cloud identity. The telemetry service applies it only
  * after consent and owns all reset/account-switch semantics.
  */
 export async function setTelemetryIdentity(

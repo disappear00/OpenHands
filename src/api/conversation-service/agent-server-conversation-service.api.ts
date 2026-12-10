@@ -528,18 +528,14 @@ export interface CreateConversationOptions {
   agentType?: "default" | "plan";
   sandboxId?: string;
   // The saved AgentProfile the server builds the agent from (#3727). Required
-  // on local; cloud without one launches the org's default (OpenHands #15060).
   agentProfileId?: string;
   agentProfileKind?: AgentKind;
   /**
-   * Cloud only: whether the first message should be routed through the
    * active Model Router. The local path reads the toggle from its own
    * settings fetch. Threaded in by the caller from the warmed settings query
-   * to avoid a settings round-trip on the cloud hot path.
    */
   runRouterAtConversationStart?: boolean;
   /**
-   * Cloud only: whether a Model Router meta-profile is currently active. The
    * route-at-start suffix is only emitted when this is true AND
    * ``runRouterAtConversationStart`` is on — without an active meta-profile
    * the agent-server does not attach ``route_task_to_model``, so the
@@ -564,7 +560,6 @@ export interface CreateConversationOptions {
   agentLlmProfileRef?: string | null;
   /** Local only: run the agent profile with this LLM profile instead of its own. */
   agentLlmProfileOverride?: string;
-  /** Cloud only: run this conversation on the named LLM profile (`llm_profile`). */
   llmProfile?: string;
 }
 
@@ -869,8 +864,6 @@ class AgentServerConversationService {
     conversationUrl: string | null | undefined,
     sessionApiKey?: string | null,
   ): Promise<GetVSCodeUrlResponse> {
-    // Local-only path. Cloud conversations read the VSCode URL straight
-    // from the cloud-computed `sandbox.exposed_urls` (see
     // `useUnifiedVSCodeUrl`); the runtime's own
     // `/api/vscode/url` only knows its internal `localhost:8001`, which
     // the user's browser can't reach.
@@ -994,7 +987,6 @@ class AgentServerConversationService {
 
   /**
    * Hooks of the workspace a local conversation runs in, re-read on each call
-   * so the dialog's Refresh picks up `.openhands/hooks.json` edits. Cloud has
    * no per-conversation hooks route, so it keeps an empty list.
    */
   static async getHooks(conversationId: string): Promise<GetHooksResponse> {
@@ -1137,7 +1129,6 @@ class AgentServerConversationService {
    * Replaces the conversation's complete server-side tag map (the local
    * agent-server PATCH is replace-all, so callers must merge user edits with
    * any reserved/internal keys before calling). Mirrors
-   * `updateConversationTitle`; local agent-server conversations only — Cloud
    * callers go through {@link updateConversationTagFlags} or
    * {@link replaceConversationTags}, which use the app-server's merge patch
    * instead.
@@ -1160,7 +1151,6 @@ class AgentServerConversationService {
   /**
    * Replaces the tag map `currentTags` with `nextTags` on either backend. The
    * local agent-server receives `nextTags` (its PATCH is replace-all). The
-   * Cloud app-server's PATCH is a merge patch that rejects server-managed keys
    * even when unchanged, so it receives only the keys that differ: their new
    * value, or `null` for a key `nextTags` drops.
    */
@@ -1177,7 +1167,6 @@ class AgentServerConversationService {
    * (e.g. `pinned` / `archived`; see `conversation-tag-flags.ts`). Works on
    * both backends: the local agent-server receives the complete replacement
    * map derived from `currentTags` (its PATCH is replace-all), while the
-   * Cloud app-server receives a merge patch that sets enabled keys and
    * deletes disabled ones, leaving every other tag untouched.
    */
   static async updateConversationTagFlags(
@@ -1250,7 +1239,6 @@ class AgentServerConversationService {
    * agent-server side and avoids direct client round-trips through /switch_llm.
    *
    * Without a conversationId (home page), this still activates the profile
-   * globally so the next conversation starts with it. Cloud conversation
    * switches go through the conversation runtime so scoped profiles added after
    * launch are visible to the router.
    */

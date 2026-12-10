@@ -64,9 +64,7 @@ function getManagementClient(): PluginsManagementClient {
  * catalog from install actions.
  *
  * Local backend only for now (per Appendix C Q5): installed plugins live on the
- * local agent-server's `~/.openhands/plugins/installed/`. A cloud backend has no
  * per-user installed store yet, so reads return an empty list and mutating
- * actions throw (the UI also disables them on cloud).
  */
 class PluginsManagementService {
   static async listInstalledPlugins(): Promise<InstalledPluginInfo[]> {

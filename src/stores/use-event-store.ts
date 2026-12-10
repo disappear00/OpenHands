@@ -183,7 +183,6 @@ export const useEventStore = create<EventState>()((set) => ({
   addEvent: (event: OHEvent) => set((state) => applyAddEvent(state, event)),
   addEvents: (incoming: OHEvent[], history?: HistoryPage) =>
     set((state) => {
-      // A refreshed tail can update the initial frontier (including Cloud's
       // early persisted page). Once backfilling starts, keep its continuation
       // across tail refetches and remounts until this conversation is cleared.
       const historyPagination =

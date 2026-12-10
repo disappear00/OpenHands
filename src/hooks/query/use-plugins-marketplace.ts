@@ -5,7 +5,6 @@ import { PLUGINS_QUERY_KEYS } from "./query-keys";
 
 /**
  * Query hook for the dynamic plugins marketplace catalog. The catalog is global
- * (not project-scoped), and currently local-backend only — a cloud backend
  * yields an empty list. Mirrors `useSkills`.
  */
 export const usePluginsMarketplace = () => {

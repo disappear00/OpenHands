@@ -97,14 +97,6 @@ export const openAdvancedOptions = async (
   await user.click(screen.getByTestId("advanced-options-row"));
 };
 
-export const cloudBackend: Backend = {
-  id: "cloud-prod",
-  name: "Production",
-  host: "https://app.all-hands.dev",
-  apiKey: "bearer-key",
-  kind: "cloud",
-};
-
 export const mockConversations: AppConversation[] = [
   createMockConversation({ id: "1", title: "Conversation 1" }),
   createMockConversation({ id: "2", title: "Conversation 2" }),

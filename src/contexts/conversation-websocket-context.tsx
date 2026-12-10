@@ -99,7 +99,6 @@ export type WebSocketConnectionState =
   "CONNECTING" | "OPEN" | "CLOSED" | "CLOSING";
 
 /**
- * A message submitted while its cloud conversation had no runtime URL yet
  * (sandbox PAUSED/STARTING). Held until that conversation's socket opens.
  */
 interface HeldMessage {
@@ -559,7 +558,6 @@ export function ConversationWebSocketProvider({
       hasMore: visibleHistory.hasMore,
     });
 
-    // The first user message of a cloud start-task conversation is persisted
     // server-side and reaches us via this REST preload, not over the WebSocket
     // (which subscribes with resend_mode='since' after the latest preloaded
     // timestamp). Consume any matching optimistic "Sending…" bubble here too —
@@ -1444,7 +1442,6 @@ export function ConversationWebSocketProvider({
     disconnect: disconnectPlanning,
   } = useWebSocket(planningAgentWsUrl || "", planningWebsocketOptions);
 
-  // Messages submitted on a cloud backend while the target conversation has
   // no runtime URL (sandbox PAUSED/STARTING) have nowhere to go: the V1 agent
   // server only exists once the sandbox is RUNNING. Hold them per target
   // conversation and send them when that conversation's socket opens. The
@@ -1571,7 +1568,6 @@ export function ConversationWebSocketProvider({
   });
 
   // V1 send message function via WebSocket.
-  // When the socket is not connected: on a cloud backend whose runtime has
   // no URL yet, hold the message until the socket opens; otherwise post it
   // straight to the runtime.
   const sendMessage = useCallback(
@@ -1605,7 +1601,6 @@ export function ConversationWebSocketProvider({
           throw error;
         }
 
-        // Runtime coordinates for the target. A cloud runtime only has a URL
         // (and session key) while its sandbox is RUNNING.
         const planningAgentConversation = subConversations?.[0];
         const runtimeUrl =

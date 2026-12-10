@@ -13,26 +13,20 @@ import type {
 } from "./event-service.types";
 
 /**
- * Cloud-mode REST calls are split between two upstream hosts (matching
- * OpenHands' cloud frontend):
  *
- *   - **App API** (`backend.host`, default in `callCloudProxy`):
  *     event *history* (`/api/v1/conversation/{id}/events/search`).
- *     Persisted by the cloud backend — survives the runtime sandbox.
  *
  *   - **Runtime sandbox** (extracted from `conversation.conversation_url`):
  *     live runtime endpoints like `/api/conversations/{id}/events/count`
  *     and `/api/conversations/{id}/events/respond_to_confirmation`. Auth on
  *     these endpoints is `X-Session-API-Key`, not `Authorization: Bearer`.
  *
- * App API calls go directly to the cloud backend with bearer auth. Runtime
  * sandbox calls go **directly** to the per-conversation runtime host from the
  * browser — the runtime's CORS allowlist
  * (`OH_ALLOW_CORS_ORIGINS`, set to the Canvas origin in saas-deploy) permits
  * the cross-origin call, and the `X-Session-API-Key` preflight passes.
  *
  * Local mode targets the conversation's host directly via typed client
- * classes — the same path cloud mode now uses.
  */
 class EventService {
   static async respondToConfirmation(

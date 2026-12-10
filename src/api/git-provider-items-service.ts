@@ -26,7 +26,6 @@ const LIST_LIMIT = 30;
 async function resolveProviderToken(
   provider: Provider,
 ): Promise<string | null> {
-  // Cloud backends keep provider tokens server-side; browser-side secret
   // lookup is only meaningful for the local agent-server secrets store.
   if (getActiveBackend().backend.kind !== "local") {
     return null;

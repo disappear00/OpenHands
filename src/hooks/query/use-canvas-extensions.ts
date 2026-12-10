@@ -6,9 +6,7 @@ import { CANVAS_EXTENSIONS_QUERY_KEYS } from "#/hooks/query/query-keys";
 
 /**
  * Whether the active backend serves Apps. A local Agent Server owns its own
- * Apps. A cloud backend serves the Apps approved for the selected organization,
  * and only when the instance turns them on (`enable_canvas_apps`).
- * `isLoading` is true until a cloud instance has answered.
  */
 export function useCanvasExtensionsSupported() {
   const { backend } = useActiveBackend();

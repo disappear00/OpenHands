@@ -10,7 +10,6 @@ import { isMissingSandboxStatus } from "#/utils/conversation-archive-status";
 interface ConversationStatusDotProps {
   executionStatus: ExecutionStatus | null | undefined;
   /**
-   * Cloud-only sandbox lifecycle status. When provided, MISSING and ERROR
    * override the execution-status visual so the dot reflects the sandbox
    * state rather than the last agent execution state.
    */

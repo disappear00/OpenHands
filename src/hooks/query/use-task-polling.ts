@@ -206,7 +206,6 @@ export const useTaskPollingController = () => {
     storeTaskPlugins(task, appConversationId);
 
     // The create mutation invalidated the conversation list before the
-    // conversation row existed (cloud returns the start task first). The row
     // is persisted by the time the task is READY, so refetch now so the
     // sidebar shows the new conversation without waiting for the 30s poll.
     queryClient.invalidateQueries({ queryKey: ["user", "conversations"] });

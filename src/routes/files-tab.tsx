@@ -124,7 +124,6 @@ function FilesTab() {
   const bumpWorkspaceMutationCounter = useWorkspaceMutationCounter(
     (state) => state.bump,
   );
-  // Cloud backends return the file as a `data:` URL, which browsers refuse to
   // open as a top-level page. Open the decoded text from a same-origin blob
   // instead, typed `text/plain` so an HTML or SVG file shows its source rather
   // than running script in the canvas origin.
@@ -152,7 +151,6 @@ function FilesTab() {
         mutationCounter,
       );
   const download = useDownloadWorkspaceFile();
-  // Cloud backends hand the file back as UTF-8 text, so a Cloud file without
   // decoded text (image, PDF, binary) can't be saved faithfully until
   // OHE-3631 lands: offer no download for it, like the new-window link.
   const downloadableFile =

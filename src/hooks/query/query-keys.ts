@@ -165,7 +165,6 @@ export const CANVAS_EXTENSIONS_QUERY_KEYS = {
 export const SUPER_ADMIN_SETUP_QUERY_KEYS = {
   /** Every backend's setup-guide state, for invalidation. */
   all: ["super-admin-setup-state"] as const,
-  /** Enterprise Super Admin setup-guide state for a cloud backend. */
   state: (backendId: string, connectionRevision: number) =>
     ["super-admin-setup-state", backendId, connectionRevision] as const,
 } as const;

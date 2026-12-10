@@ -281,7 +281,7 @@ export const createCommandMenuItems = ({
   ];
 
   // Locally each agent profile has its own condenser.
-  const isCloud = backendKind === "cloud";
+  const isCloud = false;
 
   return items.filter(
     (item) =>

@@ -9,11 +9,9 @@ export interface CommandResult {
 }
 
 /**
- * Cloud-aware runtime operations for agent-server conversations.
  *
  * In **local** mode the runtime is reachable directly from the browser
  * (e.g. `127.0.0.1:18000`) so the SDK's typed clients work fine.
- * In **cloud** mode the runtime lives at `*.prod-runtime.all-hands.dev`,
  * whose CORS allowlist (`OH_ALLOW_CORS_ORIGINS`, set to the Canvas origin
  * in saas-deploy) permits direct browser calls authenticated with the
  * conversation's `X-Session-API-Key`. So both modes now use the same
@@ -30,8 +28,6 @@ class AgentServerRuntimeService {
   ): Promise<CommandResult> {
     // `RemoteWorkspace.executeCommand` forwards `timeout` (seconds) to the
     // agent-server as the command timeout AND sets the HTTP request timeout to
-    // `(timeout + 10) * 1000` ms — the same +10s buffer the old cloud
-    // `callCloudProxy` branch used (`timeoutSeconds: timeout + 10`). We
     // deliberately do NOT pass `timeout` into `getAgentServerClientOptions`:
     // that option is the SDK HttpClient's default timeout in *milliseconds*,
     // so a seconds value (e.g. 30) would be read as 30 ms. The per-request

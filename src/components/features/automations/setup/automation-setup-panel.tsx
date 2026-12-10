@@ -801,11 +801,10 @@ export function AutomationSetupPanel({
   const serviceAccounts = useServiceAccounts().data;
   const { backend, orgId } = useActiveBackend();
   const { userId, canManage } = useAutomationPermissions();
-  // There is someone to hide an automation from only in a cloud team
   // workspace (a personal one's org id is the user id), and only a service
   // that advertises the feature stores a visibility.
   const visibilitySupported =
-    backend.kind === "cloud" &&
+    false &&
     !!orgId &&
     !!userId &&
     orgId !== userId &&

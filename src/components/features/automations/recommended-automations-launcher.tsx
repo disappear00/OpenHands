@@ -172,7 +172,7 @@ export function RecommendedAutomationsLauncher({
   // natively may still have one set up through an MCP server or a saved token
   // secret; the secrets list says which.
   const isSelfHostedCloud =
-    activeBackend.backend.kind === "cloud" && deploymentMode === "self_hosted";
+    false && deploymentMode === "self_hosted";
   const { data: secrets, isLoading: isSecretsLoading } = useSearchSecrets({
     enabled: isSelfHostedCloud,
   });
@@ -313,7 +313,6 @@ export function RecommendedAutomationsLauncher({
   };
 
   // Whether the current user has connected the built-in integration. Linear
-  // has no connection lookup on the cloud backend, so it is never known to be
   // connected and the modal keeps offering to connect it.
   const isBuiltInIntegrationConnected = (entryId: string) => {
     if (entryId === "slack") return isSlackConnected;
@@ -323,7 +322,6 @@ export function RecommendedAutomationsLauncher({
   };
 
   // The built-in integration that already gives the user this automation's
-  // 'Issue to PR' workflow, when the cloud instance has it enabled.
   const getBuiltInIntegration = (automation: RecommendedAutomation) => {
     const entryId = BUILT_IN_INTEGRATION_ID_BY_AUTOMATION_ID[automation.id];
     if (!entryId || !isBuiltInIntegrationEnabled(entryId)) return null;
@@ -366,8 +364,6 @@ export function RecommendedAutomationsLauncher({
     }
 
     // GitHub/Slack responders poll continuously; let the user choose where the
-    // responder runs before committing to the local setup flow. On a cloud
-    // backend the responder already runs in the cloud, so there is no choice.
     if (
       activeBackend.backend.kind === "local" &&
       isResponderAutomation(automation)
@@ -506,7 +502,6 @@ export function RecommendedAutomationsLauncher({
 
   if (isRail && isAutomationsLoading) return null;
 
-  // Which integrations a card still needs depends on what the cloud instance
   // connects natively; a card shown before that is known could be launched
   // with the wrong install queue. On a self-hosted instance the saved secrets
   // decide the same way whether a git provider counts as set up.

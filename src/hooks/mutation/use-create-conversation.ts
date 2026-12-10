@@ -43,7 +43,6 @@ export interface CreateConversationVariables {
   plugins?: PluginSpec[];
   workingDir?: string;
   workspaceMode?: WorkspaceMode;
-  // Cloud only: start inside this existing sandbox instead of provisioning
   // one (the sidebar's "New Conversation in Sandbox"). Local backends have no
   // sandboxes, and the local launch path ignores it.
   sandboxId?: string;
@@ -51,7 +50,6 @@ export interface CreateConversationVariables {
   // active AgentProfile (if any) is used so home-composed conversations
   // launch from the user's selected profile (#3727).
   agentProfileId?: string;
-  // Cloud: run on this LLM profile (a member's home pick) without activating it.
   llmProfile?: string;
   // Home launcher only: a home-page LLM profile pick was made before the first
   // message, so suppress "Run on first message" routing for this single launch.
@@ -91,11 +89,9 @@ export const useCreateConversation = ({
   useLlmProfiles();
   useAgentProfiles();
   // Read the "Run on first message" toggle from the warmed settings
-  // query so the cloud path can stamp the router instruction without a
   // settings round-trip at conversation creation. The local path reads the
   // toggle from its own settings fetch inside the encrypted-settings builder.
   const { data: settings } = useSettings();
-  // The active meta-profile gates the suffix on the cloud path: with no
   // active router the agent-server does not attach `route_task_to_model`, so
   // emitting the instruction would tell the agent to call a tool it lacks.
   const { data: metaProfiles } = useMetaProfiles();
@@ -125,13 +121,12 @@ export const useCreateConversation = ({
       } = variables;
 
       // The active AgentProfile is the default launch profile for new
-      // conversations (#3727), on both local and cloud.
       const conversation = await launchConversation(
         {
           queryClient,
           backendId: backend.id,
           orgId,
-          isCloud: backend.kind === "cloud",
+          isCloud: false,
           agentProfileId,
         },
         {
@@ -157,7 +152,6 @@ export const useCreateConversation = ({
           agentType,
           ...(llmProfile ? { llmProfile } : {}),
           ...(sandboxId ? { sandboxId } : {}),
-          // Cloud only; a local launch reads the toggle itself and gates it
           // on the launched profile's router. Only stamped when on, so the
           // e2e snapshot tests that assert the exact createConversation
           // payload stay stable. The active meta-profile gates the suffix:
@@ -178,7 +172,6 @@ export const useCreateConversation = ({
         },
       );
 
-      // Cloud conversations have no app_conversation_id until the sandbox is
       // READY.
       const localConversationId = conversation.app_conversation_id;
       // Snapshot the conversation's plugins into client-side metadata so the
@@ -224,8 +217,6 @@ export const useCreateConversation = ({
         });
       }
 
-      // OpenHands cloud pattern: when the start task isn't immediately
-      // READY (cloud sandbox is still provisioning),
       // app_conversation_id is null. We return a `task-{id}` URL so the
       // conversation route's useTaskPolling can drive it to READY and
       // then redirect to the real `/conversations/{app_conversation_id}`.
@@ -267,7 +258,6 @@ export const useCreateConversation = ({
       queryClient.invalidateQueries({
         queryKey: ["user", "conversations"],
       });
-      // The cloud path returns a start task (no app_conversation_id
       // yet); the sidebar surfaces those via `useStartTasks` which doesn't
       // poll, so invalidate it explicitly so the in-flight task shows up
       // in the conversation list immediately.

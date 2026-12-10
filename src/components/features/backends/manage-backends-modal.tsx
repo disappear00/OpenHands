@@ -44,7 +44,6 @@ interface PendingRemoval {
 
 /**
  * Resolve the connected organization label for a backend row, mirroring the
- * per-org labelling used by the backend selector. Cloud API keys are bound to
  * a single org (legacy keys may expose several, joined here); local backends
  * and unresolved/errored lookups yield no label.
  */

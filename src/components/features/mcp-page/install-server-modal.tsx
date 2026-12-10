@@ -209,11 +209,9 @@ export function InstallServerModal({
   const [isFinalizingInstall, setIsFinalizingInstall] = React.useState(false);
   const [isAuthorizingOAuth, setIsAuthorizingOAuth] = React.useState(false);
   const template = option?.transport;
-  // stdio servers on cloud backends get a synthetic test success (they only
   // run inside the sandbox); never seed card health from it.
   const isSyntheticTest = false;
 
-  // A git entry the cloud instance can also connect natively offers that as
   // the recommended option next to the MCP server; an entry with no MCP
   // option (Bitbucket) offers only the native one. A caller that asked for the
   // MCP server alone skips the native option whenever the entry has an MCP one.

@@ -6,7 +6,6 @@ import { useUserConversation } from "./use-user-conversation";
 export const BASH_COMMAND_LOGS_QUERY_KEY = ["bash-command-logs"] as const;
 
 /**
- * Reasons the modal can't fetch logs from a cloud sandbox, in priority
  * order. The hook surfaces at most one of these so the UI can render a
  * targeted message instead of a raw error.
  */
@@ -25,7 +24,6 @@ interface RuntimeTarget {
 interface UseBashCommandLogsOptions {
   /**
    * The agent-server conversation that hosts the bash command. Used to
-   * resolve `conversation_url` and `session_api_key` for cloud
    * backends, and to gate the query on `sandbox_status` so we don't
    * fire requests at known-unreachable sandboxes.
    */
@@ -83,7 +81,6 @@ export function useBashCommandLogs(options: UseBashCommandLogsOptions) {
   const runtimeUrl = runtime?.url ?? null;
   const sessionApiKey = runtime?.sessionApiKey ?? null;
 
-  // Cloud needs the runtime URL before it can talk to the agent-server;
   // local does not.
   const hasRequiredAuth = true;
   const canFire =
@@ -137,11 +134,9 @@ export function useBashCommandLogs(options: UseBashCommandLogsOptions) {
      * conversation or, failing that, the sandbox.
      */
     isResolvingConversation: isResolvingRuntime,
-    /** Cloud-only: conversation lookup failed (deleted or no access). */
     conversationMissing,
     /**
      * Reason the bash query couldn't / didn't usefully complete. Always
-     * null for healthy cloud sandboxes and for local backends.
      */
     sandboxIssue,
   };

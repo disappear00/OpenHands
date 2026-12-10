@@ -10,7 +10,6 @@ import { shouldUseInstallationRepos } from "#/utils/utils";
  * Get the first page of app installations for the provider given.
  *
  * The query key includes the active backend identity so switching
- * between backends (Local ↔ Cloud, Cloud A ↔ Cloud B) naturally produces
  * a fresh query — no `clear()`/`invalidate` orchestration required.
  */
 interface UseAppInstallationsOptions {
@@ -53,7 +52,6 @@ export const useAppInstallations = (
       !!selectedProvider &&
       // Gate on providers length too: when settings haven't yet told
       // us which providers the user has connected we must not fire,
-      // otherwise we'd hit the cloud backend for a provider it can't service.
       (providers.length > 0 || gitProviderId != null) &&
       shouldUseInstallationRepos(selectedProvider, active.backend.kind),
     staleTime: 1000 * 60 * 5, // 5 minutes

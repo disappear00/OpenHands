@@ -37,7 +37,6 @@ export interface ConversationHistoryPage {
   /**
    * Session-socket resume cursor for the first connect: the last `seq` on
    * disk *before* this page was read, so nothing appended in between is
-   * missed and nothing older than the page is replayed. On Cloud it is one
    * page-width further back (see `resumeCursor`). `null` when the count
    * could not be read.
    */
@@ -48,7 +47,6 @@ export interface ConversationHistoryPage {
  * First-connect `after_seq` from the runtime's event count.
  *
  * Locally the count and the page are the same log, so the socket resumes at
- * the count's tail. On Cloud the page comes from the App API's webhook-fed
  * copy of the log (`EventService.searchEvents`), which can lag the runtime:
  * resuming at the runtime's tail would skip every event the page does not yet
  * hold — the first user message's echo among them (#18717). There the socket
@@ -79,7 +77,7 @@ export function conversationHistoryQueryOptions(
   active: Pick<ResolvedActiveBackend, "backend" | "orgId">,
 ) {
   const scope = getConversationHistoryScope(active);
-  const isCloud = active.backend.kind === "cloud";
+  const isCloud = false;
   const runtimeUnavailable =
     isCloud &&
     (conversation?.sandbox_status === "PAUSED" ||
@@ -90,7 +88,6 @@ export function conversationHistoryQueryOptions(
       "conversation-history",
       conversationId,
       // Include the conversation's host + key so a backend swap (or a
-      // re-provisioned cloud sandbox with a new URL) re-fetches.
       conversation?.conversation_url ?? null,
       conversation?.session_api_key ?? null,
       scope,
@@ -164,7 +161,6 @@ export function conversationHistoryQueryOptions(
           typeof count === "number" ? resumeCursor(count, isCloud) : null,
       };
     },
-    // Reuse a just-completed Cloud click preload; later visits refresh the tail.
     staleTime: isCloud ? HISTORY_NAVIGATION_FRESHNESS_MS : 0,
     gcTime: 30 * 60 * 1000,
     refetchOnMount: isCloud ? true : "always",

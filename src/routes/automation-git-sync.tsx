@@ -54,7 +54,6 @@ export default function AutomationGitSync() {
   // Git sync is an org-level operation (not per-automation), so there is no
   // creator escape hatch: only users with manage_automations (org admins and
   // owners) may see, configure, check, or trigger a sync. Local backends
-  // always grant it; on cloud it comes from the org's /me permissions.
   const { canManage, isLoading: isPermissionsLoading } =
     useAutomationPermissions();
   const [activity, setActivity] = useState<SyncActivity>({ state: "idle" });

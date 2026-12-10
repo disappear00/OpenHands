@@ -43,7 +43,6 @@ interface BuiltInIntegrationChoiceModalProps {
 }
 
 /**
- * Shown before an automation is set up on a cloud instance whose built-in
  * integration (Settings > Integrations) provides the same workflow. A user
  * who has connected that integration is shown how to use it; one who has not
  * is offered to connect it. The polling automation is the alternative either

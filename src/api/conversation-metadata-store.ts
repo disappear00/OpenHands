@@ -53,7 +53,6 @@ export interface ConversationMetadata {
   /** Store plugin coordinates only; parameters may contain secrets. */
   plugins?: PluginSpec[] | null;
   /**
-   * Local-only client-managed planning conversation id. Cloud backends expose
    * real sub-conversations through `sub_conversation_ids`; local agent-server
    * backends do not, so Canvas stores the relationship here.
    */

@@ -67,7 +67,6 @@ interface RecommendedAutomationsSectionProps {
   unlikelyAutomations?: ReadonlyMap<string, readonly string[]>;
   /** Entries using an integration the instance reports; suggested first. */
   suggestedAutomations?: ReadonlyMap<string, readonly string[]>;
-  /** Resolves an integration's native (cloud) connection; none by default. */
   getNativeIntegration?: GetNativeIntegration;
   query?: string;
   /** Resets the search; with it, a no-match state offers a way back. */

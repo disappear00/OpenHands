@@ -15,14 +15,12 @@ class HooksService {
    * (`~/.openhands/hooks.json`) on agent-servers that read it (#5733 in
    * OpenHands/software-agent-sdk). Returns the HookConfig, or null.
    * Gracefully returns null when no usable local backend is available
-   * (cloud backend, unseeded registry, or older agent-server).
    * `projectDir` must be the workspace root: the agent-server checks
    * `<project_dir>/.openhands/hooks.json` literally and never walks parents.
    */
   static async loadWorkspaceHooks(
     projectDir?: string,
   ): Promise<HookConfig | null> {
-    // getEffectiveLocalBackend() returns null for cloud backends AND for the
     // NO_BACKEND sentinel (unseeded/empty registry), avoiding the silent
     // NoBackendAvailableError that getActiveBackend() would cause.
     if (!getEffectiveLocalBackend()) {

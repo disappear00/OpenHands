@@ -83,7 +83,6 @@ const NO_SERVICE_ERRORS: MappedManifestErrors = {
  * that account's token. On an OpenHands Enterprise instance (`self_hosted`)
  * the field therefore has nothing to ask and is not shown while the provider
  * is connected. It keeps its default, so the config still names a secret.
- * OpenHands Cloud and local backends show it as declared.
  */
 const CONNECTED_PROVIDER_SECRET_FIELDS: Record<string, Provider> = {
   githubTokenSecret: "github",

@@ -20,7 +20,6 @@ export function isExecutionActive(
 }
 
 /**
- * Whether the conversation's runtime can be stopped. A cloud sandbox keeps
  * running after the agent is interrupted, so it stays stoppable while RUNNING.
  * Local conversations have no sandbox status and follow the agent's state.
  */

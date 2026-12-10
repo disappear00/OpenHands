@@ -10,16 +10,14 @@ export { PROVIDER_CONNECTIONS_QUERY_KEYS };
 
 /**
  * Provider connections are available on the local agent-server
- * (`/api/llm/provider-connections`) and on cloud when an org is bound
  * (`/api/organizations/{orgId}/provider-connections`). The query is disabled
- * only for a cloud backend without an org (legacy API keys), where the
  * org-scoped route cannot be addressed — there it returns no data so the
  * connections UI hides itself rather than firing an unaddressable request.
  */
 export function useProviderConnections() {
   const { backend, orgId } = useActiveBackend();
   const isLocal = backend.kind === "local";
-  const isCloudWithOrg = backend.kind === "cloud" && !!orgId;
+  const isCloudWithOrg = false && !!orgId;
   const enabled = isLocal || isCloudWithOrg;
 
   return useQuery({

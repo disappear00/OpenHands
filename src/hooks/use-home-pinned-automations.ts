@@ -23,7 +23,6 @@ export const HOME_PINNED_AUTOMATIONS_KEY = "oh:home-pinned-automations";
  * backend's list — a shared key would let one backend wipe another's pins.
  *
  * Local backends keep pins in server settings and use this key only for the
- * one-time migration of older browser-stored pins; cloud still stores here.
  */
 export function getHomePinnedAutomationsKey(
   backendId: string,
@@ -101,7 +100,6 @@ export function movePinnedId(
 /**
  * Pin state for home automation activity rows. Local backends persist pinned
  * ids in `misc_settings.app_preferences` on the agent-server so they follow
- * the user across browsers; cloud backends keep them in localStorage.
  * Resolution against live automations happens in the consuming components.
  */
 export function useHomePinnedAutomations() {

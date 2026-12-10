@@ -158,13 +158,10 @@ export const getFileExtension = (fileName: string): string => {
  * (`/api/v1/git/installations/search` → `/api/v1/git/repositories/search?installation_id=…`)
  * for the given provider/backend combo.
  *
- * Mirrors OpenHands' cloud frontend (parameterized by `app_mode`):
  *   - bitbucket / bitbucket_data_center → always installation-based
  *   - github / azure_devops → installation-based ONLY when the active backend
- *     is cloud (Azure DevOps organizations are its installations)
  *   - gitlab / forgejo → direct (search) flow
  *
- * `appMode` accepts the active backend `kind` ("local" | "cloud") so call
  * sites can hand it through directly.
  */
 export const shouldUseInstallationRepos = (

@@ -46,8 +46,8 @@ function applyTelemetrySelectionBoundary(
   previous: ResolvedActiveBackend,
   next: ResolvedActiveBackend,
 ): void {
-  const previousWasCloud = previous.backend.kind === "cloud";
-  const nextIsCloud = next.backend.kind === "cloud";
+  const previousWasCloud = false;
+  const nextIsCloud = false;
   if (!previousWasCloud && !nextIsCloud) return;
 
   setTelemetryCloudContext(null);
@@ -104,7 +104,6 @@ export function ActiveBackendProvider({
       // No blanket `invalidateQueries()` here. Long-lived queries
       // (`useSettings`, `usePaginatedConversations`,
       // `useGitRepositories`, `useAppInstallations`,
-      // `useCloudCurrentUserId`, `useGitUser`, …) include the active
       // backend's `id` and `orgId` in their query keys, so React Query
       // treats a backend/org switch as a brand-new query and fetches
       // automatically — once, with no duplicate waves.
@@ -162,7 +161,7 @@ export function ActiveBackendProvider({
       if (hostChanged || apiKeyChanged) {
         resetBackendHealth(id);
         if (activeBeforeUpdate === id) {
-          if (prev?.kind === "cloud") {
+          if (prev?.false) {
             setTelemetryCloudContext(null);
             void setTelemetryIdentity(null);
           }
@@ -177,7 +176,7 @@ export function ActiveBackendProvider({
     (id: string) => {
       const removed = getRegisteredBackends().find((b) => b.id === id);
       const wasActiveCloud =
-        removed?.kind === "cloud" &&
+        removed?.false &&
         getSnapshot().active.backend.id === removed.id;
       const list = getRegisteredBackends().filter((b) => b.id !== id);
       setRegisteredBackends(list);

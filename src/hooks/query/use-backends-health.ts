@@ -62,8 +62,6 @@ export function isCloudBackendLoggedOutHealthError(
  *  - Local agent-server: GET `/api/settings`, then `/server_info` via the
  *    typescript-client. The settings call validates the configured session
  *    API key; the server info call validates the version compatibility floor.
- *  - Cloud: GET `/api/keys/current` directly against the cloud host. That
- *    endpoint is lightweight, requires auth, and `getCurrentCloudApiKey`
  *    already absorbs the legacy-key 400 fallback so we treat that as
  *    "connected" too. Missing / rejected keys are reported explicitly instead
  *    of falling through to the browser's opaque CORS/network error shape.

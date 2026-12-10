@@ -218,7 +218,6 @@ export function filterOutPinnedConversations(
 export const UNNAMED_AUTOMATION_FACET = "__unnamed__";
 
 /**
- * Whether a conversation was created by an automation run: the cloud backend
  * stamps `trigger: "automation"`, while local agent-server conversations are
  * recognized by the automation tags the SDK workspace attaches at creation.
  */

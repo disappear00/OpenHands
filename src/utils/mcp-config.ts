@@ -70,7 +70,6 @@ const normalizeTransport = (
 };
 
 /**
- * Normalize the SDK and legacy cloud wrapper shapes into the client-owned,
  * name-keyed MCPConfig. The map key remains the server's persistence identity.
  */
 // @spec MCP-003 — Settings map keys are stable MCP identities

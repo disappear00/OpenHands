@@ -105,7 +105,6 @@ const isAppPreferenceField = (key: string): key is AppPreferenceField =>
 /**
  * Split known app-preference keys out of a save payload so callers can
  * route them through `misc_settings_diff.app_preferences` (local) or as
- * flat top-level keys (cloud), while the remaining fields flow into the
  * `agent_settings_diff` / `conversation_settings_diff` branches.
  */
 const extractAppPreferences = (
@@ -496,11 +495,7 @@ class SettingsService {
 
   /**
    * Apply one name-keyed MCP merge patch. Locally this is exactly one PATCH
-   * (the agent-server deep-merges `mcp_config`). On cloud it is one GET plus
-   * one POST carrying the full catalog, because the cloud replaces the whole
    * catalog for a map without `null` entries — see
-   * `buildCloudMcpConfigPayload`. Untouched siblings are resent verbatim from
-   * the redacted GET (the cloud restores their secrets by key); redacted
    * values are never used as input for the patched entry.
    */
   static async patchMcpConfig(patch: MCPConfigPatch): Promise<boolean> {
@@ -555,7 +550,6 @@ class SettingsService {
    * Save settings to the agent server API.
    * Uses PATCH for incremental updates.
    *
-   * On cloud, an `agent_settings_diff.mcp_config` map without a `null` entry
    * replaces the whole stored catalog: send a full catalog here, or use
    * `patchMcpConfig` for sparse MCP mutations.
    */
@@ -565,8 +559,6 @@ class SettingsService {
     // Split app-level user-preference fields (language, git identity, sound
     // notifications, analytics consent, disabled_skills) off and route them
     // through `misc_settings_diff.app_preferences` (local) or as flat
-    // top-level keys (cloud). The local agent-server stores them under
-    // `PersistedSettings.misc_settings.app_preferences`; the cloud accepts
     // them as flat keys on `POST /api/v1/settings`.
     const { extracted: appPreferences, rest } = extractAppPreferences(
       settings as Record<string, unknown>,

@@ -9,7 +9,6 @@ import type {
 } from "#/constants/acp-providers";
 
 /**
- * Lifecycle state of a cloud sandbox. Mirrors OpenHands' V1SandboxStatus.
  * Local agent-server conversations do not carry this field (null).
  */
 export type SandboxStatus =
@@ -87,7 +86,6 @@ export interface AppConversationStartRequest {
   selected_repository?: string | null;
   selected_branch?: string | null;
   git_provider?: Provider | null;
-  /** Cloud only: the connected git provider to clone with; omit for the type's default. */
   git_provider_id?: number;
   suggested_task?: SuggestedTask | null;
   title?: string | null;
@@ -100,12 +98,10 @@ export interface AppConversationStartRequest {
   client_tools?: ClientToolSpec[] | null; // Browser/client-handled tools registered with the runtime
   tags?: Record<string, string> | null; // Conversation tags to persist at start
   // One-off launch from a saved AgentProfile, resolved server-side (#3727).
-  // Accepted by the cloud app-server (OpenHands #15060) on
   // POST /api/v1/app-conversations; the local path uses the encrypted
   // agent_settings builder instead, which threads its own agentProfileId.
   agent_profile_id?: string | null;
   /**
-   * Deployment context applied after agent resolution. The cloud app-server
    * forwards `system_message_suffix_append` to the resolved agent's
    * system-message suffix, mirroring the SDK's `AgentLaunchAdditions`. Used
    * here to route the first message through the Model Router when the user
@@ -213,7 +209,6 @@ export interface AppConversation {
    * for attribution (e.g. ``origin=slack``, ``owner=alice``). Includes
    * reserved/internal keys such as ``acpserver`` — display consumers should
    * go through ``getDisplayConversationTags`` in ``agent-server-adapter.ts``
-   * rather than reading this raw. Cloud conversations carry tags too, from
    * the app-server's app-conversation. ``null``/absent for agent-servers
    * that don't return tags. The sidebar's pin/archive state rides this map
    * (see `conversation-tag-flags.ts`).
@@ -222,7 +217,6 @@ export interface AppConversation {
    * **complete** ``tags`` map on every PATCH — it does not merge individual
    * keys, so a writer adding one tag must read the current map, merge, and
    * send the full desired result, or it will silently drop every other tag
-   * (including ``acpserver``). The Cloud app-server instead applies a merge
    * patch (a `null` value deletes a key) and rejects server-managed keys.
    */
   tags?: Record<string, string> | null;
@@ -232,7 +226,6 @@ export interface AppConversation {
   updated_at: string;
   execution_status: ExecutionStatus | null;
   /**
-   * Cloud-only sandbox lifecycle status. Mirrors OpenHands' V1SandboxStatus.
    * Absent / null for local agent-server conversations.
    */
   sandbox_status?: SandboxStatus | null;
@@ -243,7 +236,6 @@ export interface AppConversation {
   /**
    * The local workspace the user explicitly attached when creating this
    * conversation. Client-side only — never round-tripped to the agent-server
-   * or cloud. Null/undefined for conversations created via "No workspace".
    * Distinct from `workspace.working_dir`, which is the runtime path and may
    * either match this folder directly or point at a per-conversation worktree.
    */
@@ -262,7 +254,6 @@ export interface AppConversation {
   /**
    * Server-owned link to the conversation this one was launched from
    * (agent-server >= 1.37.1, SDK #4188). ``null``/absent for top-level
-   * conversations and on backends that omit the field (Cloud excludes child
    * conversations from the list server-side).
    */
   parent_conversation_id?: string | null;

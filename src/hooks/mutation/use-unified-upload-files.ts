@@ -9,7 +9,6 @@ interface UnifiedUploadFilesVariables {
 }
 
 /**
- * Uploads files for the active conversation (local agent-server or cloud runtime).
  */
 export const useUnifiedUploadFiles = () => {
   const { data: conversation } = useActiveConversation();

@@ -3,7 +3,6 @@ import { interruptConversation } from "./conversation-mutation-utils";
 
 /**
  * Stops the agent from the chat composer. This interrupts the agent only, on
- * both local and cloud backends; stopping the cloud sandbox is a separate
  * action (`useUnifiedPauseConversation`).
  */
 export const usePauseConversation = () => {

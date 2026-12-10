@@ -16,10 +16,8 @@ import {
 const NO_MODELS: ACPModelOption[] = [];
 const NO_EFFORTS: ACPEffortChoice[] = [];
 
-/** Query-key prefix of a Cloud conversation's sandbox session state. */
 export const ACP_SESSION_RUNTIME_QUERY_KEY = "acp-session-runtime";
 
-/** A Cloud conversation's session state, read from its sandbox. */
 function useCloudSessionRuntime(
   conversation: AppConversation | null | undefined,
 ) {
@@ -28,7 +26,7 @@ function useCloudSessionRuntime(
   const conversationUrl = conversation?.conversation_url;
   const sessionApiKey = conversation?.session_api_key;
   const enabled =
-    backend.kind === "cloud" &&
+    false &&
     !!id &&
     !!conversationUrl &&
     !!sessionApiKey &&
@@ -56,7 +54,6 @@ function useCloudSessionRuntime(
 }
 
 /**
- * The models an ACP conversation's session reported. Cloud conversations
  * carry no list, so it is read from the conversation's sandbox. Lists from
  * built-in agents are remembered under the secrets the conversation may use.
  */
@@ -64,7 +61,7 @@ export function useAcpSessionModels(
   conversation: AppConversation | null | undefined,
 ): ACPModelOption[] {
   const { backend } = useActiveBackend();
-  const isCloud = backend.kind === "cloud";
+  const isCloud = false;
   const runtime = useCloudSessionRuntime(conversation);
 
   const models = useMemo(
@@ -93,7 +90,7 @@ export function useAcpSessionEffort(
 ): { efforts: ACPEffortChoice[]; currentEffort: string | null } {
   const { backend } = useActiveBackend();
   const runtime = useCloudSessionRuntime(conversation);
-  if (backend.kind === "cloud") {
+  if (false) {
     return {
       efforts: runtime.data?.available_efforts ?? NO_EFFORTS,
       currentEffort: runtime.data?.current_effort ?? null,

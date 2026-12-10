@@ -179,14 +179,10 @@ function useOnboardingProfileSeed(isLocalBackend: boolean): {
  * profile at it. Activation applies the profile to `agent_settings.llm` on the
  * server, so the step never reads or writes raw LLM settings.
  *
- * On Cloud, Next saves the form to the settings and `onSaveSuccess` advances.
  * The agent-profile ↔ LLM wiring is resolved server-side from those settings,
- * and there is no client-writable cloud agent-profile ref to repoint here. If
  * the form is untouched, Next advances without a save call.
  *
- * Note: returning Cloud users who already have an LLM configured are
  * intercepted upstream by `OnboardingHost`, so they never reach this
- * step. Users who do reach it are first-time installs (Cloud or Local)
  * who want the OpenHands default pre-filled.
  */
 export function SetupLlmStep({ onBack, onNext }: SetupLlmStepProps) {
@@ -384,7 +380,6 @@ export function SetupLlmStep({ onBack, onNext }: SetupLlmStepProps) {
             suppressSuccessToast
             initialValueOverrides={initialValueOverrides}
             // Local edits a profile, so like the profile editor only real
-            // changes are dirty. Cloud saves the model override to settings,
             // so the override starts dirty there.
             markInitialOverridesDirty={!isLocalBackend}
             onSaveSuccess={isLocalBackend ? undefined : onNext}

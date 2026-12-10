@@ -10,7 +10,6 @@ interface AcpAuthStatusBannerProps {
   providerName: string;
   /**
    * Whether a credential for the provider exists in the active backend's secret
-   * store. On Docker/cloud backends the host-login probe can't run (it shells
    * the interactive CLI, which isn't installed there), so this is the only
    * accurate "the agent will authenticate" signal. Optional; defaults to
    * ``false`` so existing callers behave exactly as before.
@@ -33,7 +32,6 @@ interface AcpAuthStatusBannerProps {
  * - a spinner while the probe is checking,
  * - a neutral "credentials configured" banner when the probe can't confirm a
  *   login but a credential for the provider is stored — the accurate signal on
- *   Docker/cloud backends, where the probe goes silent,
  * - nothing otherwise, so the caller falls back to the API-key fields.
  *
  * A stored credential never renders as "signed in": only the probe confirms an

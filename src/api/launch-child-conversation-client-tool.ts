@@ -23,12 +23,6 @@ Choosing target:
   Fast, no repository clone, no sandbox provisioning. Use this by default when
   the work is on code that is already checked out here.
 
-* target="cloud" — runs on OpenHands Cloud in its own isolated sandbox, from a
-  git repository. Use this when the work should not touch the user's machine or
-  when it needs a repository that is not checked out locally. Requires the user
-  to have an OpenHands Cloud backend connected in Agent Canvas; if none is
-  connected you will be told so and should fall back to target="local".
-
 Writing the task brief:
 
 * Put everything the child needs in "task": the goal, the relevant file paths,
@@ -40,11 +34,7 @@ Writing the task brief:
 Parameter rules (a call that breaks one of these launches nothing and comes
 back with corrective guidance):
 
-* "repository" and "branch" apply to target="cloud" only. A local child always
-  inherits this conversation's workspace, so do not pass them with
-  target="local".
-* "isolation" applies to target="local" only. Cloud sandboxes are always
-  isolated, so do not pass it with target="cloud".
+  inherits this conversation's workspace, so do not pass them.
 * isolation="worktree" (the default) gives the child its own git worktree and
   branch, cut from the repository's default branch — it will NOT see this
   conversation's uncommitted or committed work. isolation="shared" puts the
@@ -69,7 +59,7 @@ export const LAUNCH_CHILD_CONVERSATION_CLIENT_TOOL: ClientToolSpec = {
         type: "string",
         enum: [...CHILD_CONVERSATION_TARGETS],
         description:
-          "Where the child runs. 'local' reuses this machine and this conversation's workspace; 'cloud' runs in an isolated OpenHands Cloud sandbox.",
+          "The child runs locally in this conversation's workspace.",
       },
       task: {
         type: "string",
@@ -80,16 +70,6 @@ export const LAUNCH_CHILD_CONVERSATION_CLIENT_TOOL: ClientToolSpec = {
         type: "string",
         description:
           "Optional short title for the child conversation. Omit to let it title itself from the task.",
-      },
-      repository: {
-        type: "string",
-        description:
-          "target='cloud' only. Repository to clone into the sandbox, as 'owner/repo'. Defaults to this conversation's repository when it has one.",
-      },
-      branch: {
-        type: "string",
-        description:
-          "target='cloud' only, and only together with 'repository'. Defaults to the repository's default branch.",
       },
       isolation: {
         type: "string",
@@ -106,7 +86,6 @@ export const LAUNCH_CHILD_CONVERSATION_CLIENT_TOOL: ClientToolSpec = {
     readOnlyHint: false,
     destructiveHint: false,
     idempotentHint: false,
-    // The cloud target reaches OpenHands Cloud.
     openWorldHint: true,
   },
 };

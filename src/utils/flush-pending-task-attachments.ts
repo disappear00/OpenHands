@@ -9,7 +9,6 @@ import { I18nKey } from "#/i18n/declaration";
 import { sendMessageWithAttachments } from "#/utils/send-message-with-attachments";
 
 /**
- * Sends attachments queued during cloud start-task provisioning once the
  * real conversation UUID is available.
  */
 const inFlight = new Map<string, Promise<void>>();

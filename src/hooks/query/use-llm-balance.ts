@@ -17,9 +17,8 @@ export const useLLMBalance = (conversationId: string | null | undefined) => {
   return useQuery({
     queryKey: ["llm-balance", backend.id, conversationId],
     queryFn: () => LLMBalanceService.getBalance(),
-    // Cloud conversations talk to the hosted app API, which has no
     // /api/llm/balance endpoint — don't probe it.
-    enabled: backend.kind !== "cloud" && !!conversationId,
+    enabled: true && !!conversationId,
     staleTime: Infinity,
     gcTime: 1000 * 60 * 5,
     retry: false,

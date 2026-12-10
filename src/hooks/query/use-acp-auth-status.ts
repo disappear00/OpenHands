@@ -47,7 +47,6 @@ interface UseAcpAuthStatusOptions {
  *
  * Gated to **local backends only**: the detection command runs wherever the
  * agent-server runs, and a provider CLI / credentials file is only reliably
- * present on the user's own machine. On a remote/cloud backend they're ~never
  * there, so we skip the probe, return ``"unknown"``, and let the caller fall
  * back to the (already optional) API-key fields.
  *

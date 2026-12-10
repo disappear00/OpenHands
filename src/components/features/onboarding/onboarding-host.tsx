@@ -31,7 +31,6 @@ function hasUsableLlm(settings: Settings | undefined): boolean {
  * skipped — except the launcher-seeded default-local one, which may hold an
  * LLM from an earlier user, leaving `openhands-onboarded` its first-run signal.
  *
- * A canvas locked to a Cloud host (SaaS / self-hosted OHE) never opens it: the
  * main app owns setup there, including the LLM and agent pages this flow
  * mirrors (OHE-3457), so the modal would only compete with it (OHE-3670).
  *
@@ -46,7 +45,6 @@ export function OnboardingHost() {
   const { isCompleted, markCompleted } = useOnboardingCompletion();
   const { backend } = useActiveBackend();
   const settings = useSettings();
-  // A backend the user pointed at explicitly (Cloud, or a Local server added
   // via "Add Backend") is one whose configuration this browser did not create,
   // so its reported LLM is trustworthy evidence that setup is already done.
   const trustsBackendLlm = backend.id !== SEEDED_DEFAULT_BACKEND_ID;

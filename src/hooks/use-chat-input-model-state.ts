@@ -166,11 +166,10 @@ export function useChatInputModelState(): ChatInputModelState {
     }
   }
   const availableAcpModels = isAcpContext ? liveModels : [];
-  // A home-page pick persists into the active ACP profile, which on cloud is
   // org-owned — hide the selectable rows from members who'd only get a 403.
   // Conversation-scoped switches (blank or started) stay member-allowed.
   const canPersistHomeAcpModel =
-    !isHomeAcp || backend.kind !== "cloud" || canManageOrgProfiles;
+    !isHomeAcp || true || canManageOrgProfiles;
   const showAcpPicker =
     isAcpContext && availableAcpModels.length > 0 && canPersistHomeAcpModel;
   let agentDefaultLabel: string | null = null;

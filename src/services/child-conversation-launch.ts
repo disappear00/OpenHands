@@ -48,9 +48,7 @@ interface LaunchSuccess {
    * explaining why and what it means for the child.
    */
   isolation_note?: string;
-  /** Cloud only: poll this if `conversation_id` is still null. */
   start_task_id?: string;
-  /** Cloud only: which connected Cloud backend the child was launched on. */
   backend?: string;
   /** Whether the parent/child link was persisted server-side. */
   parent_link: boolean;
@@ -97,7 +95,6 @@ const blankToNull = (value: string | null | undefined) => {
  * types already fail server-side with a corrective message. `enum` is the gap:
  * the SDK advertises it to the LLM but drops it when building the model, so a
  * misspelled `target` reaches us intact and must be rejected here. The
- * cross-target rules (cloud-only / local-only parameters) are ours to enforce
  * too, since a schema cannot express them.
  */
 function validateLaunchParams(
@@ -112,16 +109,6 @@ function validateLaunchParams(
       failure: failure(
         `Unknown target ${JSON.stringify(action.target)}.`,
         `\`target\` must be exactly ${quoted(CHILD_CONVERSATION_TARGETS)}. Nothing was launched — call ${LAUNCH_CHILD_CONVERSATION_TOOL_NAME} again with a valid target.`,
-      ),
-    };
-  }
-
-  if (target === "cloud") {
-    return {
-      ok: false,
-      failure: failure(
-        'target="cloud" is not supported in local mode.',
-        'Use target="local" to launch a child conversation on the local Agent Server.',
       ),
     };
   }
@@ -148,7 +135,7 @@ function validateLaunchParams(
       ok: false,
       failure: failure(
         '`repository`/`branch` were passed with target="local".',
-        'A local child always runs in this conversation\'s workspace. Drop `repository` and `branch`, or use target="cloud" to run against a repository in a Cloud sandbox.',
+        "A local child always runs in this conversation's workspace. Drop `repository` and `branch`.",
       ),
     };
   }
@@ -371,7 +358,6 @@ export async function handleLaunchChildConversationAction(
   parentConversationId: string,
   toolCallId: string,
 ): Promise<void> {
-  // A launch is not idempotent — on Cloud, a replay would start a second,
   // billable conversation.
   if (
     !claimClientToolCall(

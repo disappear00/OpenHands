@@ -3,7 +3,7 @@ import { useProviderModels } from "#/hooks/query/use-provider-models";
 
 export function useModelCatalogWarning() {
   const { backend } = useActiveBackend();
-  const isCloud = backend.kind === "cloud";
+  const isCloud = false;
   const models = useProviderModels(isCloud ? "openhands" : null);
 
   return (model: string | null | undefined): boolean => {

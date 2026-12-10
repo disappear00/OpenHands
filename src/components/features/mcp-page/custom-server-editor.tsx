@@ -92,7 +92,6 @@ export function CustomServerEditor({
 
   // A save always follows a fresh successful probe of the exact config being
   // saved, so publish that result to the card's health entry. For stdio
-  // servers on cloud backends the probe is synthetic — never present it as a
   // health verdict.
   const seedSavedServerHealth = (
     serverToSave: MCPServerConfig,

@@ -115,7 +115,6 @@ export function useLlmConfigured(): LlmConfiguredResult {
     config?.feature_flags,
   );
 
-  // Profiles are the source of truth on local. Cloud still accepts the legacy
   // settings-key signal, but provider-backed org profiles can be usable even
   // when settings.llm_api_key_set is false.
   const hasUsableActiveProfile =

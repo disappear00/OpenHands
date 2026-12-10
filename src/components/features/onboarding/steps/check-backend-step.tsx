@@ -148,8 +148,6 @@ export function CheckBackendStep({ onBack, onNext }: CheckBackendStepProps) {
       if (noBackendSelected) {
         addBackend(payload);
       } else {
-        // When the host changes (e.g. replacing a stale Cloud backend
-        // with the locked Cloud host), the persisted active org_id is
         // keyed to the OLD host's org list and would be sent as an
         // invalid X-Org-Id to the new host. Clear it so the new
         // backend starts org-less; the user picks an org on the new

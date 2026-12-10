@@ -180,7 +180,6 @@ function createMcpProbeClient({
 
 /**
  * OAuth probes run on the local agent-server (`/api/mcp/oauth/*`) or, for
- * cloud backends, on the app server (`/api/v1/mcp/oauth/*`). Both share the
  * start/status contract, so callers only differ in transport.
  */
 interface McpOAuthTransport {
@@ -327,7 +326,6 @@ class McpService {
   }
 
   /**
-   * The cloud request is built like the cloud connection test: unchanged
    * (redacted) credentials are restored server-side from the stored server of
    * the same settings key (hence `name`), and `auth` stays the `oauth2`
    * credential so the app server runs the OAuth flow rather than flattening

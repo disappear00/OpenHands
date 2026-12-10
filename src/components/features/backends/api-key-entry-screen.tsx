@@ -92,7 +92,6 @@ export default function ApiKeyEntryScreen() {
         // tripped the gate is left as it is and the root is selected, or the
         // gate would come straight back.
         // Validation above uses the local Agent Server protocol even when
-        // the Canvas hostname resembles an OpenHands Cloud deployment.
         const rootPayload = { ...payload, kind: "local" as const };
         if (rootBackend) {
           updateBackend(rootBackend.id, rootPayload);

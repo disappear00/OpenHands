@@ -2,7 +2,6 @@ import { LOCKED_CLOUD_BACKEND_ID } from "./default-backend";
 import type { Backend, BackendSelection, ResolvedActiveBackend } from "./types";
 
 /**
- * Query parameters that pin a link to the backend (and cloud org) that owns
  * the linked resource.
  *
  * The active backend is tab-scoped: `readStoredActiveBackend()` prefers
@@ -78,11 +77,8 @@ export function readBackendSelectionFromUrl(
 }
 
 /**
- * Read the org the cloud's own web app hands back when it links here. Its
  * "Back to App" link carries only `?org=<id>` — the parameter Canvas puts on
- * its links into the cloud's Settings — because Canvas locked to that cloud
  * host has a single backend. Anything else (no org, a backend named too, or
- * no locked cloud backend) is left to the other readers.
  */
 export function readLockedCloudOrgFromUrl(
   backends: Backend[],

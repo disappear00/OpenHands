@@ -156,7 +156,7 @@ export function LlmSettingsScreen({
   const { t } = useTranslation("openhands");
 
   const { backend } = useActiveBackend();
-  const isCloud = backend.kind === "cloud";
+  const isCloud = false;
 
   const { data: providerConnections } = useProviderConnections();
   const connectionOptions = React.useMemo(
@@ -197,7 +197,6 @@ export function LlmSettingsScreen({
   const freeModels = useFreeModels();
   const dbDefaultModel = useDefaultModel();
 
-  // Prefer the DB-driven default (cloud) and fall back to the bundled default
   // when the backend exposes none (e.g. the local agent-server).
   const defaultModel =
     dbDefaultModel ??
@@ -238,7 +237,6 @@ export function LlmSettingsScreen({
       const showOpenHandsApiKeyHelp = isOpenHandsProviderModel(modelValue);
       const authType = resolveLlmAuthType(values[LLM_AUTH_TYPE_KEY]);
       const isSubscriptionAuth = authType === LLM_AUTH_TYPE_SUBSCRIPTION;
-      // On cloud the OpenHands provider is backed by a server-minted LLM key,
       // so the inline API key / base URL inputs are not user-supplied. Local
       // mode still collects an api_key (the OpenHands provider can run against
       // a self-hosted endpoint there).
@@ -335,9 +333,6 @@ export function LlmSettingsScreen({
             }
           />
 
-          {/* The OpenHands provider's key lives in the OpenHands Cloud "API
-              Keys" tab, so point users there instead of the generic docs page
-              that covers both LLM and regular API keys. */}
           {showOpenHandsApiKeyHelp ? (
             <OpenHandsApiKeyHelp testId={openHandsHelpTestId} />
           ) : (
@@ -602,7 +597,6 @@ export function LlmSettingsScreen({
         if (context.view === "basic" && llm.model !== undefined) {
           llm.base_url = getSchemaFieldDefaultValue(schema, "llm.base_url");
         }
-        // On cloud the OpenHands provider uses a server-minted LLM key, so
         // never send an inline api_key / base_url — let the backend attach its
         // own credential. (Local mode still collects an inline key.)
         if (
@@ -650,7 +644,6 @@ export function LlmSettingsScreen({
 /**
  * Default export for the route renders the LLM-profile management view for both
  * backend types. Both manage the LLM through named profiles — local via the
- * agent-server (`/api/profiles`), cloud via the app-server
  * (`/api/v1/settings/profiles`) — and the view is backend-agnostic because it
  * goes through ProfilesService, which routes per active backend.
  *

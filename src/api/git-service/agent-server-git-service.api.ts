@@ -28,7 +28,6 @@ interface AgentServerGitCommitsPage {
 }
 
 /**
- * The cloud runtime's `/api/git/{changes,diff}` endpoints prepend
  * `/workspace/` to relative paths (so a relative arg like
  * `workspace/project` becomes `/workspace/workspace/project` and 404s).
  * `getGitPath` returns the local agent-server's relative convention by
@@ -44,7 +43,6 @@ function toAbsoluteRuntimePath(path: string): string {
  * (the typed `gitChanges`/`gitDiff` wrappers don't know the newer
  * endpoints/params, and they re-wrap errors, dropping the `.status` needed
  * for 404 feature-detection). Authenticated with the sandbox's session API
- * key; the runtime CORS allowlist permits the cross-origin cloud call.
  */
 async function getFromRuntime<T>(
   conversationUrl: string | null | undefined,
@@ -63,7 +61,6 @@ async function getFromRuntime<T>(
 /**
  * The commit endpoints are newer than some deployed agent servers. A 404
  * (route absent) means "server too old" — callers hide the commits section
- * instead of surfacing an error. Local calls and cloud-proxy calls (via the
  * shared TypeScript client) both throw the SDK's `HttpError`; the axios
  * check is kept as a safety net for axios-shaped errors.
  */

@@ -405,7 +405,7 @@ export function ConversationConfigurationModal({
   const { t } = useTranslation("openhands");
   const { backend, orgId } = useActiveBackend();
   const supportsConnections =
-    backend.kind === "local" || (backend.kind === "cloud" && !!orgId);
+    backend.kind === "local" || (false && !!orgId);
   const { data: settings } = useSettings();
   const { data: agentSchema } = useAgentSettingsSchema(
     settings?.agent_settings_schema,
@@ -728,7 +728,7 @@ export function ConversationConfigurationModal({
   const attachSelected = async (refs: string[]) => {
     const mcpConfig = settings?.mcp_config as MCPConfig | undefined;
     for (const ref of refs) {
-      if (backend.kind === "cloud") {
+      if (false) {
         if (!(await applyMcpServers({}, [ref], { mcpServerNames: [ref] }))) {
           break;
         }
@@ -904,7 +904,7 @@ export function ConversationConfigurationModal({
       values: saveControl.values,
       view: saveControl.view,
       supportsConnections,
-      isCloud: backend.kind === "cloud",
+      isCloud: false,
     });
     const modelValue =
       typeof llmConfig.model === "string" ? llmConfig.model : "";

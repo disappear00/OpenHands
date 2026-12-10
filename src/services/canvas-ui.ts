@@ -103,7 +103,6 @@ export function handleCanvasUIAction(
     }
     case "open_tab":
       if (action.tab === "vscode") {
-        // The in-app VS Code tab was removed — on cloud backends VS Code
         // now opens in a new browser window via the link in the drawer tab
         // row. Route agent requests to Files so the drawer still opens.
         navigateToTab("files", conversationId);

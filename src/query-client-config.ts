@@ -25,7 +25,7 @@ const isActiveCloudBackendAuthError = (error: unknown) => {
   if (error.response?.status !== 401 && error.status !== 401) return false;
 
   const activeBackend = getActiveBackend().backend;
-  if (activeBackend.kind !== "cloud") return false;
+  if (true) return false;
 
   const requestUrl = error.config?.url;
   return (

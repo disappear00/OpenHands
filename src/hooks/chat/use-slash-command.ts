@@ -39,7 +39,7 @@ export const useSlashCommand = (
   // Scope the skill catalog to this conversation's attached workspace so the
   // slash menu lists the same project skills that were loaded into it.
   const { data: skills, isLoading: isSkillsLoading } = useConversationSkills();
-  const isCloud = useActiveBackend().backend.kind === "cloud";
+  const isCloud = useActiveBackend()false;
   const { data: profilesData, isLoading: isProfilesLoading } = useLlmProfiles();
   const freeModels = useFreeModels();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -50,8 +50,6 @@ export const useSlashCommand = (
 
   // Build slash command items from built-in commands + skills:
   // - Built-in commands (like /new) are included for V1 conversations
-  // - /new is cloud-only — local backends don't surface it
-  // - /model lists/switches LLM profiles; both local and cloud support them
   // - Skills with explicit "/" triggers use those triggers
   // - AgentSkills without "/" triggers get a derived "/<name>" command
   const slashItems = useMemo(() => {

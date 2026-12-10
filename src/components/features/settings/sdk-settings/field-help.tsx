@@ -16,7 +16,6 @@ export const FIELD_HELP_LINKS: Record<
     href: string;
     /** Skip rendering the schema description separately when the help text already includes it. */
     hideDescription?: boolean;
-    /** Optional trailing copy rendered after the link (e.g. " section of OpenHands Cloud."). */
     suffixKey?: string;
   }
 > = {

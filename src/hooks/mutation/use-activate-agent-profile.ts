@@ -21,7 +21,6 @@ export const ACTIVATE_AGENT_PROFILE_MUTATION_KEY = ["activate-agent-profile"];
  * Activate an agent profile by its stable UUID `id`. Activation is
  * pointer-only (it does NOT write agent_settings itself), but it changes the
  * launch default the backend resolves for new conversations, so the settings
- * cache is invalidated defensively alongside the profiles list. On cloud, a
  * successful activation also re-states the global `agent_settings.agent_kind`
  * from the activated profile (#18883) so the home switcher and profile-less
  * launches stop following a kind left behind by onboarding; local activation

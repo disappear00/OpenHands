@@ -71,7 +71,6 @@ export function TranscriptExportModal({
     isExportingRef.current = true;
     setIsExporting(true);
     try {
-      // The count lets us reject silently truncated pagination. Archived cloud
       // runtimes may no longer expose this endpoint, while their persisted
       // App API history remains exportable, so treat the check as best-effort.
       const expectedEventCount = await EventService.getEventCount(

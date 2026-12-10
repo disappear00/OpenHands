@@ -188,10 +188,8 @@ export function ChatInterface({
   );
   const { handleBuildPlanClick } = useHandleBuildPlanClick();
 
-  // Cloud conversations whose sandbox is MISSING or ERROR are read-only:
   // the sandbox is gone and cannot be resumed, so we hide the chat input
   // and show an explanatory banner. For local backends sandbox_status is
-  // always null, so this is effectively a no-op for non-cloud use.
   const { data: activeConversation } = useActiveConversation();
   const sandboxStatus = activeConversation?.sandbox_status ?? null;
   const isArchivedConversation = useIsArchivedConversation();
@@ -507,7 +505,6 @@ export function ChatInterface({
   });
 
   // Show V1 messages immediately if events exist in store (e.g., remount),
-  // if the user already has a locally-tracked pending bubble (home-page cloud
   // submit while history/WS catch up), or once loading completes. This
   // replaces the old transition-observation pattern (useState + useEffect
   // watching loading→loaded) which always showed skeleton on remount because
