@@ -25,6 +25,7 @@ describe("package library metadata", () => {
   const ALLOWED_STACK_PIN_DEPS = new Set([
     "@openhands/extensions",
     "@openhands/typescript-client",
+    "@openhands/agent-memory",
   ]);
 
   it("publishes the agent-canvas package entrypoints", () => {

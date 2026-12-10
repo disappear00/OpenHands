@@ -277,7 +277,7 @@ describe("buildStartConversationRequest", () => {
 
     expect(
       payload.agent_launch_additions?.skills?.map((skill) => skill.name),
-    ).toEqual(["code-review"]);
+    ).toEqual(["code-review", "interact-agent-skill"]);
   });
 
   it("sends no skills to an ACP agent when none are enabled", () => {
@@ -287,7 +287,9 @@ describe("buildStartConversationRequest", () => {
       agentProfileKind: "acp",
     });
 
-    expect(payload.agent_launch_additions).toBeUndefined();
+    expect(
+      payload.agent_launch_additions?.skills?.map((skill) => skill.name),
+    ).toEqual(["interact-agent-skill"]);
   });
 
   it("does not send the enabled catalog to an OpenHands profile, which selects its own", () => {
