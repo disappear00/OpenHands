@@ -138,6 +138,7 @@ describe("AcpService.getAuthStatus", () => {
     });
 
     it("reports pi's seeded empty auth.json as absent", async () => {
+      if (process.platform === "win32") return;
       executeCommand.mockResolvedValue(bashOutput({ stdout: "absent\n" }));
       await AcpService.getAuthStatus("pi");
       const command = executeCommand.mock.calls[0][0] as string;

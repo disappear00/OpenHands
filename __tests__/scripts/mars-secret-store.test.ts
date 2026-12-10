@@ -133,7 +133,8 @@ describe("encrypted file store", () => {
     expect(readFileSync(join(dir, "secrets.json"), "utf8")).not.toContain(
       "dop_v1_secret",
     );
-    expect(statSync(join(dir, "secrets.json")).mode & 0o777).toBe(0o600);
+    const mode = statSync(join(dir, "secrets.json")).mode & 0o777;
+    if (process.platform !== "win32") expect(mode).toBe(0o600);
   });
 
   it("reads nothing under a different key, and forgets on remove", () => {
