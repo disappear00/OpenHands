@@ -80,6 +80,19 @@ vi.mock("#/api/settings-service/settings-service.api", () => ({
   },
 }));
 
+vi.mock(
+  "#/api/conversation-service/agent-server-conversation-service.api",
+  () => ({
+    default: {
+      createConversation: vi.fn().mockResolvedValue({
+        id: "conv-new",
+        app_conversation_id: "conv-new",
+        agent_server_url: null,
+      }),
+    },
+  }),
+);
+
 vi.mock("#/api/agent-profiles-service/agent-profiles-service.api", () => ({
   WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME: "default",
   default: {
