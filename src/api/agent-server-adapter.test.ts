@@ -268,7 +268,7 @@ describe("buildStartConversationRequest", () => {
     const payload = buildStartConversationRequest({
       settings: {
         ...makeSettings({ agent_kind: "acp" }),
-        enabled_skills: ["openhands-automation", "github"],
+        enabled_skills: ["github", "code-review"],
         disabled_skills: ["github"],
       },
       agentProfileId: "profile-acp",
@@ -277,7 +277,7 @@ describe("buildStartConversationRequest", () => {
 
     expect(
       payload.agent_launch_additions?.skills?.map((skill) => skill.name),
-    ).toEqual(["openhands-automation"]);
+    ).toEqual(["code-review"]);
   });
 
   it("sends no skills to an ACP agent when none are enabled", () => {
