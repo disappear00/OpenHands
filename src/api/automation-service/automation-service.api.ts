@@ -61,7 +61,6 @@ import {
   getEffectiveLocalBackend,
 } from "../backend-registry/active-store";
 import { NoBackendAvailableError } from "../agent-server-client-options";
-import { callCloudProxy } from "../cloud/proxy";
 import {
   AGENT_CANVAS_CLIENT_HEADERS,
   OPENHANDS_TELEMETRY_DISTINCT_ID_HEADER,
@@ -1182,49 +1181,16 @@ class AutomationService {
     name: string,
     archive: Uint8Array,
   ): Promise<string> {
-    const active = getActiveBackend().backend;
     const path =
       `${AUTOMATION_BASE_PATH}${automationUploadEndpoint()}` +
       `?name=${encodeURIComponent(name)}`;
     const headers = { "Content-Type": "application/gzip" };
 
-    let upload: Record<string, unknown>;
-    if (active.kind === "cloud") {
-      // Post the archive straight to the cloud host rather than through the
-      // cloud client: that client JSON-serializes any non-FormData body, which
-      // would turn the gzip `Uint8Array` into `{"0":31,...}` even though the
-      // header says `application/gzip`. Axios preserves the raw bytes (its
-      // `transformRequest` sends the underlying buffer), so the service still
-      // receives the archive as the stream it expects, with metadata in the
-      // query string. This upload sets no host override, so a direct call
-      // matches the cloud client's own direct-to-host path -- we just add the
-      // two headers that path would (`Bearer` auth and `X-Org-Id`).
-      const { orgId } = getActiveBackend();
-      upload = (
-        await axios.post<Record<string, unknown>>(
-          `${active.host.replace(/\/+$/, "")}${path}`,
-          archive,
-          {
-            headers: {
-              ...(await buildAutomationRequestHeaders()),
-              ...headers,
-              ...(active.apiKey
-                ? { Authorization: `Bearer ${active.apiKey}` }
-                : {}),
-              ...(orgId ? { "X-Org-Id": orgId } : {}),
-            },
-          },
-        )
-      ).data;
-    } else {
-      upload = (
-        await localAutomationAxios.post<Record<string, unknown>>(
-          path,
-          archive,
-          { headers },
-        )
-      ).data;
-    }
+    const upload = (
+      await localAutomationAxios.post<Record<string, unknown>>(path, archive, {
+        headers,
+      })
+    ).data;
 
     const tarballPath = upload.tarball_path;
     if (typeof tarballPath !== "string" || !tarballPath) {
@@ -1239,17 +1205,7 @@ class AutomationService {
   // adding these would break existing manifests. Git sync is an org-admin
   // feature outside that surface.
   static async getGitSyncStatus(): Promise<GitSyncStatus> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}/v1/git-sync/status`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<GitSyncStatus>({
-        backend: active,
-        method: "GET",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.get<GitSyncStatus>(path);
     return data;
@@ -1258,18 +1214,7 @@ class AutomationService {
   static async updateGitSyncConfig(
     body: GitSyncConfigUpdateRequest,
   ): Promise<GitSyncStatus> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}/v1/git-sync/config`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<GitSyncStatus>({
-        backend: active,
-        method: "PUT",
-        path,
-        body: body as Record<string, unknown>,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.put<GitSyncStatus>(path, body);
     return data;
@@ -1283,18 +1228,7 @@ class AutomationService {
   static async checkGitSyncConfig(
     body: GitSyncConfigUpdateRequest,
   ): Promise<GitSyncCheckResponse> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}/v1/git-sync/check`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<GitSyncCheckResponse>({
-        backend: active,
-        method: "POST",
-        path,
-        body: body as Record<string, unknown>,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.post<GitSyncCheckResponse>(
       path,
@@ -1304,17 +1238,7 @@ class AutomationService {
   }
 
   static async triggerGitSync(): Promise<GitSyncTriggerResponse> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}/v1/git-sync/sync`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<GitSyncTriggerResponse>({
-        backend: active,
-        method: "POST",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } =
       await localAutomationAxios.post<GitSyncTriggerResponse>(path);
@@ -1322,22 +1246,9 @@ class AutomationService {
   }
 
   static async checkHealth(): Promise<AutomationHealthResponse> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("health")}`;
 
     try {
-      if (active.kind === "cloud") {
-        const response = await callCloudProxy<AutomationHealthResponse>({
-          backend: active,
-          method: "GET",
-          path,
-          // Fail fast, matching the local branch's 5s timeout below.
-          timeoutSeconds: 5,
-          headers: await buildAutomationRequestHeaders(),
-        });
-        return response;
-      }
-
       const { data } = await localAutomationAxios.get<AutomationHealthResponse>(
         path,
         { timeout: 5000 },
