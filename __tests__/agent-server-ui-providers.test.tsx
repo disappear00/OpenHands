@@ -23,6 +23,7 @@ import {
   setQueryClient,
 } from "#/index";
 import i18n from "#/i18n";
+import { COLOR_THEMES, DEFAULT_COLOR_THEME } from "#/themes/color-themes";
 
 const telemetryProviderMock = vi.hoisted(() => vi.fn());
 vi.mock("#/components/providers/telemetry-provider", () => ({
@@ -232,8 +233,9 @@ describe("AgentServerUIProviders", () => {
 
     const themedContainer =
       scopeRoot?.firstElementChild as HTMLDivElement | null;
-    expect(themedContainer).toHaveAttribute("data-theme", "dark");
-    expect(themedContainer).toHaveClass("dark", "min-h-screen");
+    const defaultAppearance = COLOR_THEMES[DEFAULT_COLOR_THEME].appearance;
+    expect(themedContainer).toHaveAttribute("data-theme", defaultAppearance);
+    expect(themedContainer).toHaveClass(defaultAppearance, "min-h-screen");
     expect(themedContainer).toContainElement(
       screen.getByTestId("styled-child"),
     );
