@@ -71,7 +71,6 @@ import type {
 } from "#/api/conversation-service/agent-server-conversation-service.types";
 import EventService from "#/api/event-service/event-service.api";
 import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
-import { getActiveBackend } from "#/api/backend-registry/active-store";
 import { useConversationStore } from "#/stores/conversation-store";
 import { trackError } from "#/utils/error-handler";
 import { buildUsageBreakdown } from "#/utils/conversation-metrics";
@@ -1617,24 +1616,6 @@ export function ConversationWebSocketProvider({
           currentMode === "plan"
             ? planningAgentConversation?.session_api_key
             : sessionApiKey;
-
-        if (getActiveBackend().backend.kind === "cloud" && !runtimeUrl) {
-          // Nothing to deliver to yet (sandbox PAUSED/STARTING). Hold the
-          // message for `flushHeldMessages`; the caller's bubble stays in
-          // "sending". Not an error, so no banner.
-          const held = heldMessagesRef.current.get(targetConversationId) ?? [];
-          const serialized = JSON.stringify(message);
-          if (
-            !held.some((entry) => JSON.stringify(entry.message) === serialized)
-          ) {
-            held.push({
-              message,
-              hadBubble: hasSendingBubble(targetConversationId, message),
-            });
-            heldMessagesRef.current.set(targetConversationId, held);
-          }
-          return { queued: true };
-        }
 
         // The runtime is reachable: post the message to it directly. It is
         // delivered immediately and shows up in the socket's history replay.
