@@ -28,7 +28,6 @@ import {
   getActiveBackend,
   getEffectiveLocalBackend,
 } from "../backend-registry/active-store";
-import { callCloudProxy } from "../cloud/proxy";
 import ProfilesService, {
   type ProfileListResponse,
   type ProfileMutationResponse,
@@ -1491,17 +1490,6 @@ class AgentServerConversationService {
     conversationId: string,
     model: string,
   ): Promise<void> {
-    const { backend } = getActiveBackend();
-    if (backend.kind === "cloud") {
-      await callCloudProxy({
-        backend,
-        method: "POST",
-        path: `/api/v1/app-conversations/${conversationId}/switch_acp_model`,
-        body: { model },
-      });
-      return;
-    }
-
     await new ConversationClient(getAgentServerClientOptions()).switchAcpModel(
       conversationId,
       model,
@@ -1516,17 +1504,6 @@ class AgentServerConversationService {
     conversationId: string,
     effort: string,
   ): Promise<void> {
-    const { backend } = getActiveBackend();
-    if (backend.kind === "cloud") {
-      await callCloudProxy({
-        backend,
-        method: "POST",
-        path: `/api/v1/app-conversations/${conversationId}/switch_acp_effort`,
-        body: { effort },
-      });
-      return;
-    }
-
     await new ConversationClient(getAgentServerClientOptions()).switchAcpEffort(
       conversationId,
       effort,
