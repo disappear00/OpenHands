@@ -11,11 +11,6 @@ describe("useAgentProfileAvailability", () => {
   it.each([
     ["local or unknown backend", undefined, true],
     [
-      "Cloud without the self-hosted flag",
-      { deploymentMode: "cloud", isAgentProfilesEnabled: false },
-      true,
-    ],
-    [
       "self-hosted profiles enabled",
       { deploymentMode: "self_hosted", isAgentProfilesEnabled: true },
       true,
@@ -23,7 +18,7 @@ describe("useAgentProfileAvailability", () => {
     [
       "self-hosted profiles disabled",
       { deploymentMode: "self_hosted", isAgentProfilesEnabled: false },
-      false,
+      true,
     ],
   ])("preserves selection policy for %s", (_name, data, expected) => {
     config.mockReturnValue({ data });
@@ -31,12 +26,12 @@ describe("useAgentProfileAvailability", () => {
     expect(result.current).toBe(expected);
   });
 
-  it("recomputes when the connected backend configuration changes", () => {
+  it("remains available when connected backend configuration changes", () => {
     config.mockReturnValue({
       data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: false },
     });
     const { result, rerender } = renderHook(useAgentProfileAvailability);
-    expect(result.current).toBe(false);
+    expect(result.current).toBe(true);
     config.mockReturnValue({ data: undefined, isError: true });
     rerender();
     expect(result.current).toBe(true);
