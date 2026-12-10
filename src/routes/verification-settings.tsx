@@ -4,7 +4,6 @@ import { Typography } from "#/ui/typography";
 import { I18nKey } from "#/i18n/declaration";
 import { SdkSectionPage } from "#/components/features/settings/sdk-settings/sdk-section-page";
 import { profileBehaviorFieldKeys } from "#/components/features/settings/agent-profiles/profile-behavior-form";
-import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useAgentSettingsSchema } from "#/hooks/query/use-agent-settings-schema";
 import { useSettings } from "#/hooks/query/use-settings";
 import { SettingsScope } from "#/types/settings";
@@ -98,12 +97,7 @@ function GlobalVerificationSettingsScreen() {
 }
 
 function VerificationSettingsRoute() {
-  const { backend } = useActiveBackend();
-  return backend.kind === "cloud" ? (
-    <VerificationSettingsScreen />
-  ) : (
-    <GlobalVerificationSettingsScreen />
-  );
+  return <GlobalVerificationSettingsScreen />;
 }
 
 export default VerificationSettingsRoute;

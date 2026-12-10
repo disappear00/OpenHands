@@ -13,7 +13,6 @@ import {
   setActiveSelection,
   setRegisteredBackends,
 } from "#/api/backend-registry/active-store";
-import type { Backend } from "#/api/backend-registry/types";
 
 import {
   ExtensionsNavigation,
@@ -27,14 +26,6 @@ vi.mock("react-i18next", async (importOriginal) => ({
     i18n: { language: "en", exists: () => false },
   }),
 }));
-
-const cloudBackend: Backend = {
-  id: "cloud-1",
-  name: "OpenHands Cloud",
-  host: "https://app.all-hands.dev",
-  apiKey: "token",
-  kind: "cloud",
-};
 
 function renderExtensionsNavigation(
   ui: ReactNode,

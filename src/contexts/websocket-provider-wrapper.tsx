@@ -4,7 +4,6 @@ import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { useSubConversations } from "#/hooks/query/use-sub-conversations";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
 import { useConversationStore } from "#/stores/conversation-store";
-import { useActiveBackend } from "#/contexts/active-backend-context";
 import { findPlannerConversationId } from "#/utils/plan-file";
 import { isRuntimeUnavailableSandboxStatus } from "#/utils/conversation-archive-status";
 
@@ -18,8 +17,6 @@ export function WebSocketProviderWrapper({
   conversationId,
 }: WebSocketProviderWrapperProps) {
   const { data: conversation } = useActiveConversation();
-  const { backend } = useActiveBackend();
-  const isLocalBackend = backend.kind !== "cloud";
   const localPlanningConversationId = useConversationStore(
     (state) => state.localPlanningConversationId,
   );
@@ -34,15 +31,11 @@ export function WebSocketProviderWrapper({
     ? localPlanningConversationId
     : null;
 
-  // Candidate ids to resolve. On local backends `sub_conversation_ids` is the
-  // generic (untyped) child list, so fetch it below to find the
-  // `plannerparent`-tagged entry; cloud has no such ambiguity. Memoized: a
+  // Candidate ids to resolve. The generic child list is untyped, so fetch it
+  // below to find the `plannerparent`-tagged entry. Memoized: a
   // fresh array literal each render would re-fire ConversationWebSocketProvider's
   // reference-keyed effects and wipe the pending PLAN.md read.
   const candidateConversationIds = React.useMemo(() => {
-    if (!isLocalBackend) {
-      return conversation?.sub_conversation_ids ?? [];
-    }
     if (
       conversation?.sub_conversation_ids &&
       conversation.sub_conversation_ids.length > 0
@@ -52,11 +45,7 @@ export function WebSocketProviderWrapper({
     return trustedLocalPlanningConversationId
       ? [trustedLocalPlanningConversationId]
       : [];
-  }, [
-    isLocalBackend,
-    conversation?.sub_conversation_ids,
-    trustedLocalPlanningConversationId,
-  ]);
+  }, [conversation?.sub_conversation_ids, trustedLocalPlanningConversationId]);
   const { data: subConversations } = useSubConversations(
     candidateConversationIds,
   );
@@ -68,12 +57,10 @@ export function WebSocketProviderWrapper({
   // hasn't changed, and planningConversationIds must not rebuild its own
   // array in that case — see candidateConversationIds above.
   const plannerConversationId = React.useMemo(() => {
-    if (!isLocalBackend) return null;
     return findPlannerConversationId(subConversations, conversation?.id);
-  }, [isLocalBackend, subConversations, conversation?.id]);
+  }, [subConversations, conversation?.id]);
 
   const planningConversationIds = React.useMemo(() => {
-    if (!isLocalBackend) return candidateConversationIds;
     if (plannerConversationId) return [plannerConversationId];
     // Tag data hasn't resolved yet — bridge with the verified store id (see
     // `trustedLocalPlanningConversationId` above), otherwise stay empty
@@ -82,7 +69,6 @@ export function WebSocketProviderWrapper({
       ? [trustedLocalPlanningConversationId]
       : [];
   }, [
-    isLocalBackend,
     candidateConversationIds,
     plannerConversationId,
     trustedLocalPlanningConversationId,
