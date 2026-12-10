@@ -156,7 +156,7 @@ describe("ModelSelector — OpenHands provider display", () => {
       expect(
         screen.getAllByRole("option").map((option) => option.textContent),
       ).toEqual([
-        "OpenHands",
+        "米粥 · Micho",
         "Anthropic",
         "deepseek",
         "OpenAI",
