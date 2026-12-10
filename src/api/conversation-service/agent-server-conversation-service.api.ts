@@ -871,7 +871,7 @@ class AgentServerConversationService {
   ): Promise<GetVSCodeUrlResponse> {
     // Local-only path. Cloud conversations read the VSCode URL straight
     // from the cloud-computed `sandbox.exposed_urls` (see
-    // `useUnifiedVSCodeUrl` + `useCloudSandbox`); the runtime's own
+    // `useUnifiedVSCodeUrl`); the runtime's own
     // `/api/vscode/url` only knows its internal `localhost:8001`, which
     // the user's browser can't reach.
     const workspaceDir =

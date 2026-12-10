@@ -21,7 +21,6 @@ import {
   useServiceAccounts,
 } from "#/hooks/query/use-service-accounts";
 import { useAutomationHealth } from "#/hooks/query/use-automation-health";
-import { useCloudOrgMember } from "#/hooks/query/use-cloud-org-member";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useNavigation } from "#/context/navigation-context";
 import { factoryPath, withFactoryContext } from "#/constants/factories";
@@ -170,15 +169,11 @@ export default function AutomationDetail() {
   );
   const isOwner = useIsAutomationOwner(automation ?? nullAutomation);
   const { canManage: hasManagePermission } = useAutomationPermissions();
-  // Member lookup for the person on the page: the run-as identity of an
-  // automation that runs as a person, or the creator of one that runs as a
-  // service account (not an org member, so it has no member lookup).
-  // Disabled until the automation has loaded, and on non-cloud backends.
+  // Resolve the person identity from the automation payload when available.
   const runsAsService = automation?.run_as_kind === "service";
   const personId = runsAsService
     ? automation?.created_by_user_id
     : automation?.user_id;
-  const personQuery = useCloudOrgMember(personId);
 
   const is404 = isError && getErrorStatus(error) === 404;
 
@@ -340,7 +335,7 @@ export default function AutomationDetail() {
   // GET /members/{user_id}), nothing while loading.
   let person: string | null = null;
   if (active.backend.kind === "cloud" && personId) {
-    person = personQuery.data?.email ?? (personQuery.isError ? personId : null);
+    person = personId;
   }
   const isDraft = isDraftAutomation(automation);
   // Without its own description, an automation shows what the template it

@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
-import { useCloudOrgMembers } from "#/hooks/query/use-cloud-org-member";
 import { useServiceAccounts } from "#/hooks/query/use-service-accounts";
 import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
 import type { Automation } from "#/types/automation";
@@ -31,15 +30,6 @@ export function useOwnerSections(
     () => (enabled ? groupAutomationsByOwner(automations) : []),
     [enabled, automations],
   );
-  const memberIds = useMemo(
-    () =>
-      groups.flatMap((group) =>
-        group.ownerId && !group.isServiceAccount ? [group.ownerId] : [],
-      ),
-    [groups],
-  );
-  const members = useCloudOrgMembers(memberIds, { enabled });
-
   return useMemo(() => {
     const sections = groups.map((group) => {
       const { ownerId } = group;
@@ -52,12 +42,7 @@ export function useOwnerSections(
         isUnnamedServiceAccount = name === undefined;
         title = name ?? t(I18nKey.AUTOMATIONS$SERVICE_ACCOUNT_LABEL);
       } else if (ownerId) {
-        const member = members.get(ownerId);
-        // A member who left the org, or an app server without the member
-        // lookup, has no email, so the id stands in once the lookup settles.
-        title = member?.isLoading
-          ? t(I18nKey.HOME$LOADING)
-          : (member?.email ?? ownerId);
+        title = ownerId;
         if (ownerId === currentUserId) {
           title = t(I18nKey.AUTOMATIONS$OWNER_YOU, { owner: title });
         }
@@ -104,5 +89,5 @@ export function useOwnerSections(
           a.rank - b.rank || a.section.title.localeCompare(b.section.title),
       )
       .map(({ section }) => section);
-  }, [groups, members, serviceAccounts, currentUserId, automations, t]);
+  }, [groups, serviceAccounts, currentUserId, automations, t]);
 }
