@@ -39,7 +39,9 @@ export function ProfileScopeList({
             isDisabled={isDisabled}
             onToggle={(checked) => onToggle(name, checked)}
           >
-            <span className="font-mono">{name}</span>
+            <span className="block min-w-0 truncate font-mono" title={name}>
+              {name}
+            </span>
           </SettingsSwitch>
           {description ? (
             <Typography.Text className="text-xs text-tertiary-alt pl-11">
