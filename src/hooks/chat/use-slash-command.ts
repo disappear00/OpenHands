@@ -39,7 +39,7 @@ export const useSlashCommand = (
   // Scope the skill catalog to this conversation's attached workspace so the
   // slash menu lists the same project skills that were loaded into it.
   const { data: skills, isLoading: isSkillsLoading } = useConversationSkills();
-  const isCloud = useActiveBackend()false;
+  const isCloud = false;
   const { data: profilesData, isLoading: isProfilesLoading } = useLlmProfiles();
   const freeModels = useFreeModels();
   const [isMenuOpen, setIsMenuOpen] = useState(false);

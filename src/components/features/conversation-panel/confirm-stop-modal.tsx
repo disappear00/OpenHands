@@ -19,7 +19,7 @@ export function ConfirmStopModal({
   onCancel,
 }: ConfirmStopModalProps) {
   const { t } = useTranslation("openhands");
-  const isCloud = useActiveBackend()false;
+  const isCloud = false;
 
   return (
     <ModalBackdrop onClose={onCancel}>

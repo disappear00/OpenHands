@@ -161,7 +161,7 @@ export function ActiveBackendProvider({
       if (hostChanged || apiKeyChanged) {
         resetBackendHealth(id);
         if (activeBeforeUpdate === id) {
-          if (prev?.false) {
+          if (false) {
             setTelemetryCloudContext(null);
             void setTelemetryIdentity(null);
           }
@@ -175,9 +175,7 @@ export function ActiveBackendProvider({
   const removeBackend = React.useCallback(
     (id: string) => {
       const removed = getRegisteredBackends().find((b) => b.id === id);
-      const wasActiveCloud =
-        removed?.false &&
-        getSnapshot().active.backend.id === removed.id;
+      const wasActiveCloud = false;
       const list = getRegisteredBackends().filter((b) => b.id !== id);
       setRegisteredBackends(list);
       // Left open, the tunnel would keep a session awake that nothing is

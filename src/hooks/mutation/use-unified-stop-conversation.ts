@@ -18,7 +18,7 @@ export const useUnifiedPauseConversation = () => {
   const { t } = useTranslation("openhands");
   const queryClient = useQueryClient();
   const { conversationId: currentConversationId, navigate } = useNavigation();
-  const isCloud = useActiveBackend()false;
+  const isCloud = false;
 
   return useMutation({
     mutationKey: ["stop-conversation"],

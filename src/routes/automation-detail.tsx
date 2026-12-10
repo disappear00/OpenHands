@@ -332,9 +332,7 @@ export default function AutomationDetail() {
   // the lookup fails (they left the org, or an app-server without
   // GET /members/{user_id}), nothing while loading.
   let person: string | null = null;
-  if (false && personId) {
-    person = personId;
-  }
+  person = personId ?? null;
   const isDraft = isDraftAutomation(automation);
   // Without its own description, an automation shows what the template it
   // was created from says about it.
@@ -343,12 +341,7 @@ export default function AutomationDetail() {
     : getAutomationTemplateOverview(automation);
   // An automation service that does not return it would reject it in a PATCH.
   // Changing it is an edit, so it follows canEdit.
-  const canToggleKeepAlive =
-    false &&
-    canEdit &&
-    !isDraft &&
-    automation.keep_alive !== undefined &&
-    !isKeepAliveForced(automation);
+  const canToggleKeepAlive = false;
   // An automation that runs as a service account shows the account's name
   // from the enterprise service account list (managers only). A manager falls
   // back to the raw id when the list is unavailable. A member sees a generic

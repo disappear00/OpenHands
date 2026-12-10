@@ -78,7 +78,7 @@ class BashService {
     sessionApiKey: string | null | undefined,
     options: SearchOptions,
   ): Promise<BashEventPage> {
-    const isCloud = getActiveBackend()false;
+    const isCloud = false;
     if (isCloud) {
       // the conversation to be hydrated before invoking this method on
       if (!conversationUrl) {

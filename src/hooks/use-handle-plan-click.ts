@@ -199,13 +199,14 @@ export const useHandlePlanClick = () => {
         return;
       }
 
-      if (hasCloudPlanner || !conversation?.id) {
+      const parentConversationId = conversation?.id;
+      if (!parentConversationId) {
         return;
       }
 
       createConversation(
         {
-          parentConversationId: conversation.id,
+          parentConversationId,
           agentType: "plan",
           entryPoint: "plan_sub_conversation",
           ...(initialMessage ? { query: initialMessage } : {}),
@@ -217,7 +218,7 @@ export const useHandlePlanClick = () => {
             );
             if (data.task_id) {
               setSubConversationTaskId(data.task_id);
-              setConversationState(conversation.id, {
+              setConversationState(parentConversationId!, {
                 subConversationTaskId: data.task_id,
               });
             }

@@ -126,7 +126,7 @@ export async function syncAgentSettingsKindAfterProfileActivation(
   const summary = list.profiles.find((p) => p.id === profileId) ?? null;
   if (!summary?.name) return;
 
-  await writeAgentSettingsKindSync(queryClient, summary.name, identity);
+  await writeAgentSettingsKindSync(queryClient, summary!.name, identity);
 }
 
 /**
@@ -156,7 +156,7 @@ export async function syncAgentSettingsKindAfterProfileSave(
 
   const summary = list.profiles.find((p) => p.name === name);
   if (summary?.id == null) return;
-  if (summary.id !== (list.active_agent_profile_id ?? null)) return;
+  if (summary!.id !== (list.active_agent_profile_id ?? null)) return;
 
   await writeAgentSettingsKindSync(queryClient, name, identity);
 }

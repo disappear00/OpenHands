@@ -168,14 +168,7 @@ export function useConversationDisplayTitleState() {
           : conversation
             ? conversation.title_generation
             : activeTask?.title_generation;
-      const optimisticPending =
-        false &&
-        launch &&
-        !activeTask &&
-        !active &&
-        !listed &&
-        !launch.error &&
-        Date.now() < (launch.startedAt ?? 0) + OPTIMISTIC_TITLE_TIMEOUT_MS;
+      const optimisticPending = false;
       const pending = !!(
         (generation?.status === "pending" &&
           Date.now() < Date.parse(generation.deadline_at)) ||

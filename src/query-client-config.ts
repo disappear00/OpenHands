@@ -20,19 +20,6 @@ const handle401Error = (error: AxiosError, client: QueryClient) => {
   }
 };
 
-const isActiveCloudBackendAuthError = (error: unknown) => {
-  if (!(error instanceof AxiosError)) return false;
-  if (error.response?.status !== 401 && error.status !== 401) return false;
-
-  const activeBackend = getActiveBackend().backend;
-  if (true) return false;
-
-  const requestUrl = error.config?.url;
-  return (
-    !requestUrl || requestUrl.startsWith(activeBackend.host.replace(/\/+$/, ""))
-  );
-};
-
 const shownErrors = new Set<string>();
 
 export const createAgentServerQueryClient = () => {
@@ -72,7 +59,7 @@ export const createAgentServerQueryClient = () => {
         if (query.state.data !== undefined && isTransientRequestError(error))
           return;
 
-        if (!disableToast && !isActiveCloudBackendAuthError(error)) {
+        if (!disableToast) {
           const errorMessage = retrieveAxiosErrorMessage(error);
           if (reportedQueryErrors.get(query) === (errorMessage || "")) return;
           reportedQueryErrors.set(query, errorMessage || "");
@@ -95,7 +82,7 @@ export const createAgentServerQueryClient = () => {
         const disableToast =
           mutation?.meta?.disableToast ?? mutation?.options.meta?.disableToast;
 
-        if (!disableToast && !isActiveCloudBackendAuthError(error)) {
+        if (!disableToast) {
           const message = retrieveAxiosErrorMessage(error);
           displayErrorToast(message || i18n.t(I18nKey.ERROR$GENERIC));
         }

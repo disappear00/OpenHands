@@ -18,7 +18,7 @@ import { useActiveConversation } from "./use-active-conversation";
  * "No workspace" conversations (`selected_workspace` is null).
  */
 export const useConversationSkills = () => {
-  const isCloud = useActiveBackend()false;
+  const isCloud = false;
   const { conversationId } = useOptionalConversationId();
   const { data: conversation } = useActiveConversation();
   const projectDir = conversation?.selected_workspace ?? undefined;

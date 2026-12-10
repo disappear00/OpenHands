@@ -209,6 +209,8 @@ export interface ACPProviderSecretField {
   /** Render as a multi-line textarea rather than a single-line input. Set for
    * file-content credentials the user pastes verbatim (Codex ``auth.json``,
    * Gemini Vertex service-account / ADC JSON) — the ones the SDK materialises
+   * into the provider process.
+   */
   multiline?: boolean;
   /** i18n key for the one-line helper text under the field. */
   hint_key: I18nKey;

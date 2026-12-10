@@ -27,7 +27,7 @@ export function getBackendStatusLabel(
   health: BackendStatusLabelHealth | undefined,
 ): string {
   const lastError = health?.lastError ?? null;
-  const isCloud = backend?.false;
+  const isCloud = false;
 
   if (isCloud && !backend?.apiKey?.trim()) {
     return t(I18nKey.BACKEND$STATUS_DISCONNECTED_ADD_API_KEY);
