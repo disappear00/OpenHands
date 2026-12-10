@@ -754,6 +754,8 @@ export function BackendConnectionOptions({
             t(I18nKey.ONBOARDING$BACKEND_STATUS_CHECKING)
           }
           submitTestId={manualSubmitTestId}
+          fixedKind="local"
+          showKindSelector={false}
         />
       </div>
     </div>
@@ -779,8 +781,7 @@ interface ManualConnectionColumnProps {
 }
 
 /**
- * Manual connection via Host + API Key. Designed for self-hosted agent servers
- * and self-hosted OpenHands Cloud with API key auth.
+ * Manual connection via Host + API Key for local Agent Server instances.
  */
 function ManualConnectionColumn({
   onConnected,

@@ -276,10 +276,6 @@ describe("AddBackendModal – connection chooser", () => {
     };
 
     try {
-      await exerciseDisclosure(
-        "add-backend-advanced-panel",
-        "add-backend-advanced-toggle",
-      );
       await selectAgentServer(user);
       await exerciseDisclosure(
         "add-backend-local-guidance-body",
@@ -295,27 +291,6 @@ describe("AddBackendModal – connection chooser", () => {
     } finally {
       style.remove();
     }
-  });
-
-  it("hides the Advanced host disclosure while authorization is pending", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(window, "open").mockReturnValue({
-      closed: false,
-      close: vi.fn(),
-      location: { href: "" },
-    } as unknown as Window);
-    renderWithProviders(<AddBackendModal onClose={vi.fn()} />);
-
-    expect(screen.getByTestId("add-backend-advanced-toggle")).toBeVisible();
-
-    await user.click(screen.getByTestId("add-backend-login-button"));
-
-    expect(
-      await screen.findByTestId("add-backend-auth-awaiting"),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("add-backend-advanced-toggle"),
-    ).not.toBeInTheDocument();
   });
 
   it("shows Local and Remote inside the Agent-server tab", async () => {
@@ -580,38 +555,6 @@ describe("AddBackendModal – connection chooser", () => {
     await user.click(screen.getByTestId("add-backend-close"));
 
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("hides advanced host settings until expanded while preserving what was typed", async () => {
-    const user = userEvent.setup();
-    renderWithProviders(<AddBackendModal onClose={vi.fn()} />);
-
-    // Collapsed: mounted so state survives, but collapsed to zero height and
-    // kept out of the tab order.
-    expect(screen.getByTestId("add-backend-advanced-panel")).toHaveAttribute(
-      "aria-hidden",
-      "true",
-    );
-
-    await user.click(screen.getByTestId("add-backend-advanced-toggle"));
-    expect(screen.getByTestId("add-backend-advanced-toggle")).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    expect(
-      screen.getByTestId("add-backend-advanced-panel"),
-    ).not.toHaveAttribute("aria-hidden", "true");
-
-    await user.type(
-      screen.getByTestId("add-backend-cloud-host"),
-      "https://cloud.example.com",
-    );
-    await user.click(screen.getByTestId("add-backend-advanced-toggle"));
-    await user.click(screen.getByTestId("add-backend-advanced-toggle"));
-
-    expect(screen.getByTestId("add-backend-cloud-host")).toHaveValue(
-      "https://cloud.example.com",
-    );
   });
 });
 
