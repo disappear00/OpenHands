@@ -1361,7 +1361,6 @@ function AgentServerGuidance({ location }: { location: AgentServerLocation }) {
 function AddBackendChooser({
   onConnected,
   onSelectProvider,
-  source,
 }: {
   onConnected: (
     payload: BackendFormSubmitPayload,
@@ -1369,16 +1368,14 @@ function AddBackendChooser({
     metadata?: BackendConnectionTestMetadata,
   ) => void;
   onSelectProvider: () => void;
-  source: BackendAddedSource;
 }) {
   const { t } = useTranslation("openhands");
   const [selectedOption, setSelectedOption] =
-    React.useState<AddBackendOption>("cloud");
+    React.useState<AddBackendOption>("agent-server");
   const [agentServerLocation, setAgentServerLocation] =
     React.useState<AgentServerLocation>("local");
   const panelId = "add-backend-selected-panel";
   const selectedTabId = `add-backend-option-${selectedOption}-tab`;
-  const isCloudSelected = selectedOption === "cloud";
   const canUseDigitalOcean = getMarsBridge() !== null;
 
   let panel: React.ReactNode;
@@ -1413,29 +1410,6 @@ function AddBackendChooser({
         <p className="text-xs text-muted">
           {t(I18nKey.BACKEND$PROVIDERS_COMING_SOON)}
         </p>
-      </div>
-    );
-  } else if (isCloudSelected) {
-    /* Padding keeps the CTA and Advanced host field from hugging the
-       border; when Advanced expands the panel grows with the content
-       instead of squeezing it into the reserved min-height. */
-    panel = (
-      <div
-        data-testid="add-backend-cloud-panel"
-        className={cn(
-          "relative isolate flex backend-chooser-cloud-panel w-full items-center justify-center rounded-xl border border-border px-5 py-6",
-          // A soft greyscale halo sits behind the CTA; -z-10 keeps it under the
-          // content rather than washing over it.
-          "before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-xl",
-          "before:backend-chooser-cloud-halo",
-        )}
-      >
-        <CloudLoginColumn
-          onConnected={onConnected}
-          testIdRoot="add-backend"
-          analyticsSource={source}
-          showBranding={false}
-        />
       </div>
     );
   } else {
@@ -1495,26 +1469,9 @@ function AddBackendChooser({
         aria-label={t(I18nKey.BACKEND$CHOOSER_TITLE)}
         className={cn(
           "grid overflow-hidden rounded-lg border border-border",
-          canUseDigitalOcean ? "grid-cols-3" : "grid-cols-2",
+          canUseDigitalOcean ? "grid-cols-2" : "grid-cols-1",
         )}
       >
-        <BackendOptionTab
-          value="cloud"
-          selectedValue={selectedOption}
-          title={t(I18nKey.BACKEND$CLOUD_TITLE)}
-          description={t(I18nKey.BACKEND$CLOUD_OPTION_DESCRIPTION)}
-          icon={
-            <OpenHandsLogoWhite
-              width={32}
-              height={32}
-              data-testid="add-backend-option-cloud-logo"
-              className="text-contrast [&_path:not([fill=transparent])]:fill-current"
-            />
-          }
-          onSelect={setSelectedOption}
-          panelId={panelId}
-          testId="add-backend-option-cloud"
-        />
         <BackendOptionTab
           value="agent-server"
           selectedValue={selectedOption}
@@ -1606,7 +1563,6 @@ function AddBackendConnectionOptions({
     <AddBackendChooser
       onConnected={handleConnected}
       onSelectProvider={onSelectProvider}
-      source={source}
     />
   );
 }

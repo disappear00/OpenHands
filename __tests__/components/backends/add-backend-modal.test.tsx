@@ -111,45 +111,6 @@ afterEach(() => {
 });
 
 describe("AddBackendModal – connection chooser", () => {
-  it("renders OpenHands Cloud first with its brand mark", () => {
-    renderWithProviders(<AddBackendModal onClose={vi.fn()} />);
-
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs).toHaveLength(2);
-    expect(tabs[0]).toHaveAttribute("data-testid", "add-backend-option-cloud");
-    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-    expect(tabs[1]).toHaveAttribute(
-      "data-testid",
-      "add-backend-option-agent-server",
-    );
-    expect(tabs[1]).toHaveAttribute("aria-selected", "false");
-    expect(
-      within(tabs[0]).getByTestId("add-backend-option-cloud-logo"),
-    ).toBeInTheDocument();
-    expect(tabs[0]).toHaveAccessibleDescription(
-      "BACKEND$CLOUD_OPTION_DESCRIPTION",
-    );
-    expect(tabs[1]).toHaveAccessibleDescription(
-      "BACKEND$AGENT_SERVER_OPTION_DESCRIPTION",
-    );
-
-    expect(screen.getByTestId("add-backend-cloud-panel")).toBeInTheDocument();
-    expect(screen.getByTestId("add-backend-login-button")).toBeInTheDocument();
-    expect(screen.getByTestId("add-backend-description")).toHaveTextContent(
-      "BACKEND$CHOOSER_DESCRIPTION",
-    );
-    expect(
-      screen.getByTestId("add-backend-deployment-options-link"),
-    ).toHaveAttribute(
-      "href",
-      "https://docs.openhands.dev/overview/introduction",
-    );
-    // Short inline link so the description reads as one flowing sentence.
-    expect(
-      screen.getByTestId("add-backend-deployment-options-link"),
-    ).toHaveTextContent("CTA$LEARN_MORE");
-  });
-
   it("keeps each nested panel's measured height and automatic fallback in compiled CSS", async () => {
     const compiler = await compile(
       await readFile(resolve("src/tailwind.css"), "utf8"),
@@ -651,15 +612,6 @@ describe("AddBackendModal – connection chooser", () => {
     expect(screen.getByTestId("add-backend-cloud-host")).toHaveValue(
       "https://cloud.example.com",
     );
-  });
-
-  it("renders the cloud login button without a key icon prefix", () => {
-    renderWithProviders(<AddBackendModal onClose={vi.fn()} />);
-
-    const loginButton = screen.getByTestId("add-backend-login-button");
-    expect(loginButton).not.toHaveClass("w-full");
-    expect(loginButton.textContent?.trim()).not.toMatch(/^🔑/);
-    expect(loginButton.textContent).not.toContain("🔑");
   });
 });
 
