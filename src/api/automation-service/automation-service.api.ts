@@ -812,25 +812,9 @@ class AutomationService {
   static async createPluginSpecAutomation(
     body: CreatePluginSpecAutomationRequest,
   ): Promise<{ automation: Automation; created: boolean }> {
-    const active = getActiveBackend().backend;
     // Literal path (outside the interface manifest surface) like the drafts and
     // run-cancel paths.
     const path = `${AUTOMATION_BASE_PATH}/v1/plugin-spec`;
-
-    if (active.kind === "cloud") {
-      // The cloud proxy returns only the response body, not the HTTP status,
-      // so we cannot distinguish 201 (created) from 200 (existing) here.
-      // Optimistically report `created: true`; cloud dedupe detection is a
-      // follow-up that requires the proxy to surface status.
-      const automation = await callCloudProxy<Automation>({
-        backend: active,
-        method: "POST",
-        path,
-        body,
-        headers: await buildAutomationRequestHeaders(),
-      });
-      return { automation, created: true };
-    }
 
     const response = await localAutomationAxios.post<Automation>(path, body);
     return { automation: response.data, created: response.status === 201 };
@@ -848,20 +832,10 @@ class AutomationService {
     ref?: string | null;
     repo_path?: string | null;
   }): Promise<PluginSpecPreflightResponse> {
-    const active = getActiveBackend().backend;
     const query = new URLSearchParams({ source: plugin.source });
     if (plugin.ref) query.set("ref", plugin.ref);
     if (plugin.repo_path) query.set("repo_path", plugin.repo_path);
     const path = `${AUTOMATION_BASE_PATH}/v1/plugin-spec/preflight?${query.toString()}`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<PluginSpecPreflightResponse>({
-        backend: active,
-        method: "GET",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } =
       await localAutomationAxios.get<PluginSpecPreflightResponse>(path);
@@ -873,17 +847,7 @@ class AutomationService {
     params: { limit?: number; offset?: number } = {},
   ): Promise<AutomationRunsResponse> {
     const { limit = 50, offset = 0 } = params;
-    const active = getActiveBackend().backend;
     const basePath = `${AUTOMATION_BASE_PATH}${getAutomationIdEndpoint("runs", id)}`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<AutomationRunsResponse>({
-        backend: active,
-        method: "GET",
-        path: `${basePath}?${buildListQuery(limit, offset)}`,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.get<AutomationRunsResponse>(
       basePath,
@@ -909,19 +873,7 @@ class AutomationService {
 
   /** The automation's bundle as the service stores it: (gzipped) tar bytes. */
   static async fetchTarballBytes(id: string): Promise<Uint8Array<ArrayBuffer>> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationIdEndpoint("tarball", id)}`;
-
-    if (active.kind === "cloud") {
-      const buffer = await callCloudProxy<ArrayBuffer>({
-        backend: active,
-        method: "GET",
-        path,
-        responseType: "arrayBuffer",
-        headers: await buildAutomationRequestHeaders(),
-      });
-      return new Uint8Array(buffer);
-    }
 
     const { data } = await localAutomationAxios.get<ArrayBuffer>(path, {
       responseType: "arraybuffer",
@@ -933,20 +885,6 @@ class AutomationService {
     path: string,
     params: Record<string, string | number | boolean>,
   ): Promise<T> {
-    const active = getActiveBackend().backend;
-
-    if (active.kind === "cloud") {
-      const query = new URLSearchParams(
-        Object.entries(params).map(([name, value]) => [name, String(value)]),
-      );
-      return callCloudProxy<T>({
-        backend: active,
-        method: "GET",
-        path: `${path}?${query}`,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
-
     const { data } = await localAutomationAxios.get<T>(path, { params });
     return data;
   }
@@ -981,7 +919,6 @@ class AutomationService {
     entries: Array<{ key: string; value: unknown }>,
     ifVersion: number,
   ): Promise<AutomationKvBatchResponse> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_KV_PATH}/batch`;
     const body = {
       if_version: ifVersion,
@@ -992,16 +929,6 @@ class AutomationService {
         xx: true,
       })),
     };
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<AutomationKvBatchResponse>({
-        backend: active,
-        method: "POST",
-        path: `${path}?${new URLSearchParams({ automation_id: automationId })}`,
-        body,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } = await localAutomationAxios.post<AutomationKvBatchResponse>(
       path,
@@ -1026,17 +953,7 @@ class AutomationService {
    * so their bodies are camelCase where the rest of this service is snake_case.
    */
   static async getCapabilities(): Promise<DeploymentCapabilities> {
-    const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("capabilities")}`;
-
-    if (active.kind === "cloud") {
-      return callCloudProxy<DeploymentCapabilities>({
-        backend: active,
-        method: "GET",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-      });
-    }
 
     const { data } =
       await localAutomationAxios.get<DeploymentCapabilities>(path);
