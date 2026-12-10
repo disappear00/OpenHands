@@ -153,7 +153,7 @@ const REMOTE_AGENT_SERVER_DOCS_URL =
   "https://github.com/OpenHands/OpenHands/blob/main/docs/SELF_HOSTING.md";
 const DEPLOYMENT_OPTIONS_URL =
   "https://docs.openhands.dev/overview/introduction";
-export type BackendConnectionMethod = "manual" | "cloud_login";
+export type BackendConnectionMethod = "manual";
 
 export type BackendAddedSource = string;
 type AddBackendOption = "cloud" | "agent-server" | "providers";
@@ -1475,7 +1475,7 @@ function AddBackendAddModeBody({
 
 /**
  * Modal wrapper. In **add** mode it renders a two-column layout
- * (manual connection | OR | Cloud login). In **edit** mode it wraps
+ * (manual connection). In **edit** mode it wraps
  * the standard `BackendForm`.
  */
 export function BackendFormModal({

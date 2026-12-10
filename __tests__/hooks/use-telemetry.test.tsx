@@ -119,11 +119,7 @@ describe("useTelemetry", () => {
   it("reacts to consent changes outside the hook", async () => {
     const { result } = renderHook(() => useTelemetry());
 
-    await act(() =>
-      setTelemetryConsent("granted", {
-        syncToCloud: false,
-      }),
-    );
+    await act(() => setTelemetryConsent("granted"));
 
     expect(result.current.consent).toBe("granted");
   });

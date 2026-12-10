@@ -32,8 +32,8 @@ describe("Canvas telemetry delivery", () => {
     const { result } = renderHook(() => useTracking());
 
     result.current.trackBackendAdded({
-      backendKind: "cloud",
-      connectionMethod: "cloud_login",
+      backendKind: "local",
+      connectionMethod: "manual",
       hasApiKey: true,
       source: "onboarding",
     });

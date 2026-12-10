@@ -52,8 +52,6 @@ import {
 import { randomUUID } from "#/utils/random-uuid";
 
 const TELEMETRY_CONSENT_KEY = "openhands-telemetry-consent";
-const TELEMETRY_CONSENT_PENDING_CLOUD_SYNC_KEY =
-  "openhands-telemetry-consent-pending-cloud-sync";
 const TELEMETRY_CONSENT_PENDING_LOCAL_REVOCATION_KEY =
   "openhands-telemetry-consent-pending-local-revocation";
 const TELEMETRY_CONSENT_CHANGE_EVENT = "openhands-telemetry-consent-change";
@@ -107,11 +105,6 @@ export type TelemetryConfiguration = TelemetryConfig | false;
 
 export type TelemetryConsent = "granted" | "denied" | "pending";
 export type ResolvedTelemetryConsent = Exclude<TelemetryConsent, "pending">;
-
-export interface SetTelemetryConsentOptions {
-  /** Do not persist a value mirrored from backend settings back to Cloud. */
-  syncToCloud?: boolean;
-}
 
 let posthogInstance: PostHog | null = null;
 let initializationPromise: Promise<PostHog | null> | null = null;
@@ -503,24 +496,6 @@ export function getTelemetryConsent(): TelemetryConsent {
   return "pending";
 }
 
-/**
- * Return an explicit browser choice that still needs to survive a Cloud login.
- * It remains pending across local backends so their settings cannot consume a
- * decision that must still be applied after the user connects to Cloud.
- */
-export function getPendingCloudTelemetryConsent(): ResolvedTelemetryConsent | null {
-  if (!isBrowser()) return null;
-
-  try {
-    const consent = localStorage.getItem(
-      TELEMETRY_CONSENT_PENDING_CLOUD_SYNC_KEY,
-    );
-    return consent === "granted" || consent === "denied" ? consent : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Return the pre-reset actor whose local Automation consent must be revoked. */
 export function getPendingLocalTelemetryRevocationId(): string | null {
   if (!isBrowser()) return null;
@@ -535,10 +510,7 @@ export function getPendingLocalTelemetryRevocationId(): string | null {
 export function subscribeTelemetryConsent(listener: () => void): () => void {
   if (!isBrowser()) return () => {};
   const handleStorage = (event: StorageEvent) => {
-    if (
-      event.key === TELEMETRY_CONSENT_KEY ||
-      event.key === TELEMETRY_CONSENT_PENDING_CLOUD_SYNC_KEY
-    ) {
+    if (event.key === TELEMETRY_CONSENT_KEY) {
       listener();
     }
   };
@@ -554,18 +526,6 @@ export function subscribeTelemetryConsent(listener: () => void): () => void {
 function notifyTelemetryConsentListeners(): void {
   if (isBrowser())
     window.dispatchEvent(new Event(TELEMETRY_CONSENT_CHANGE_EVENT));
-}
-
-function markTelemetryConsentForCloudSync(
-  consent: ResolvedTelemetryConsent,
-): void {
-  if (!isBrowser()) return;
-
-  try {
-    localStorage.setItem(TELEMETRY_CONSENT_PENDING_CLOUD_SYNC_KEY, consent);
-  } catch {
-    // Ignore storage errors; the in-browser consent decision still applies.
-  }
 }
 
 function markPendingLocalTelemetryRevocation(distinctId: string | null): void {
@@ -599,32 +559,11 @@ export function clearPendingLocalTelemetryRevocation(
   }
 }
 
-export function clearPendingCloudTelemetryConsent(
-  expected?: ResolvedTelemetryConsent,
-): void {
-  if (!isBrowser()) return;
-
-  try {
-    if (
-      expected !== undefined &&
-      localStorage.getItem(TELEMETRY_CONSENT_PENDING_CLOUD_SYNC_KEY) !==
-        expected
-    ) {
-      return;
-    }
-    localStorage.removeItem(TELEMETRY_CONSENT_PENDING_CLOUD_SYNC_KEY);
-    notifyTelemetryConsentListeners();
-  } catch {
-    // Ignore storage errors.
-  }
-}
-
 /**
  * Set user's telemetry consent preference
  */
 export async function setTelemetryConsent(
   consent: ResolvedTelemetryConsent,
-  { syncToCloud = true }: SetTelemetryConsentOptions = {},
 ): Promise<void> {
   if (!isBrowser()) {
     return;
@@ -661,9 +600,6 @@ export async function setTelemetryConsent(
     // Notify UI/backend/identity reconcilers only after the browser capture state
     // reflects this decision. Otherwise a pre-login grant can trigger an
     // identify while PostHog is still opted out and lose funnel continuity.
-    if (syncToCloud) {
-      markTelemetryConsentForCloudSync(consent);
-    }
     notifyTelemetryConsentListeners();
   }
 }
@@ -1011,7 +947,6 @@ export async function clearTelemetryData(): Promise<void> {
   } catch {
     // Continue clearing the in-memory and SDK identity if storage is blocked.
   }
-  clearPendingCloudTelemetryConsent();
   try {
     sessionStorage.removeItem(TELEMETRY_SESSION_KEY);
     removeStorageKeysWithPrefix(

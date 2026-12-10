@@ -400,8 +400,8 @@ describe("useTracking", () => {
   describe("trackBackendAdded", () => {
     it("captures backend_added with coarse, non-sensitive backend metadata", () => {
       getTracking().trackBackendAdded({
-        backendKind: "cloud",
-        connectionMethod: "cloud_login",
+        backendKind: "local",
+        connectionMethod: "manual",
         hasApiKey: true,
         source: "add_backend_modal",
         agentServerVersion: "1.36.1",
@@ -409,9 +409,9 @@ describe("useTracking", () => {
 
       expect(captureMock).toHaveBeenCalledWith("backend_added", {
         ...COMMON,
-        backend_kind: "cloud",
-        deployment_kind: "remote",
-        connection_method: "cloud_login",
+        backend_kind: "local",
+        deployment_kind: "local",
+        connection_method: "manual",
         has_api_key: true,
         source: "add_backend_modal",
         agent_server_version: "1.36.1",
@@ -474,8 +474,8 @@ describe("useTracking", () => {
       useSettingsMock.mockReturnValue({ data: undefined });
 
       getTracking().trackBackendAdded({
-        backendKind: "cloud",
-        connectionMethod: "cloud_login",
+        backendKind: "local",
+        connectionMethod: "manual",
         hasApiKey: true,
         source: "onboarding",
       });
@@ -483,8 +483,8 @@ describe("useTracking", () => {
       expect(captureMock).toHaveBeenCalledWith(
         "backend_added",
         expect.objectContaining({
-          backend_kind: "cloud",
-          connection_method: "cloud_login",
+          backend_kind: "local",
+          connection_method: "manual",
           source: "onboarding",
         }),
       );

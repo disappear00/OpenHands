@@ -36,11 +36,9 @@ vi.mock("posthog-js", () => ({
 }));
 
 import {
-  clearPendingCloudTelemetryConsent,
   clearPendingLocalTelemetryRevocation,
   clearTelemetryData,
   configureTelemetry,
-  getPendingCloudTelemetryConsent,
   getPendingLocalTelemetryRevocationId,
   getTelemetryConsent,
   getTelemetryDistinctId,
@@ -232,16 +230,6 @@ describe("Telemetry Service", () => {
       await update;
     });
 
-    it("marks an explicit pre-login choice for backend reconciliation", async () => {
-      const listener = vi.fn();
-      const unsubscribe = subscribeTelemetryConsent(listener);
-      await setTelemetryConsent("granted");
-
-      expect(getPendingCloudTelemetryConsent()).toBe("granted");
-      expect(listener).toHaveBeenCalledTimes(1);
-      unsubscribe();
-    });
-
     it("applies capture consent before notifying identity reconcilers", async () => {
       const listener = vi.fn(() => {
         expect(getTelemetryConsent()).toBe("granted");
@@ -255,29 +243,13 @@ describe("Telemetry Service", () => {
       unsubscribe();
     });
 
-    it("does not mark consent mirrored from backend settings as pending", async () => {
-      await setTelemetryConsent("granted", { syncToCloud: false });
-
-      expect(getPendingCloudTelemetryConsent()).toBeNull();
-    });
-
     it("does not re-emit PostHog opt-in for unchanged granted consent", async () => {
       await setTelemetryConsent("granted");
       vi.clearAllMocks();
 
-      await setTelemetryConsent("granted", { syncToCloud: false });
-
-      expect(mockPosthog.opt_in_capturing).not.toHaveBeenCalled();
-    });
-
-    it("only clears the pending decision it expects", async () => {
       await setTelemetryConsent("granted");
 
-      clearPendingCloudTelemetryConsent("denied");
-      expect(getPendingCloudTelemetryConsent()).toBe("granted");
-
-      clearPendingCloudTelemetryConsent("granted");
-      expect(getPendingCloudTelemetryConsent()).toBeNull();
+      expect(mockPosthog.opt_in_capturing).not.toHaveBeenCalled();
     });
   });
 
@@ -476,7 +448,7 @@ describe("Telemetry Service", () => {
       configureTelemetry(false);
       vi.clearAllMocks();
 
-      await setTelemetryConsent("granted", { syncToCloud: false });
+      await setTelemetryConsent("granted");
 
       expect(mockPosthog.opt_in_capturing).not.toHaveBeenCalled();
       configureTelemetry({});
@@ -519,7 +491,6 @@ describe("Telemetry Service", () => {
       await clearTelemetryData();
 
       expect(localStorage.getItem("openhands-telemetry-consent")).toBeNull();
-      expect(getPendingCloudTelemetryConsent()).toBeNull();
       expect(localStorage.getItem("openhands-telemetry-first-use")).toBeNull();
       expect(
         localStorage.getItem("posthog_bootstrap:consumed_nonces"),
