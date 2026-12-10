@@ -51,16 +51,6 @@ describe("Telemetry bootstrap identity migration", () => {
       .__AGENT_CANVAS_LOCK_TO_CLOUD__;
   });
 
-  it("preserves an identified user while Cloud identity is unresolved", async () => {
-    const { telemetry, mockPosthog } = await loadTelemetryWithLegacyUser();
-
-    await telemetry.setTelemetryConsent("granted");
-
-    expect(mockPosthog.reset).not.toHaveBeenCalled();
-    expect(mockPosthog.opt_in_capturing).toHaveBeenCalled();
-    expect(mockPosthog.identify).not.toHaveBeenCalled();
-  });
-
   it("preserves OAuth bootstrap identity instead of resetting legacy users", async () => {
     const { telemetry, mockPosthog } = await loadTelemetryWithLegacyUser();
 

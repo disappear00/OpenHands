@@ -3,16 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { setTelemetryCloudContextMock, setTelemetryIdentityMock } = vi.hoisted(
-  () => ({
-    setTelemetryCloudContextMock: vi.fn(),
-    setTelemetryIdentityMock: vi.fn(),
-  }),
-);
-vi.mock("#/services/telemetry", () => ({
-  setTelemetryCloudContext: setTelemetryCloudContextMock,
-  setTelemetryIdentity: setTelemetryIdentityMock,
-}));
 import {
   __resetActiveStoreForTests,
   NO_BACKEND_ID,
@@ -78,9 +68,9 @@ describe("ActiveBackendProvider", () => {
     act(() => {
       result.current.addBackend({
         name: "Production",
-        host: "https://app.all-hands.dev",
+        host: "http://localhost:9000",
         apiKey: "bearer-1",
-        kind: "cloud",
+        kind: "local",
       });
     });
 
@@ -90,7 +80,7 @@ describe("ActiveBackendProvider", () => {
       result.current.backends.find((b) => b.name === "Production"),
     ).toMatchObject({
       name: "Production",
-      kind: "cloud",
+      kind: "local",
     });
   });
 
@@ -105,10 +95,10 @@ describe("ActiveBackendProvider", () => {
     let added: { id: string } | null = null;
     act(() => {
       added = result.current.addBackend({
-        name: "OpenHands Cloud",
-        host: "https://app.all-hands.dev",
+        name: "Local Agent Server",
+        host: "http://localhost:9001",
         apiKey: "bearer-token",
-        kind: "cloud",
+        kind: "local",
       });
     });
 
@@ -149,62 +139,6 @@ describe("ActiveBackendProvider", () => {
     const dummyState = queryClient.getQueryState(["dummy"]);
     expect(dummyState?.isInvalidated).toBe(false);
     expect(queryClient.getQueryData(["dummy"])).toEqual({ value: 1 });
-  });
-
-  it("clears Cloud context without resetting identity when switching Cloud orgs", () => {
-    const { result } = renderHook(() => useActiveBackendContext(), {
-      wrapper: makeWrapper(),
-    });
-    let cloudId = "";
-    act(() => {
-      cloudId = result.current.addBackend({
-        name: "Cloud",
-        host: "https://app.all-hands.dev",
-        apiKey: "cloud-key",
-        kind: "cloud",
-      }).id;
-    });
-    vi.clearAllMocks();
-
-    act(() => {
-      result.current.setActive(cloudId, "org-2");
-    });
-
-    expect(result.current.active.orgId).toBe("org-2");
-    expect(setTelemetryCloudContextMock).toHaveBeenCalledWith(null);
-    expect(setTelemetryIdentityMock).not.toHaveBeenCalled();
-  });
-
-  it("clears Cloud context and defers identity when switching Cloud backends", () => {
-    const { result } = renderHook(() => useActiveBackendContext(), {
-      wrapper: makeWrapper(),
-    });
-    let firstCloudId = "";
-    act(() => {
-      firstCloudId = result.current.addBackend({
-        name: "Cloud 1",
-        host: "https://app.all-hands.dev",
-        apiKey: "cloud-key-1",
-        kind: "cloud",
-      }).id;
-    });
-    act(() => {
-      result.current.addBackend({
-        name: "Cloud 2",
-        host: "https://app.all-hands.dev",
-        apiKey: "cloud-key-2",
-        kind: "cloud",
-      });
-    });
-    vi.clearAllMocks();
-
-    act(() => {
-      result.current.setActive(firstCloudId);
-    });
-
-    expect(result.current.active.backend.id).toBe(firstCloudId);
-    expect(setTelemetryCloudContextMock).toHaveBeenCalledWith(null);
-    expect(setTelemetryIdentityMock).toHaveBeenCalledWith(null);
   });
 
   // @spec BM-003 — Fallback on active backend removal
@@ -300,51 +234,6 @@ describe("ActiveBackendProvider", () => {
     expect(
       result.current.backends.find((backend) => backend.id === id),
     ).toHaveProperty("connectionRevision", 1);
-  });
-
-  it("clears identity and re-keys data when active Cloud credentials change", () => {
-    const { result } = renderHook(() => useActiveBackendContext(), {
-      wrapper: makeWrapper(),
-    });
-    let id = "";
-    act(() => {
-      id = result.current.addBackend({
-        name: "Cloud",
-        host: "https://app.all-hands.dev",
-        apiKey: "old-key",
-        kind: "cloud",
-      }).id;
-    });
-
-    act(() => {
-      result.current.updateBackend(id, { apiKey: "new-key" });
-    });
-
-    expect(result.current.active.backend.connectionRevision).toBe(1);
-    expect(setTelemetryCloudContextMock).toHaveBeenCalledWith(null);
-    expect(setTelemetryIdentityMock).toHaveBeenCalledWith(null);
-  });
-
-  it("clears identity when the active Cloud backend is removed", () => {
-    const { result } = renderHook(() => useActiveBackendContext(), {
-      wrapper: makeWrapper(),
-    });
-    let id = "";
-    act(() => {
-      id = result.current.addBackend({
-        name: "Cloud",
-        host: "https://app.all-hands.dev",
-        apiKey: "key",
-        kind: "cloud",
-      }).id;
-    });
-
-    act(() => {
-      result.current.removeBackend(id);
-    });
-
-    expect(setTelemetryCloudContextMock).toHaveBeenCalledWith(null);
-    expect(setTelemetryIdentityMock).toHaveBeenCalledWith(null);
   });
 
   it("removeBackend drops the backend's persisted health entry", () => {

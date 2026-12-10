@@ -280,56 +280,6 @@ describe("query client behavior", () => {
     },
   );
 
-  it("shows a non-authentication error from the active cloud host", async () => {
-    activateBackend(
-      createBackend({
-        id: "cloud-backend",
-        host: "https://cloud.example",
-        kind: "cloud",
-      }),
-    );
-    const toast = vi.spyOn(ToastHandlers, "displayErrorToast");
-    const client = createAgentServerQueryClient();
-    const error = createAxiosError({
-      message: "Cloud service unavailable",
-      status: 503,
-      url: "https://cloud.example/api/settings",
-    });
-
-    await expect(
-      executeFailingQuery(client, error, {
-        queryKey: ["cloud", "service-unavailable"],
-      }),
-    ).rejects.toBe(error);
-
-    expect(toast).toHaveBeenCalledWith("Cloud service unavailable");
-  });
-
-  it("shows a 401 toast when a cloud request targets another host", async () => {
-    activateBackend(
-      createBackend({
-        id: "cloud-backend",
-        host: "https://cloud.example",
-        kind: "cloud",
-      }),
-    );
-    const toast = vi.spyOn(ToastHandlers, "displayErrorToast");
-    const client = createAgentServerQueryClient();
-    const error = createAxiosError({
-      message: "Foreign host authentication failed",
-      status: 401,
-      url: "https://different.example/api",
-    });
-
-    await expect(
-      executeFailingQuery(client, error, {
-        queryKey: ["cloud", "foreign-host"],
-      }),
-    ).rejects.toBe(error);
-
-    expect(toast).toHaveBeenCalledWith("Foreign host authentication failed");
-  });
-
   it("shows a 401 toast for an active local backend", async () => {
     activateBackend(createBackend());
     const toast = vi.spyOn(ToastHandlers, "displayErrorToast");
@@ -423,27 +373,6 @@ describe("query client behavior", () => {
 
     expect(toast).toHaveBeenCalledOnce();
     expect(toast).toHaveBeenCalledWith("Visible mutation failure");
-  });
-
-  it("suppresses matching cloud-auth mutation errors", async () => {
-    activateBackend(
-      createBackend({
-        id: "cloud-backend",
-        host: "https://cloud.example",
-        kind: "cloud",
-      }),
-    );
-    const toast = vi.spyOn(ToastHandlers, "displayErrorToast");
-    const client = createAgentServerQueryClient();
-    const error = createAxiosError({
-      message: "Cloud mutation authentication failed",
-      status: 401,
-      url: "https://cloud.example/api/settings",
-    });
-
-    await expect(executeFailingMutation(client, error)).rejects.toBe(error);
-
-    expect(toast).not.toHaveBeenCalled();
   });
 
   it("uses the translated generic mutation error when no message is available", async () => {

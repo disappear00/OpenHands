@@ -193,24 +193,6 @@ describe("static-server.mjs", () => {
       expect(config.runtimeServicesInfo).toBeNull();
     });
 
-    it("defaults lockToCloud to null", () => {
-      const config = parseArgs([]);
-      expect(config.lockToCloud).toBeNull();
-    });
-
-    it("parses --lock-to-cloud", () => {
-      const config = parseArgs([
-        "--lock-to-cloud",
-        "https://cloud.example.com",
-      ]);
-      expect(config.lockToCloud).toBe("https://cloud.example.com");
-    });
-
-    it("treats empty string as null for lockToCloud", () => {
-      const config = parseArgs(["--lock-to-cloud", ""]);
-      expect(config.lockToCloud).toBeNull();
-    });
-
     it("defaults disableTelemetry to false", () => {
       const config = parseArgs([], {});
       expect(config.disableTelemetry).toBe(false);

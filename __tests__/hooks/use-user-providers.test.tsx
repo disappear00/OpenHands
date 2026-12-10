@@ -13,12 +13,12 @@ import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { useUserProviders } from "#/hooks/use-user-providers";
 import { DEFAULT_SETTINGS } from "#/services/settings";
 
-const cloudBackend: Backend = {
-  id: "cloud-ohe",
-  name: "OpenHands Enterprise",
-  host: "https://ohe.example.com",
-  apiKey: "cloud-key",
-  kind: "cloud",
+const localBackend: Backend = {
+  id: "local-agent-server",
+  name: "Local Agent Server",
+  host: "http://localhost:8000",
+  apiKey: "local-key",
+  kind: "local",
 };
 
 const wrapper = ({ children }: { children: React.ReactNode }) => {
@@ -36,8 +36,8 @@ describe("useUserProviders", () => {
   beforeEach(() => {
     window.localStorage.clear();
     __resetActiveStoreForTests();
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id, orgId: null });
+    setRegisteredBackends([localBackend]);
+    setActiveSelection({ backendId: localBackend.id, orgId: null });
   });
 
   afterEach(() => {
