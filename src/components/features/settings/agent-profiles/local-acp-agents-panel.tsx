@@ -212,7 +212,7 @@ export function LocalAcpAgentsPanel() {
               <div
                 key={agent.providerKey}
                 data-testid={`local-acp-agent-${agent.providerKey}`}
-                className="flex flex-col items-start gap-3 rounded-md border border-border-input bg-canvas-base px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col items-start gap-3 rounded-md border border-border-input bg-canvas-base px-3 py-2"
               >
                 <div className="min-w-0 flex-1">
                   <div className="font-medium text-contrast">{agent.name}</div>
@@ -230,7 +230,7 @@ export function LocalAcpAgentsPanel() {
                       : statusText}
                   </div>
                 </div>
-                <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+                <div className="flex w-full flex-wrap items-center gap-2">
                   <BrandButton
                     type="button"
                     variant="secondary"

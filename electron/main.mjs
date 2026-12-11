@@ -663,9 +663,20 @@ ipcMain.handle("managed-agent:open-terminal", (event, providerKey) => {
     const command = `& '${launch.executable.replaceAll("'", "''")}' ${launch.args
       .map((arg) => `'${arg.replaceAll("'", "''")}'`)
       .join(" ")}`;
+    const encodedCommand = Buffer.from(command, "utf16le").toString("base64");
     spawnDetachedTerminal(
-      "powershell.exe",
-      ["-NoLogo", "-NoExit", "-Command", command],
+      "cmd.exe",
+      [
+        "/d",
+        "/c",
+        "start",
+        "",
+        "powershell.exe",
+        "-NoLogo",
+        "-NoExit",
+        "-EncodedCommand",
+        encodedCommand,
+      ],
       launch.cwd,
     );
   } else if (process.platform === "darwin") {
