@@ -664,8 +664,8 @@ ipcMain.handle("managed-agent:open-terminal", (event, providerKey) => {
       .map((arg) => `'${arg.replaceAll("'", "''")}'`)
       .join(" ")}`;
     const encodedCommand = Buffer.from(command, "utf16le").toString("base64");
-    spawnDetachedTerminal(
-      "cmd.exe",
+    const result = spawnSync(
+      process.env.ComSpec || "cmd.exe",
       [
         "/d",
         "/c",
@@ -677,8 +677,12 @@ ipcMain.handle("managed-agent:open-terminal", (event, providerKey) => {
         "-EncodedCommand",
         encodedCommand,
       ],
-      launch.cwd,
+      { cwd: launch.cwd, stdio: "ignore", windowsHide: false },
     );
+    if (result.error) throw result.error;
+    if (result.status !== 0) {
+      throw new Error(`Could not open PowerShell (exit code ${result.status})`);
+    }
   } else if (process.platform === "darwin") {
     const command = [launch.executable, ...launch.args]
       .join(" ")
