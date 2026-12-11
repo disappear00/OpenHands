@@ -47195,5 +47195,23 @@
     "uk": "Переглянути події",
     "ca": "Explora els esdeveniments",
     "id": "Jelajahi peristiwa"
+  },
+  "SETTINGS$ACP_AGENT_CONFIGURE_TERMINAL": {
+    "en": "Configure terminal",
+    "ja": "\u30bf\u30fc\u30df\u30ca\u30eb\u3092\u8a2d\u5b9a",
+    "zh-CN": "\u914d\u7f6e\u7ec8\u7aef",
+    "zh-TW": "\u8a2d\u5b9a\u7d42\u7aef\u6a5f",
+    "ko-KR": "\ud130\ubbf8\ub110 \uad6c\uc131",
+    "no": "Konfigurer terminal",
+    "it": "Configura terminale",
+    "pt": "Configurar terminal",
+    "es": "Configurar terminal",
+    "ar": "\u062a\u0643\u0648\u064a\u0646 \u0627\u0644\u0637\u0631\u0641\u064a\u0629",
+    "fr": "Configurer le terminal",
+    "tr": "Terminali yap\u0131land\u0131r",
+    "de": "Terminal konfigurieren",
+    "uk": "\u041d\u0430\u043b\u0430\u0448\u0442\u0443\u0432\u0430\u0442\u0438 \u0442\u0435\u0440\u043c\u0456\u043d\u0430\u043b",
+    "ca": "Configura el terminal",
+    "id": "Konfigurasi terminal"
   }
 }

@@ -49,12 +49,16 @@ import {
   safeStorage,
   shell,
 } from "electron";
-import { chmodSync, existsSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 
-import { isExternalBrowsableUrl, isLoopbackAppUrl } from "./lib/window-url-policy.mjs";
+import {
+  isExternalBrowsableUrl,
+  isLoopbackAppUrl,
+} from "./lib/window-url-policy.mjs";
 import { resolveBundledRuntimeDir } from "./lib/bundled-runtime-dir.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -315,6 +319,7 @@ async function waitForAgentServer(
 
 let loadingWin = null;
 let mainWin = null;
+const managedAgentSessions = new Map();
 // Collapsed splash size — loading.html's .container height must match. The
 // expanded height reveals the startup-log console below it ("Show details").
 const LOADING_WIN_WIDTH = 460;
@@ -467,8 +472,55 @@ function createMainWindow() {
   });
 
   mainWin.on("closed", () => {
+    for (const session of managedAgentSessions.values()) session.child.kill();
+    managedAgentSessions.clear();
     mainWin = null;
   });
+}
+
+const MANAGED_AGENT_KEYS = new Set(["opencode", "pi", "hermes"]);
+
+function managedAgentRoot() {
+  return join(app.getPath("home"), ".openhands", "agent-canvas", "agents");
+}
+
+function readManagedAgentBin(packageDir, name) {
+  const manifest = JSON.parse(
+    readFileSync(join(packageDir, "package.json"), "utf8"),
+  );
+  const bin =
+    typeof manifest.bin === "string" ? manifest.bin : manifest.bin?.[name];
+  if (typeof bin !== "string") throw new Error(`Missing ${name} entrypoint`);
+  return join(packageDir, bin);
+}
+
+function resolveManagedAgentLaunch(providerKey) {
+  if (!MANAGED_AGENT_KEYS.has(providerKey)) {
+    throw new Error("Unsupported managed agent");
+  }
+  const agentDir = join(managedAgentRoot(), providerKey);
+  const isWindows = process.platform === "win32";
+  if (providerKey === "hermes") {
+    const executable = join(
+      agentDir,
+      ".venv",
+      isWindows ? "Scripts" : "bin",
+      isWindows ? "hermes.exe" : "hermes",
+    );
+    return { command: executable, args: [], cwd: agentDir };
+  }
+  const packageName =
+    providerKey === "pi" ? "@earendil-works/pi-coding-agent" : "opencode-ai";
+  const packageDir = join(agentDir, "node_modules", packageName);
+  const executable = readManagedAgentBin(
+    packageDir,
+    providerKey === "pi" ? "pi" : "opencode",
+  );
+  return {
+    command: process.env.OH_CANVAS_NODE_EXECUTABLE || process.execPath,
+    args: [executable],
+    cwd: agentDir,
+  };
 }
 
 // ── Startup log buffer ────────────────────────────────────────────────────────
@@ -588,6 +640,70 @@ ipcMain.on("window:full-screen:get", (event) => {
   event.returnValue = win !== null && !win.isDestroyed() && win.isFullScreen();
 });
 
+function isMainWindowEvent(event) {
+  return (
+    mainWin !== null &&
+    !mainWin.isDestroyed() &&
+    event.sender === mainWin.webContents
+  );
+}
+
+ipcMain.handle("managed-agent:start", (event, providerKey) => {
+  if (!isMainWindowEvent(event))
+    throw new Error("Unauthorized managed agent request");
+  const launch = resolveManagedAgentLaunch(providerKey);
+  if (!existsSync(launch.command))
+    throw new Error("Managed agent is not installed");
+  const child = spawn(launch.command, launch.args, {
+    cwd: launch.cwd,
+    env: { ...process.env, FORCE_COLOR: "1" },
+    stdio: ["pipe", "pipe", "pipe"],
+    shell: false,
+    windowsHide: true,
+  });
+  const sessionId = randomUUID();
+  const session = { child, sender: event.sender };
+  managedAgentSessions.set(sessionId, session);
+  const send = (channel, payload) => {
+    if (!session.sender.isDestroyed())
+      session.sender.send(channel, sessionId, payload);
+  };
+  child.stdout.on("data", (data) =>
+    send("managed-agent:data", data.toString()),
+  );
+  child.stderr.on("data", (data) =>
+    send("managed-agent:data", data.toString()),
+  );
+  child.on("error", (error) => send("managed-agent:error", error.message));
+  child.on("close", (code) => {
+    managedAgentSessions.delete(sessionId);
+    send("managed-agent:exit", code ?? 1);
+  });
+  return { sessionId };
+});
+
+ipcMain.handle("managed-agent:write", (event, sessionId, input) => {
+  if (!isMainWindowEvent(event) || typeof input !== "string") return false;
+  const session = managedAgentSessions.get(sessionId);
+  if (
+    !session ||
+    session.sender !== event.sender ||
+    session.child.stdin.destroyed
+  )
+    return false;
+  session.child.stdin.write(input);
+  return true;
+});
+
+ipcMain.handle("managed-agent:stop", (event, sessionId) => {
+  if (!isMainWindowEvent(event)) return false;
+  const session = managedAgentSessions.get(sessionId);
+  if (!session || session.sender !== event.sender) return false;
+  session.child.kill();
+  managedAgentSessions.delete(sessionId);
+  return true;
+});
+
 // ── Backend stack ─────────────────────────────────────────────────────────────
 
 /**
@@ -701,7 +817,7 @@ async function startStack() {
     throw new Error(
       "The agent server did not finish starting in time. " +
         "On first launch this can take several minutes while uvx downloads " +
-         "Python and the local agent server from PyPI. " +
+        "Python and the local agent server from PyPI. " +
         "Check your internet connection and try again.",
     );
   }
@@ -738,10 +854,7 @@ function failStartup(err) {
   const errorTail = recentServiceErrors.length
     ? `\n\nRecent service errors:\n${recentServiceErrors.join("\n")}`
     : "";
-  dialog.showErrorBox(
-    "Micho failed to start",
-    summary + errorTail,
-  );
+  dialog.showErrorBox("Micho failed to start", summary + errorTail);
   app.quit();
 }
 

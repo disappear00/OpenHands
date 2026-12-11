@@ -35,4 +35,26 @@ contextBridge.exposeInMainWorld("desktopShell", {
     listeners.add(cb);
     return () => listeners.delete(cb);
   },
+  managedAgent: {
+    start: (providerKey) =>
+      ipcRenderer.invoke("managed-agent:start", providerKey),
+    write: (sessionId, input) =>
+      ipcRenderer.invoke("managed-agent:write", sessionId, input),
+    stop: (sessionId) => ipcRenderer.invoke("managed-agent:stop", sessionId),
+    onData(cb) {
+      const listener = (_event, sessionId, data) => cb(sessionId, data);
+      ipcRenderer.on("managed-agent:data", listener);
+      return () => ipcRenderer.removeListener("managed-agent:data", listener);
+    },
+    onError(cb) {
+      const listener = (_event, sessionId, message) => cb(sessionId, message);
+      ipcRenderer.on("managed-agent:error", listener);
+      return () => ipcRenderer.removeListener("managed-agent:error", listener);
+    },
+    onExit(cb) {
+      const listener = (_event, sessionId, code) => cb(sessionId, code);
+      ipcRenderer.on("managed-agent:exit", listener);
+      return () => ipcRenderer.removeListener("managed-agent:exit", listener);
+    },
+  },
 });
