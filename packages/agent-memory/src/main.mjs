@@ -8,6 +8,8 @@ import { ensurePrivateDirectory } from "./permissions.mjs";
 import { MemoryError } from "./client.mjs";
 import { createAgentServerClient, syncAgentServer } from "./connectors/agent-server.mjs";
 import { startCollectors } from "./connectors/scheduler.mjs";
+import { createEmotionWorker } from "./emotional/companion.mjs";
+import { createCareDispatcher } from "./emotional/dispatcher.mjs";
 
 function options(argv) {
   const result = { port: 0, allowedOrigins: [], reset: false };
@@ -60,6 +62,8 @@ export async function main(argv = process.argv.slice(2)) {
   ownedDirectory(config.stateDir);
   const store = openMemoryStore({ databasePath: join(config.stateDir, "memory.sqlite") });
   let readerCredential;
+  let emotionTimer;
+  let emotionStopped = false;
   try {
     // Acquire the store instance lease before touching authentication state.
     const auth = createMemoryAuth({ credentialDir: join(config.stateDir, "credentials") });
@@ -70,11 +74,25 @@ export async function main(argv = process.argv.slice(2)) {
       return;
     }
     let collector;
+    const emotionWorker = createEmotionWorker({ store });
+    let careDispatcher;
+    const scheduleEmotionWork = () => {
+      if (emotionStopped) return;
+      emotionTimer = setTimeout(async () => {
+        try {
+          await emotionWorker.processOne();
+          await careDispatcher?.processOne();
+        } catch { /* leases make failures retryable */ }
+        scheduleEmotionWork();
+      }, 5000);
+    };
+    scheduleEmotionWork();
     if (config.agentServerUrl && config.agentServerKey) {
       const source = buildCollectorSource({ id: config.sourceId, agentServerUrl: config.agentServerUrl, allowedProjects: config.allowedProjects, allowPersonal: config.allowPersonal, approvedRoots: config.approvedRoots });
       store.setSource(source);
       readerCredential = auth.issueManagedReader(source.id);
       const agentClient = createAgentServerClient({ host: config.agentServerUrl, apiKey: config.agentServerKey });
+      careDispatcher = createCareDispatcher({ store, client: agentClient });
       collector = startCollectors({ sources: [source], store, connectors: { agent_server: (input) => syncAgentServer({ ...input, source, client: agentClient }) }, intervalMs: 5000, signal: new AbortController().signal });
     }
     const api = await startMemoryServer({ store, auth, host: "127.0.0.1", port: config.port, allowedOrigins: config.allowedOrigins });
@@ -87,14 +105,18 @@ export async function main(argv = process.argv.slice(2)) {
       if (stopping) return;
       stopping = true;
       await collector?.stop();
+      emotionStopped = true;
+      clearTimeout(emotionTimer);
       await api.close();
       store.close();
       process.exit(0);
     };
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, shutdown);
     if (process.channel) process.on("disconnect", shutdown);
-    return { ...api, close: async () => { await collector?.stop(); await api.close(); store.close(); } };
+    return { ...api, close: async () => { emotionStopped = true; clearTimeout(emotionTimer); await collector?.stop(); await api.close(); store.close(); } };
   } catch (error) {
+    emotionStopped = true;
+    clearTimeout(emotionTimer);
     store.close();
     throw error;
   }

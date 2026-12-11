@@ -40,7 +40,7 @@ function stateFor(source, cursor) {
 }
 
 /** Published typed calls only; no browser backend selection or native history files. */
-export async function syncAgentServer({ source, client, cursor, signal, scopeForConversation, getCurrentSource = () => source }) {
+export async function syncAgentServer({ source, client, cursor, signal, scopeForConversation, getCurrentSource = () => source, now = () => Date.now() }) {
   if (source?.kind !== "agent_server" || !configuredClients.has(client) || !local(client?.host) || typeof client.searchConversations !== "function" || typeof client.searchEvents !== "function") throw new MemoryError("UNSUPPORTED_SOURCE");
   if (!source.enabled) throw new MemoryError("FORBIDDEN");
   const check = () => { if (signal?.aborted) throw new MemoryError("UNAVAILABLE"); };
@@ -101,6 +101,7 @@ export async function syncAgentServer({ source, client, cursor, signal, scopeFor
         const capturedAt = new Date().toISOString();
         batch.segments.push({ id: segmentId, sourceId: source.id, sessionId: info.id, kind: "live", captureEpochId: `agent-server:${info.id}`, archived: false, startedAt: time(info.created_at) ?? capturedAt });
         const prior = Object.hasOwn(state.sessions, info.id) ? state.sessions[info.id] : { watermark: null, pending: null };
+        const previousWatermark = prior.watermark;
         if (!prior || !(prior.watermark === null || time(prior.watermark)) || (prior.pending && (!id(prior.pending.pageId) || !(prior.pending.since === null || time(prior.pending.since))))) throw new MemoryError("VALIDATION");
         const since = prior.pending?.since ?? (prior.watermark ? new Date(Date.parse(prior.watermark) - 1000).toISOString() : null);
         const options = { limit: Math.min(25, remaining), sort_order: "TIMESTAMP_DESC", ...(since ? { timestamp__gte: since } : {}) };
@@ -124,14 +125,16 @@ export async function syncAgentServer({ source, client, cursor, signal, scopeFor
         // Published edit events are applied after their original, regardless of page ordering.
         events.sort((a, b) => String(a.timestamp ?? "").localeCompare(String(b.timestamp ?? "")) || String(a.id).localeCompare(String(b.id)));
         const originals = new Map();
-        function project(event, revision = event.id, editedText) {
+    function project(event, revision = event.id, editedText) {
           if (!id(event.id)) throw new MemoryError("UNSUPPORTED_SOURCE");
           const llm = visibleMessage(event);
           if (!llm || !["user", "assistant"].includes(llm.role)) return;
           if (llm.content !== undefined && !Array.isArray(llm.content)) throw new MemoryError("UNSUPPORTED_SOURCE");
           const text = editedText ?? (llm.content ?? []).filter((block) => block?.type === "text" && typeof block.text === "string").map((block) => block.text).join("\n");
           if (!text) return;
-          batch.messages.push({ sourceId: source.id, sessionId: info.id, segmentId, messageId: event.id, revision, role: llm.role, text: redact(text), sourceTime: time(event.timestamp), capturedAt, identityKind: "provider", parentMessageId: id(event.parent_id) ? event.parent_id : null, branchId: null, historyKind: "live" });
+      const sourceTime = time(event.timestamp);
+      const mode = previousWatermark === null ? "initial_sync" : sourceTime === null ? "unknown" : Date.parse(sourceTime) > Date.parse(previousWatermark) ? "live" : "backfill";
+      batch.messages.push({ sourceId: source.id, sessionId: info.id, segmentId, messageId: event.id, revision, role: llm.role, text: redact(text), sourceTime, capturedAt, identityKind: "provider", parentMessageId: id(event.parent_id) ? event.parent_id : null, branchId: null, historyKind: "live", ingestionMode: mode, completion: "complete" });
         }
         for (const event of events) {
           if (event?.kind === "MessageEvent" && (!event.llm_message || !["user", "assistant", "system", "tool"].includes(event.llm_message.role))) throw new MemoryError("UNSUPPORTED_SOURCE");

@@ -164,3 +164,89 @@ test("one capture epoch cannot be silently rebound to a different segment", asyn
   input.segments[0].id = "different-segment";
   assert.throws(() => store.ingest("source-a", input), { code: "CONFLICT" });
 });
+
+test("message changes commit once with their messages and keep no copied text", async (t) => {
+  const { store } = await fixture(t);
+  store.setSource(source());
+  store.setSource(source("source-b"));
+  const input = batch();
+  Object.assign(input.messages[0], { ingestionMode: "live", completion: "complete" });
+
+  store.ingest("source-a", input);
+  store.ingest("source-a", input);
+  store.ingest("source-b", batch("source-b"));
+  const changes = store.listMessageChanges();
+
+  assert.equal(changes.length, 2);
+  assert.deepEqual(changes.map((change) => change.ref.sourceId), ["source-a", "source-b"]);
+  assert.equal(changes[0].changeKind, "inserted");
+  assert.equal(changes[0].ingestionMode, "live");
+  assert.equal(changes[0].completion, "complete");
+  assert.equal(changes[1].ingestionMode, "unknown");
+  assert.equal(changes[1].completion, "unknown");
+  assert.equal(JSON.stringify(changes).includes(input.messages[0].text), false);
+  assert.deepEqual(store.listMessageChanges({ after: changes[0].id }).map((change) => change.id), [changes[1].id]);
+});
+
+test("failed batches roll back message changes as well as messages and cursors", async (t) => {
+  const { store } = await fixture(t);
+  store.setSource(source());
+  const input = batch();
+  input.messages.push({ ...input.messages[0], messageId: "invalid", segmentId: "missing-segment", completion: "pretend-complete" });
+
+  assert.throws(() => store.ingest("source-a", input), { code: "VALIDATION" });
+
+  assert.equal(store.getMessage(input.messages[0]), null);
+  assert.deepEqual(store.listMessageChanges(), []);
+  assert.equal(store.getCursor("source-a", "stream-1"), null);
+});
+
+test("updates and deletions retain exact references without reviving deleted messages", async (t) => {
+  const { store } = await fixture(t);
+  store.setSource(source());
+  store.ingest("source-a", batch());
+  const edited = batch();
+  Object.assign(edited.messages[0], { revision: "r2", text: "修正后的表达" });
+  store.ingest("source-a", edited);
+  store.forgetConversation("source-a", "same-native-id");
+  store.forgetConversation("source-a", "same-native-id");
+  store.ingest("source-a", batch());
+
+  const changes = store.listMessageChanges();
+  assert.deepEqual(changes.map((change) => [change.changeKind, change.ref.revision]), [["inserted", "r1"], ["updated", "r2"], ["deleted", "r2"]]);
+  assert.equal(store.getMessage(changes[2].ref), null);
+  assert.equal(JSON.stringify(changes).includes("修正后的表达"), false);
+});
+
+test("consumer leases survive restart and stale acknowledgements cannot finish a reclaimed change", async (t) => {
+  const { store, path, openMemoryStore } = await fixture(t);
+  store.setSource(source());
+  store.ingest("source-a", batch());
+  const [first] = store.claimMessageChanges({ consumerId: "micho-v1", now: 1000, leaseMs: 100, limit: 1 });
+  assert.equal(store.claimMessageChanges({ consumerId: "micho-v1", now: 1050, leaseMs: 100 }).length, 0);
+  store.close();
+  const reopened = openMemoryStore({ databasePath: path });
+
+  const [retry] = reopened.claimMessageChanges({ consumerId: "micho-v1", now: 1100, leaseMs: 100 });
+  assert.equal(retry.change.id, first.change.id);
+  assert.equal(retry.attempt, 2);
+  assert.notEqual(retry.leaseId, first.leaseId);
+  assert.throws(() => reopened.finishMessageChange({ consumerId: "micho-v1", changeId: first.change.id, leaseId: first.leaseId, status: "done" }), { code: "CONFLICT" });
+  reopened.finishMessageChange({ consumerId: "micho-v1", changeId: retry.change.id, leaseId: retry.leaseId, status: "done" });
+  assert.deepEqual(reopened.claimMessageChanges({ consumerId: "micho-v1", now: 2000, leaseMs: 100 }), []);
+  assert.equal(reopened.claimMessageChanges({ consumerId: "another-consumer", now: 2000, leaseMs: 100 }).length, 0);
+  reopened.close();
+});
+
+test("failed message changes retry with bounded delay and stop after the configured attempts", async (t) => {
+  const { store } = await fixture(t);
+  store.setSource(source());
+  store.ingest("source-a", batch());
+  let [job] = store.claimMessageChanges({ consumerId: "micho-v1", now: 1000, leaseMs: 100 });
+  assert.equal(store.finishMessageChange({ consumerId: "micho-v1", changeId: job.change.id, leaseId: job.leaseId, status: "failed", now: 1000, retryAfterMs: 50, maxAttempts: 2 }), "pending");
+  assert.equal(store.claimMessageChanges({ consumerId: "micho-v1", now: 1049 }).length, 0);
+  [job] = store.claimMessageChanges({ consumerId: "micho-v1", now: 1050, leaseMs: 100 });
+  assert.equal(job.attempt, 2);
+  assert.equal(store.finishMessageChange({ consumerId: "micho-v1", changeId: job.change.id, leaseId: job.leaseId, status: "failed", now: 1050, retryAfterMs: 50, maxAttempts: 2 }), "failed");
+  assert.equal(store.claimMessageChanges({ consumerId: "micho-v1", now: 2000 }).length, 0);
+});

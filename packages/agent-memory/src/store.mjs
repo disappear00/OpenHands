@@ -13,10 +13,45 @@ const LEASE_SCHEMA = `CREATE TABLE capture_leases (
   source_id TEXT NOT NULL, session_id TEXT NOT NULL, epoch_id TEXT NOT NULL, data TEXT NOT NULL,
   PRIMARY KEY(source_id,session_id,epoch_id), FOREIGN KEY(source_id) REFERENCES sources(id)
 );`;
+const MESSAGE_CHANGE_SCHEMA = `
+CREATE TABLE IF NOT EXISTS message_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_id TEXT NOT NULL, session_id TEXT NOT NULL, segment_id TEXT NOT NULL,
+  message_id TEXT NOT NULL, revision TEXT NOT NULL, change_kind TEXT NOT NULL,
+  ingestion_mode TEXT NOT NULL, completion TEXT NOT NULL, created_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending', consumer_id TEXT, lease_id TEXT,
+  lease_expires_at INTEGER, next_attempt_at INTEGER NOT NULL DEFAULT 0,
+  attempt INTEGER NOT NULL DEFAULT 0,
+  UNIQUE(source_id,session_id,segment_id,message_id,revision,change_kind),
+  FOREIGN KEY(source_id) REFERENCES sources(id)
+);`;
+const EMOTION_SCHEMA = `
+CREATE TABLE IF NOT EXISTS emotion_observations (
+  id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL, session_id TEXT NOT NULL, segment_id TEXT NOT NULL,
+  message_id TEXT NOT NULL, revision TEXT NOT NULL, analyzer_version TEXT NOT NULL,
+  status TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL,
+  data TEXT NOT NULL,
+  UNIQUE(source_id,session_id,segment_id,message_id,revision,analyzer_version),
+  FOREIGN KEY(source_id) REFERENCES sources(id)
+);
+CREATE TABLE IF NOT EXISTS care_intents (
+  id TEXT PRIMARY KEY, observation_id TEXT NOT NULL UNIQUE,
+  source_id TEXT NOT NULL, session_id TEXT NOT NULL, segment_id TEXT NOT NULL,
+  message_id TEXT NOT NULL, revision TEXT NOT NULL, status TEXT NOT NULL,
+  not_before INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
+  consumer_id TEXT, lease_id TEXT, lease_expires_at INTEGER,
+  attempt INTEGER NOT NULL DEFAULT 0, next_attempt_at INTEGER NOT NULL DEFAULT 0,
+  data TEXT NOT NULL,
+  FOREIGN KEY(source_id) REFERENCES sources(id),
+  FOREIGN KEY(observation_id) REFERENCES emotion_observations(id)
+);
+CREATE TABLE IF NOT EXISTS companion_meta (key TEXT PRIMARY KEY,value TEXT NOT NULL);
+`;
 const MEMORY_SCHEMA = `
-CREATE TABLE memory_meta (key TEXT PRIMARY KEY,value TEXT NOT NULL);
-CREATE TABLE memories (id TEXT PRIMARY KEY,proposal_key TEXT UNIQUE,data TEXT NOT NULL);
-CREATE TABLE proposal_tombstones (identity TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS memory_meta (key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY,proposal_key TEXT UNIQUE,data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS proposal_tombstones (identity TEXT PRIMARY KEY);
 `;
 
 const SCHEMA = `
@@ -59,7 +94,9 @@ CREATE TABLE capture_reports (
 );
 ${LEASE_SCHEMA}
 ${MEMORY_SCHEMA}
-PRAGMA user_version=3;
+${MESSAGE_CHANGE_SCHEMA}
+${EMOTION_SCHEMA}
+PRAGMA user_version=5;
 `;
 
 /** One connection owns the store and holds an exclusive instance lease. */
@@ -70,15 +107,17 @@ export function openMemoryStore({ databasePath }) {
   try {
     db = new DatabaseSync(databasePath, { timeout: 100 });
     const version = db.prepare("PRAGMA user_version").get().user_version;
-    if (version > 3) throw new MemoryError("UNSUPPORTED_SOURCE");
+    if (version > 5) throw new MemoryError("UNSUPPORTED_SOURCE");
     db.exec("PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA journal_mode=WAL; PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;");
     if (version === 0) db.exec(SCHEMA);
-    if (version === 1 || version === 2) {
+    if (version === 1 || version === 2 || version === 3 || version === 4) {
       db.exec("COMMIT");
       db.prepare("VACUUM INTO ?").run(`${databasePath}.schema-v${version}.${randomUUID()}.sqlite`);
       db.exec("BEGIN EXCLUSIVE");
       if (version === 1) db.exec(LEASE_SCHEMA);
-      db.exec(`${MEMORY_SCHEMA} PRAGMA user_version=3;`);
+      if (version === 1 || version === 2) db.exec(MEMORY_SCHEMA);
+      else if (version === 3) db.exec(`${MESSAGE_CHANGE_SCHEMA}${EMOTION_SCHEMA} PRAGMA user_version=5;`);
+      else db.exec(`${EMOTION_SCHEMA} PRAGMA user_version=5;`);
     }
     db.exec("COMMIT");
     db.prepare("INSERT OR IGNORE INTO memory_meta(key,value) VALUES('proposal-secret',?)").run(randomBytes(32).toString("hex"));
@@ -157,7 +196,10 @@ export function openMemoryStore({ databasePath }) {
         if (!["segmentId", "messageId", "revision"].every((field) => id(raw[field])) || typeof raw.text !== "string" || !["user", "assistant"].includes(raw.role) || !id(raw.capturedAt)) throw new MemoryError("VALIDATION");
         if (!statement("SELECT 1 FROM segments WHERE source_id=? AND session_id=? AND id=?").get(sourceId, raw.sessionId, raw.segmentId)) throw new MemoryError("VALIDATION");
         const item = {};
-        for (const field of ["sourceId", "sessionId", "segmentId", "messageId", "revision", "role", "text", "sourceTime", "capturedAt", "identityKind", "parentMessageId", "branchId", "historyKind"]) item[field] = raw[field];
+        for (const field of ["sourceId", "sessionId", "segmentId", "messageId", "revision", "role", "text", "sourceTime", "capturedAt", "identityKind", "parentMessageId", "branchId", "historyKind", "ingestionMode", "completion"]) item[field] = raw[field];
+        item.ingestionMode = item.ingestionMode ?? "unknown";
+        item.completion = item.completion ?? "unknown";
+        if (!["live", "initial_sync", "backfill", "unknown"].includes(item.ingestionMode) || !["complete", "incomplete", "unknown"].includes(item.completion)) throw new MemoryError("VALIDATION");
         item.capturedAt = new Date(raw.capturedAt).toISOString();
         item.sourceTime = raw.sourceTime === null ? null : new Date(raw.sourceTime).toISOString();
         const ids = key(item);
@@ -171,13 +213,16 @@ export function openMemoryStore({ databasePath }) {
         let rowId;
         if (current) {
           invalidateEvidence(item);
+          invalidateEmotionEvidence(item);
           rowId = current.row_id;
           statement("UPDATE messages SET revision=?,text=?,data=? WHERE row_id=?").run(item.revision, item.text, JSON.stringify(item), rowId);
           statement("DELETE FROM messages_fts WHERE rowid=?").run(rowId);
           result.updated++;
+          statement("INSERT OR IGNORE INTO message_changes(source_id,session_id,segment_id,message_id,revision,change_kind,ingestion_mode,completion,created_at) VALUES(?,?,?,?,?,?,?,?,?)").run(...ids, item.revision, "updated", item.ingestionMode, item.completion, item.capturedAt);
         } else {
           rowId = statement("INSERT INTO messages(source_id,session_id,segment_id,message_id,revision,text,data) VALUES(?,?,?,?,?,?,?)").run(...ids, item.revision, item.text, JSON.stringify(item)).lastInsertRowid;
           result.inserted++;
+          statement("INSERT OR IGNORE INTO message_changes(source_id,session_id,segment_id,message_id,revision,change_kind,ingestion_mode,completion,created_at) VALUES(?,?,?,?,?,?,?,?,?)").run(...ids, item.revision, "inserted", item.ingestionMode, item.completion, item.capturedAt);
         }
         statement("INSERT INTO messages_fts(rowid,text) VALUES(?,?)").run(rowId, item.text);
         statement("INSERT INTO revisions(source_id,session_id,segment_id,message_id,revision) VALUES(?,?,?,?,?)").run(...ids, item.revision);
@@ -295,13 +340,182 @@ export function openMemoryStore({ databasePath }) {
       for (const row of statement("SELECT id,proposal_key,data FROM memories").all()) {
         if (parse(row).sourceRefs.some((ref) => ref.sourceId === sourceId && ref.sessionId === sessionId)) eraseMemory(row);
       }
-      const rows = statement("SELECT row_id FROM messages WHERE source_id=? AND session_id=?").all(sourceId, sessionId);
+      statement("DELETE FROM care_intents WHERE source_id=? AND session_id=?").run(sourceId, sessionId);
+      statement("DELETE FROM emotion_observations WHERE source_id=? AND session_id=?").run(sourceId, sessionId);
+      const rows = statement("SELECT row_id,segment_id,message_id,revision,data FROM messages WHERE source_id=? AND session_id=?").all(sourceId, sessionId);
+      for (const row of rows) {
+        const value = parse(row);
+        statement("INSERT OR IGNORE INTO message_changes(source_id,session_id,segment_id,message_id,revision,change_kind,ingestion_mode,completion,created_at) VALUES(?,?,?,?,?,?,?,?,?)").run(sourceId, sessionId, row.segment_id, row.message_id, row.revision, "deleted", value.ingestionMode ?? "unknown", value.completion ?? "unknown", new Date().toISOString());
+      }
       for (const row of rows) statement("DELETE FROM messages_fts WHERE rowid=?").run(row.row_id);
       statement("DELETE FROM conversations WHERE source_id=? AND session_id=?").run(sourceId, sessionId);
       statement("DELETE FROM capture_leases WHERE source_id=? AND session_id=?").run(sourceId, sessionId);
       statement("INSERT OR IGNORE INTO tombstones(source_id,session_id,created_at) VALUES(?,?,?)").run(sourceId, sessionId, new Date().toISOString());
     });
     db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  }
+
+  function changeValue(row) {
+    return {
+      id: row.id,
+      ref: { sourceId: row.source_id, sessionId: row.session_id, segmentId: row.segment_id, messageId: row.message_id, revision: row.revision },
+      changeKind: row.change_kind,
+      ingestionMode: row.ingestion_mode,
+      completion: row.completion,
+      createdAt: row.created_at,
+    };
+  }
+
+  function listMessageChanges({ after = 0, limit = 100, status } = {}) {
+    if (!Number.isInteger(after) || after < 0 || !Number.isInteger(limit) || limit < 1 || limit > 1000) throw new MemoryError("VALIDATION");
+    if (status !== undefined && !["pending", "processing", "done", "failed"].includes(status)) throw new MemoryError("VALIDATION");
+    const rows = statement(`SELECT id,source_id,session_id,segment_id,message_id,revision,change_kind,ingestion_mode,completion,created_at FROM message_changes WHERE id>? ${status ? "AND status=?" : ""} ORDER BY id LIMIT ?`).all(...(status ? [after, status, limit] : [after, limit]));
+    return rows.map(changeValue);
+  }
+
+  function claimMessageChanges({ consumerId, now = Date.now(), leaseMs = 15000, limit = 10 } = {}) {
+    if (!id(consumerId) || !Number.isFinite(now) || !Number.isInteger(leaseMs) || leaseMs < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new MemoryError("VALIDATION");
+    return transaction(() => {
+      const rows = statement("SELECT id,source_id,session_id,segment_id,message_id,revision,change_kind,ingestion_mode,completion,created_at,attempt FROM message_changes WHERE ((status='pending' AND next_attempt_at<=?) OR (status='processing' AND lease_expires_at<=?)) ORDER BY id LIMIT ?").all(now, now, limit);
+      return rows.map((row) => {
+        const leaseId = randomUUID();
+        const attempt = row.attempt + 1;
+        statement("UPDATE message_changes SET status='processing',consumer_id=?,lease_id=?,lease_expires_at=?,attempt=? WHERE id=?").run(consumerId, leaseId, now + leaseMs, attempt, row.id);
+        return { change: changeValue(row), leaseId, attempt, leaseExpiresAt: now + leaseMs };
+      });
+    });
+  }
+
+  function finishMessageChange({ consumerId, changeId, leaseId, status = "done", now = Date.now(), retryAfterMs = 1000, maxAttempts = 3 } = {}) {
+    if (!id(consumerId) || !Number.isInteger(changeId) || changeId < 1 || !id(leaseId) || !["done", "failed"].includes(status) || !Number.isFinite(now) || !Number.isInteger(retryAfterMs) || retryAfterMs < 0 || !Number.isInteger(maxAttempts) || maxAttempts < 1) throw new MemoryError("VALIDATION");
+    return transaction(() => {
+      const row = statement("SELECT status,attempt FROM message_changes WHERE id=? AND consumer_id=? AND lease_id=?").get(changeId, consumerId, leaseId);
+      if (!row || row.status !== "processing") throw new MemoryError("CONFLICT");
+      const finalStatus = status === "failed" && row.attempt < maxAttempts ? "pending" : status;
+      statement("UPDATE message_changes SET status=?,consumer_id=NULL,lease_id=NULL,lease_expires_at=NULL,next_attempt_at=? WHERE id=?").run(finalStatus, finalStatus === "pending" ? now + retryAfterMs : 0, changeId);
+      return finalStatus;
+    });
+  }
+
+  function storedRef(value) {
+    const ref = value?.ref ?? value;
+    if (!ref || !["sourceId", "sessionId", "segmentId", "messageId", "revision"].every((field) => id(ref[field]))) throw new MemoryError("VALIDATION");
+    return { sourceId: ref.sourceId, sessionId: ref.sessionId, segmentId: ref.segmentId, messageId: ref.messageId, revision: ref.revision };
+  }
+
+  function observationFromRow(row) {
+    return row ? parse(row) : null;
+  }
+
+  function saveEmotionObservation(value) {
+    const ref = storedRef(value);
+    if (!id(value.id) || !id(value.analyzerVersion) || !["active", "expired", "retracted"].includes(value.status) || typeof value.expiresAt !== "string" || !Number.isFinite(Date.parse(value.expiresAt)) || typeof value.createdAt !== "string" || !Number.isFinite(Date.parse(value.createdAt)) || typeof value.signal !== "string" || !["none", "distress", "positive"].includes(value.signal) || !["none", "check_in", "celebrate"].includes(value.suggestedAction) || !["low", "medium", "high", "unknown"].includes(value.intensity ?? "unknown") || !["low", "medium", "high", "unknown"].includes(value.confidence ?? "unknown") || !["self", "other", "quoted", "unknown"].includes(value.target ?? "unknown")) throw new MemoryError("VALIDATION");
+    if (!conversation(ref.sourceId, ref.sessionId) || !getMessage(ref)) throw new MemoryError("CONFLICT");
+    const data = { id: value.id, ref, signal: value.signal, intensity: value.intensity ?? "unknown", confidence: value.confidence ?? "unknown", target: value.target ?? "unknown", suggestedAction: value.suggestedAction, analyzerVersion: value.analyzerVersion, status: value.status, expiresAt: new Date(value.expiresAt).toISOString(), createdAt: new Date(value.createdAt).toISOString() };
+    statement("INSERT OR IGNORE INTO emotion_observations(id,source_id,session_id,segment_id,message_id,revision,analyzer_version,status,expires_at,created_at,data) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(data.id, ref.sourceId, ref.sessionId, ref.segmentId, ref.messageId, ref.revision, data.analyzerVersion, data.status, data.expiresAt, data.createdAt, JSON.stringify(data));
+    return observationFromRow(statement("SELECT data FROM emotion_observations WHERE id=?").get(data.id));
+  }
+
+  function listEmotionObservations({ status } = {}) {
+    if (status !== undefined && !["active", "expired", "retracted"].includes(status)) throw new MemoryError("VALIDATION");
+    const rows = statement(`SELECT data FROM emotion_observations ${status ? "WHERE status=?" : ""} ORDER BY rowid DESC`).all(...(status ? [status] : []));
+    return rows.map(observationFromRow);
+  }
+
+  function createCareIntent(value) {
+    const ref = storedRef(value);
+    if (!id(value.id) || !id(value.observationId) || !["queued", "processing", "dispatched", "cancelled", "failed"].includes(value.status) || !id(value.reason) || !Number.isFinite(value.createdAt ? Date.parse(value.createdAt) : NaN)) throw new MemoryError("VALIDATION");
+    const observation = observationFromRow(statement("SELECT data FROM emotion_observations WHERE id=?").get(value.observationId));
+    if (!observation || observation.status !== "active" || JSON.stringify(observation.ref) !== JSON.stringify(ref)) throw new MemoryError("CONFLICT");
+    const data = { id: value.id, observationId: value.observationId, ref, reason: value.reason, status: value.status, createdAt: new Date(value.createdAt).toISOString(), notBefore: Number.isFinite(value.notBefore) ? value.notBefore : 0 };
+    statement("INSERT OR IGNORE INTO care_intents(id,observation_id,source_id,session_id,segment_id,message_id,revision,status,not_before,created_at,data) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(data.id, data.observationId, ref.sourceId, ref.sessionId, ref.segmentId, ref.messageId, ref.revision, data.status, data.notBefore, data.createdAt, JSON.stringify(data));
+    return parse(statement("SELECT data FROM care_intents WHERE observation_id=?").get(data.observationId));
+  }
+
+  function listCareIntents({ status } = {}) {
+    if (status !== undefined && !["queued", "processing", "dispatched", "cancelled", "failed"].includes(status)) throw new MemoryError("VALIDATION");
+    const rows = statement(`SELECT data FROM care_intents ${status ? "WHERE status=?" : ""} ORDER BY rowid DESC`).all(...(status ? [status] : []));
+    return rows.map(parse);
+  }
+
+  function claimCareIntents({ consumerId, now = Date.now(), leaseMs = 15000, limit = 1 } = {}) {
+    if (!id(consumerId) || !Number.isFinite(now) || !Number.isInteger(leaseMs) || leaseMs < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new MemoryError("VALIDATION");
+    return transaction(() => {
+      const rows = statement("SELECT id,data,attempt FROM care_intents WHERE ((status='queued' AND next_attempt_at<=? AND not_before<=?) OR (status='processing' AND lease_expires_at<=?)) ORDER BY rowid LIMIT ?").all(now, now, now, limit);
+      return rows.map((row) => {
+        const leaseId = randomUUID();
+        const attempt = row.attempt + 1;
+        const intent = parse(row);
+        intent.status = "processing";
+        statement("UPDATE care_intents SET status='processing',consumer_id=?,lease_id=?,lease_expires_at=?,attempt=? WHERE id=?").run(consumerId, leaseId, now + leaseMs, attempt, row.id);
+        statement("UPDATE care_intents SET data=? WHERE id=?").run(JSON.stringify(intent), row.id);
+        return { intent, leaseId, attempt, leaseExpiresAt: now + leaseMs };
+      });
+    });
+  }
+
+  function finishCareIntent({ consumerId, intentId, leaseId, status = "dispatched", now = Date.now(), retryAfterMs = 1000, maxAttempts = 3 } = {}) {
+    if (!id(consumerId) || !id(intentId) || !id(leaseId) || !["dispatched", "cancelled", "failed"].includes(status) || !Number.isFinite(now) || !Number.isInteger(retryAfterMs) || retryAfterMs < 0 || !Number.isInteger(maxAttempts) || maxAttempts < 1) throw new MemoryError("VALIDATION");
+    return transaction(() => {
+      const row = statement("SELECT status,attempt,data FROM care_intents WHERE id=? AND consumer_id=? AND lease_id=?").get(intentId, consumerId, leaseId);
+      if (!row || row.status !== "processing") throw new MemoryError("CONFLICT");
+      const finalStatus = status === "failed" && row.attempt < maxAttempts ? "queued" : status;
+      statement("UPDATE care_intents SET status=?,consumer_id=NULL,lease_id=NULL,lease_expires_at=NULL,next_attempt_at=? WHERE id=?").run(finalStatus, finalStatus === "queued" ? now + retryAfterMs : 0, intentId);
+      const intent = parse(row);
+      intent.status = finalStatus;
+      statement("UPDATE care_intents SET data=? WHERE id=?").run(JSON.stringify(intent), intentId);
+      return finalStatus;
+    });
+  }
+
+  function provideCareFeedback({ intentId, feedback, expectedStatus } = {}) {
+    if (!id(intentId) || !["helpful", "not_now", "incorrect", "dismissed"].includes(feedback) || (expectedStatus !== undefined && !["queued", "processing", "dispatched", "cancelled", "failed"].includes(expectedStatus))) throw new MemoryError("VALIDATION");
+    return transaction(() => {
+      const row = statement("SELECT id,observation_id,status,data FROM care_intents WHERE id=?").get(intentId);
+      if (!row || (expectedStatus !== undefined && row.status !== expectedStatus)) throw new MemoryError("CONFLICT");
+      const intent = parse(row);
+      const observation = observationFromRow(statement("SELECT data FROM emotion_observations WHERE id=?").get(row.observation_id));
+      if (!observation) throw new MemoryError("CONFLICT");
+      if (intent.feedback !== undefined) {
+        if (intent.feedback === feedback) return intent;
+        throw new MemoryError("CONFLICT");
+      }
+      const feedbackAt = new Date().toISOString();
+      intent.feedback = feedback;
+      intent.feedbackAt = feedbackAt;
+      const nextStatus = ["not_now", "incorrect", "dismissed"].includes(feedback) ? "cancelled" : row.status;
+      intent.status = nextStatus;
+      statement("UPDATE care_intents SET status=?,consumer_id=NULL,lease_id=NULL,lease_expires_at=NULL,data=? WHERE id=?").run(nextStatus, JSON.stringify(intent), intentId);
+      if (feedback === "incorrect") {
+        observation.status = "retracted";
+        observation.updatedAt = feedbackAt;
+        statement("UPDATE emotion_observations SET status=?,data=? WHERE id=?").run("retracted", JSON.stringify(observation), observation.id);
+      }
+      return intent;
+    });
+  }
+
+  function setCompanionSettings(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new MemoryError("VALIDATION");
+    statement("INSERT INTO companion_meta(key,value) VALUES('settings',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(value));
+    return structuredClone(value);
+  }
+
+  function getCompanionSettings() {
+    const row = statement("SELECT value FROM companion_meta WHERE key='settings'").get();
+    return row ? JSON.parse(row.value) : null;
+  }
+
+  function setMichoSession(value) {
+    if (!value || typeof value !== "object" || !id(value.conversationId) || !id(value.profileId) || !(value.backendId === null || id(value.backendId)) || typeof value.updatedAt !== "string" || !Number.isFinite(Date.parse(value.updatedAt))) throw new MemoryError("VALIDATION");
+    const binding = { conversationId: value.conversationId, profileId: value.profileId, backendId: value.backendId, updatedAt: new Date(value.updatedAt).toISOString() };
+    statement("INSERT INTO companion_meta(key,value) VALUES('micho-session',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(binding));
+    return structuredClone(binding);
+  }
+
+  function getMichoSession() {
+    const row = statement("SELECT value FROM companion_meta WHERE key='micho-session'").get();
+    return row ? JSON.parse(row.value) : null;
   }
 
   function registerCaptureLease(input) {
@@ -429,6 +643,22 @@ export function openMemoryStore({ databasePath }) {
       }
     }
   }
+
+  function invalidateEmotionEvidence(ref) {
+    const refs = storedRef(ref);
+    for (const row of statement("SELECT id,data FROM emotion_observations WHERE source_id=? AND session_id=? AND segment_id=? AND message_id=? AND revision<>? AND status='active'").all(refs.sourceId, refs.sessionId, refs.segmentId, refs.messageId, refs.revision)) {
+      const observation = parse(row);
+      observation.status = "retracted";
+      observation.updatedAt = new Date().toISOString();
+      statement("UPDATE emotion_observations SET status=?,data=? WHERE id=?").run("retracted", JSON.stringify(observation), row.id);
+      statement("UPDATE care_intents SET status='cancelled',consumer_id=NULL,lease_id=NULL,lease_expires_at=NULL WHERE observation_id=? AND status IN ('queued','processing')").run(observation.id);
+      for (const intentRow of statement("SELECT id,data FROM care_intents WHERE observation_id=? AND status='cancelled'").all(observation.id)) {
+        const intent = parse(intentRow);
+        intent.status = "cancelled";
+        statement("UPDATE care_intents SET data=? WHERE id=?").run(JSON.stringify(intent), intentRow.id);
+      }
+    }
+  }
   function listMemories(scope, status, access) {
     adminOnly(access);
     checkScope(scope, access);
@@ -467,7 +697,7 @@ export function openMemoryStore({ databasePath }) {
   }
 
   return Object.freeze({
-    setSource, ingest, getMessage, findMessages, forgetConversation, registerCaptureLease,
+    setSource, ingest, getMessage, findMessages, forgetConversation, listMessageChanges, claimMessageChanges, finishMessageChange, saveEmotionObservation, listEmotionObservations, createCareIntent, listCareIntents, claimCareIntents, finishCareIntent, provideCareFeedback, setCompanionSettings, getCompanionSettings, setMichoSession, getMichoSession, registerCaptureLease,
     proposeMemory, createManualMemory, changeMemory, forgetMemory, listMemories, searchMemory, listConversationFilters,
     getSource: source,
     listSources() { return statement("SELECT data FROM sources ORDER BY id").all().map(parse); },

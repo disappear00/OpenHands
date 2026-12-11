@@ -261,3 +261,22 @@ test("cancelled typed-client reads drain within the configured deadline without 
   assert.ok(Date.now() - before < 3000);
   assert.equal(requests, 1);
 });
+
+test("initial and stale history never becomes live merely because it was captured now", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const start = Date.parse("2026-12-08T12:00:00Z");
+  let later = false;
+  const f = await fixture(t, (url) => {
+    if (url.pathname.endsWith("/conversations/search")) return { items: [conversation("session-a")], next_page_id: null };
+    return { items: later
+      ? [message("old", "旧经历", "user", "2026-12-08T11:00:00Z"), message("new", "刚刚的表达", "user", "2026-12-08T12:00:05Z"), message("unknown", "未知时间", "user", "invalid")]
+      : [message("initial", "首次导入", "user")], next_page_id: null };
+  });
+
+  const first = await syncAgentServer({ source: f.source, client: f.client, cursor: null, now: () => start });
+  assert.equal(first.messages[0].ingestionMode, "initial_sync");
+  f.store.ingest("source-a", first);
+  later = true;
+  const next = await syncAgentServer({ source: f.source, client: f.client, cursor: first.nextCursor, now: () => start + 6000 });
+  assert.deepEqual(next.messages.map((item) => [item.messageId, item.ingestionMode, item.completion]).toSorted((a, b) => a[0].localeCompare(b[0])), [["new", "live", "complete"], ["old", "backfill", "complete"], ["unknown", "unknown", "complete"]]);
+});

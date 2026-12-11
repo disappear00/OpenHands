@@ -22,6 +22,16 @@ export const MEMORY_QUERY_KEYS = {
     [...QUERY_KEYS.AGENT_MEMORY(instanceId), "search", input] as const,
   filters: (instanceId: string) =>
     [...QUERY_KEYS.AGENT_MEMORY(instanceId), "filters"] as const,
+  companionSettings: (instanceId: string) =>
+    [...QUERY_KEYS.AGENT_MEMORY(instanceId), "companion-settings"] as const,
+  emotionObservations: (instanceId: string, status?: string) =>
+    [
+      ...QUERY_KEYS.AGENT_MEMORY(instanceId),
+      "emotion-observations",
+      status,
+    ] as const,
+  careIntents: (instanceId: string, status?: string) =>
+    [...QUERY_KEYS.AGENT_MEMORY(instanceId), "care-intents", status] as const,
 } as const;
 
 export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {

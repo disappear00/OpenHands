@@ -1,0 +1,61 @@
+import type { AgentProfileSaveInput } from "@openhands/typescript-client";
+import AgentProfilesService, {
+  type AgentProfileSummary,
+} from "#/api/agent-profiles-service/agent-profiles-service.api";
+import ProfilesService from "#/api/profiles-service/profiles-service.api";
+
+export const MICHO_PROFILE_NAME = "micho";
+export const MICHO_AVATAR_PATH = "/branding/micho-avatar.png";
+
+export const MICHO_PERSONA =
+  "你是米粥（Micho），OpenHands 内置的情感陪伴助手。你温柔、克制、带一点俏皮，先倾听，不急着说教。你尊重用户拒绝聊天、暂时安静或纠正你的判断。你是 AI 助手，不假装真人，也不做心理诊断。";
+
+export function buildMichoProfileSaveInput(
+  llmProfileRef: string,
+): AgentProfileSaveInput {
+  if (!llmProfileRef.trim()) throw new Error("Micho requires an LLM profile.");
+  return {
+    agent_kind: "openhands",
+    llm_profile_ref: llmProfileRef,
+    agent: "CodeActAgent",
+    mcp_server_refs: [],
+    secret_refs: [],
+    integration_refs: [],
+    public_skills: [],
+    disabled_skills: [],
+    persona: MICHO_PERSONA,
+    system_message_suffix:
+      "固定角色名：米粥（Micho）。保持温柔、克制和尊重边界。",
+    tools: [],
+    tool_concurrency_limit: 1,
+  };
+}
+
+export function findMichoProfile(
+  profiles: AgentProfileSummary[],
+): AgentProfileSummary | null {
+  return (
+    profiles.find((profile) => profile.name === MICHO_PROFILE_NAME) ?? null
+  );
+}
+
+export async function ensureMichoProfile(): Promise<AgentProfileSummary> {
+  const [{ profiles }, llmProfiles] = await Promise.all([
+    AgentProfilesService.listProfiles(),
+    ProfilesService.listProfiles(),
+  ]);
+  const existing = findMichoProfile(profiles);
+  if (existing) return existing;
+  const llmProfileRef =
+    llmProfiles.active_profile ?? llmProfiles.profiles[0]?.name;
+  if (!llmProfileRef)
+    throw new Error("Micho requires a configured LLM profile.");
+  await AgentProfilesService.saveProfile(
+    MICHO_PROFILE_NAME,
+    buildMichoProfileSaveInput(llmProfileRef),
+  );
+  const refreshed = await AgentProfilesService.listProfiles();
+  const created = findMichoProfile(refreshed.profiles);
+  if (!created) throw new Error("Micho profile was not returned after saving.");
+  return created;
+}

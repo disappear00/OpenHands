@@ -1,0 +1,45 @@
+import { useQuery } from "@tanstack/react-query";
+import { getMemoryServiceClient } from "#/api/memory-service/memory-service.api";
+import { MEMORY_QUERY_KEYS } from "./query-keys";
+import type { CareIntent, EmotionObservation } from "@openhands/agent-memory";
+
+const MEMORY_INSTANCE_ID = "local";
+
+function memoryEnabled() {
+  return (
+    typeof sessionStorage !== "undefined" &&
+    Boolean(sessionStorage.getItem("openhands-memory-admin-token"))
+  );
+}
+
+export function useMemoryCompanionSettings() {
+  return useQuery({
+    queryKey: MEMORY_QUERY_KEYS.companionSettings(MEMORY_INSTANCE_ID),
+    queryFn: () => getMemoryServiceClient().getCompanionSettings(),
+    enabled: memoryEnabled(),
+    retry: false,
+    meta: { disableToast: true },
+  });
+}
+
+export function useMemoryEmotionObservations(
+  status: EmotionObservation["status"] = "active",
+) {
+  return useQuery({
+    queryKey: MEMORY_QUERY_KEYS.emotionObservations(MEMORY_INSTANCE_ID, status),
+    queryFn: () => getMemoryServiceClient().listEmotionObservations(status),
+    enabled: memoryEnabled(),
+    retry: false,
+    meta: { disableToast: true },
+  });
+}
+
+export function useMemoryCareIntents(status: CareIntent["status"] = "queued") {
+  return useQuery({
+    queryKey: MEMORY_QUERY_KEYS.careIntents(MEMORY_INSTANCE_ID, status),
+    queryFn: () => getMemoryServiceClient().listCareIntents(status),
+    enabled: memoryEnabled(),
+    retry: false,
+    meta: { disableToast: true },
+  });
+}

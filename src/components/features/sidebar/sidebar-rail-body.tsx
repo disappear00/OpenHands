@@ -235,15 +235,13 @@ export function SidebarRailBody({
               collapsed={collapsed}
               icon={<Plus width={ICON_SIZE} height={ICON_SIZE} />}
             />
-            {import.meta.env.VITE_MEMORY_ENABLED === "true" && (
-              <SidebarNavLink
-                to="/memory"
-                label={t(I18nKey.MEMORY$TITLE)}
-                testId="sidebar-memory-link"
-                collapsed={collapsed}
-                icon={<Brain width={ICON_SIZE} height={ICON_SIZE} />}
-              />
-            )}
+            <SidebarNavLink
+              to="/memory"
+              label={t(I18nKey.MEMORY$MICHO_TITLE)}
+              testId="sidebar-memory-link"
+              collapsed={collapsed}
+              icon={<Brain width={ICON_SIZE} height={ICON_SIZE} />}
+            />
             <SidebarNavLink
               to={CUSTOMIZE_PATH}
               label={t(I18nKey.NAV$CUSTOMIZE)}

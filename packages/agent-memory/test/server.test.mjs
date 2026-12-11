@@ -103,6 +103,70 @@ test("reader cannot perform admin mutations and rate limit stops request sixty-o
   assert.equal((await f.call("/conversations/search", { token: reader.token, body: { query: "", sort: "recent" } })).status, 429);
 });
 
+test("companion settings are admin-only and observation/intents listings contain no message text", async (t) => {
+  const f = await fixture(t);
+  f.store.setSource(sampleSource());
+  const source = await tokenFor(f, "source");
+  const input = sampleBatch({ text: "私密情绪正文" });
+  input.messages[0].role = "user";
+  input.messages[0].ingestionMode = "live";
+  input.messages[0].completion = "complete";
+  f.store.ingest("source-a", input);
+  const observation = f.store.saveEmotionObservation({
+    id: "observation-1",
+    ref: input.messages[0],
+    signal: "distress",
+    intensity: "medium",
+    confidence: "medium",
+    target: "self",
+    suggestedAction: "check_in",
+    analyzerVersion: "test-v1",
+    status: "active",
+    expiresAt: "2026-12-12T00:00:00Z",
+    createdAt: "2026-12-11T00:00:00Z",
+  });
+  f.store.createCareIntent({ id: "intent-1", observationId: observation.id, ref: observation.ref, reason: "test", status: "queued", createdAt: "2026-12-11T00:00:00Z" });
+  assert.deepEqual((await f.call("/companion/settings", { token: f.admin })).data.analysisEnabled, false);
+  assert.equal((await f.call("/companion/settings", { token: f.admin, method: "PUT", body: { analysisEnabled: true, proactiveContactEnabled: true, cooldownMs: 3600000, dailyLimit: 3, observationTtlMs: 86400000, quietHours: null, michoSourceIds: [] } })).status, 200);
+  const observations = await f.call("/companion/observations", { token: f.admin });
+  assert.equal(observations.status, 200);
+  assert.equal(JSON.stringify(observations.data).includes("私密情绪正文"), false);
+  assert.equal((await f.call("/companion/intents", { token: f.admin })).data[0].status, "queued");
+  const reader = await tokenFor(f);
+  assert.equal((await f.call("/companion/settings", { token: reader.token })).status, 403);
+  assert.equal((await f.call("/companion/observations", { token: reader.token })).status, 403);
+  void source;
+});
+
+test("care feedback is admin-only and returns a conflict for stale expected status", async (t) => {
+  const f = await fixture(t);
+  f.store.setSource(sampleSource());
+  const input = sampleBatch({ text: "待反馈的情绪正文" });
+  input.messages[0].role = "user";
+  input.messages[0].ingestionMode = "live";
+  input.messages[0].completion = "complete";
+  f.store.ingest("source-a", input);
+  const observation = f.store.saveEmotionObservation({ id: "observation-feedback", ref: input.messages[0], signal: "distress", intensity: "medium", confidence: "medium", target: "self", suggestedAction: "check_in", analyzerVersion: "test-v1", status: "active", expiresAt: "2026-12-12T00:00:00Z", createdAt: "2026-12-11T00:00:00Z" });
+  const intent = f.store.createCareIntent({ id: "intent-feedback", observationId: observation.id, ref: observation.ref, reason: "test", status: "queued", createdAt: "2026-12-11T00:00:00Z" });
+  const reader = await tokenFor(f);
+  assert.equal((await f.call(`/companion/intents/${intent.id}/feedback`, { token: reader.token, body: { feedback: "not_now" } })).status, 403);
+  assert.equal((await f.call(`/companion/intents/${intent.id}/feedback`, { token: f.admin, body: { feedback: "not_now", expectedStatus: "dispatched" } })).status, 409);
+  const changed = await f.call(`/companion/intents/${intent.id}/feedback`, { token: f.admin, body: { feedback: "not_now", expectedStatus: "queued" } });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.data.status, "cancelled");
+});
+
+test("Micho session binding is admin-only and replaces the prior binding atomically", async (t) => {
+  const f = await fixture(t);
+  f.store.setSource(sampleSource());
+  assert.equal((await f.call("/companion/session", { token: f.admin })).data, null);
+  const binding = { conversationId: "conversation-a", profileId: "profile-a", backendId: "default-local", updatedAt: "2026-12-11T12:00:00Z" };
+  assert.equal((await f.call("/companion/session", { token: f.admin, method: "PUT", body: binding })).status, 200);
+  assert.deepEqual((await f.call("/companion/session", { token: f.admin })).data, { ...binding, updatedAt: "2026-12-11T12:00:00.000Z" });
+  const reader = await tokenFor(f);
+  assert.equal((await f.call("/companion/session", { token: reader.token })).status, 403);
+});
+
 test("capture gaps survive successful traffic and invalid backfill cannot clear them", async (t) => {
   const f = await fixture(t);
   f.store.setSource(sampleSource());

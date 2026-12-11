@@ -152,6 +152,10 @@ export function createMemoryClient(options) {
 const sourceViewValid = (value) => object(value) && object(value.config) && id(value.config.id) && identityValid(value.config.agentIdentity) && typeof value.config.enabled === "boolean" && object(value.status) && value.status.sourceId === value.config.id && ["paused", "syncing", "ready", "unavailable", "unsupported", "capture_gap", "completeness_unknown"].includes(value.status.state);
 const conversationFiltersValid = (value) => object(value) && Array.isArray(value.agents) && value.agents.every((agent) => object(agent) && id(agent.id) && string(agent.name)) && Array.isArray(value.sessions) && value.sessions.every((session) => object(session) && id(session.sourceId) && id(session.id) && string(session.title) && id(session.agentId) && (session.projectId === null || id(session.projectId))) && Array.isArray(value.projects) && value.projects.every(id);
 const empty = (value) => value === null;
+const companionSettingsValid = (value) => object(value) && typeof value.analysisEnabled === "boolean" && typeof value.proactiveContactEnabled === "boolean" && Number.isFinite(value.cooldownMs) && Number.isInteger(value.dailyLimit) && Number.isFinite(value.observationTtlMs) && (value.quietHours === null || (object(value.quietHours) && string(value.quietHours.start) && string(value.quietHours.end))) && Array.isArray(value.michoSourceIds) && value.michoSourceIds.every(id);
+const observationValid = (value) => object(value) && id(value.id) && refValid(value.ref) && ["none", "distress", "positive"].includes(value.signal) && ["low", "medium", "high", "unknown"].includes(value.intensity) && ["low", "medium", "high", "unknown"].includes(value.confidence) && ["self", "other", "quoted", "unknown"].includes(value.target) && ["none", "check_in", "celebrate"].includes(value.suggestedAction) && id(value.analyzerVersion) && ["active", "expired", "retracted"].includes(value.status) && string(value.expiresAt) && string(value.createdAt);
+const intentValid = (value) => object(value) && id(value.id) && id(value.observationId) && refValid(value.ref) && id(value.reason) && ["queued", "processing", "dispatched", "cancelled", "failed"].includes(value.status) && string(value.createdAt) && Number.isFinite(value.notBefore) && (value.feedback === undefined || ["helpful", "not_now", "incorrect", "dismissed"].includes(value.feedback));
+const michoSessionValid = (value) => value === null || (object(value) && id(value.conversationId) && id(value.profileId) && (value.backendId === null || id(value.backendId)) && string(value.updatedAt));
 export function createMemoryAdminClient(options) {
   const request = transport(options);
   return Object.freeze({
@@ -169,6 +173,28 @@ export function createMemoryAdminClient(options) {
     revokeToken(tokenId) {
       if (!id(tokenId)) throw new MemoryError("VALIDATION");
       return request(`/tokens/${encodeURIComponent(tokenId)}`, undefined, empty, "DELETE").then(() => undefined);
+    },
+    getCompanionSettings: () => request("/companion/settings", undefined, companionSettingsValid),
+    setCompanionSettings(input) {
+      if (!companionSettingsValid(input)) throw new MemoryError("VALIDATION");
+      return request("/companion/settings", input, companionSettingsValid, "PUT");
+    },
+    listEmotionObservations(status) {
+      if (status !== undefined && !["active", "expired", "retracted"].includes(status)) throw new MemoryError("VALIDATION");
+      return request(`/companion/observations${status ? `?status=${encodeURIComponent(status)}` : ""}`, undefined, (value) => Array.isArray(value) && value.every(observationValid));
+    },
+    listCareIntents(status) {
+      if (status !== undefined && !["queued", "processing", "dispatched", "cancelled", "failed"].includes(status)) throw new MemoryError("VALIDATION");
+      return request(`/companion/intents${status ? `?status=${encodeURIComponent(status)}` : ""}`, undefined, (value) => Array.isArray(value) && value.every(intentValid));
+    },
+    provideCareFeedback(intentId, feedback, expectedStatus) {
+      if (!id(intentId) || !["helpful", "not_now", "incorrect", "dismissed"].includes(feedback) || (expectedStatus !== undefined && !["queued", "processing", "dispatched", "cancelled", "failed"].includes(expectedStatus))) throw new MemoryError("VALIDATION");
+      return request(`/companion/intents/${encodeURIComponent(intentId)}/feedback`, { feedback, ...(expectedStatus ? { expectedStatus } : {}) }, intentValid);
+    },
+    getMichoSession: () => request("/companion/session", undefined, michoSessionValid),
+    setMichoSession(input) {
+      if (!michoSessionValid(input) || input === null) throw new MemoryError("VALIDATION");
+      return request("/companion/session", input, michoSessionValid, "PUT");
     },
   });
 }

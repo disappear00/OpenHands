@@ -6,6 +6,7 @@ import { MemoryHistory } from "./memory-history";
 import { useMemorySearch } from "#/hooks/query/use-memory-search";
 import { useMemoryFilters } from "#/hooks/query/use-memory-filters";
 import { bootstrapManagedMemorySession } from "#/api/memory-service/memory-service.api";
+import { MichoCompanionPanel } from "./micho-companion-panel";
 
 export function MemoryPage() {
   bootstrapManagedMemorySession(import.meta.env.VITE_MEMORY_ADMIN_TOKEN);
@@ -41,6 +42,7 @@ export function MemoryPage() {
           {t(I18nKey.MEMORY$DESCRIPTION, { ns: OPENHANDS_I18N_NAMESPACE })}
         </p>
       </header>
+      <MichoCompanionPanel />
       {unavailable && (
         <section role="status" className="rounded-lg border p-4">
           {t(I18nKey.MEMORY$UNAVAILABLE, { ns: OPENHANDS_I18N_NAMESPACE })}

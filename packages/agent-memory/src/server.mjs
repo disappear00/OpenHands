@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { searchConversations, getExcerpt } from "./search.mjs";
 import { MemoryError } from "./client.mjs";
+import { DEFAULT_COMPANION_SETTINGS, normalizeCompanionSettings } from "./emotional/companion.mjs";
 
 const PREFIX = "/api/agent-memory/v1";
 const MAX_BODY = 1024 * 1024;
@@ -42,6 +43,13 @@ function requireAdmin(access) {
   if (access.role !== "admin") throw new MemoryError("FORBIDDEN", 403);
 }
 
+function companionSettings(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some((key) => !["analysisEnabled", "proactiveContactEnabled", "cooldownMs", "dailyLimit", "observationTtlMs", "quietHours", "michoSourceIds"].includes(key))) throw new MemoryError("VALIDATION", 422);
+  const normalized = normalizeCompanionSettings(value);
+  if (normalized.quietHours && (!/^\d{1,2}:\d{2}$/.test(normalized.quietHours.start) || !/^\d{1,2}:\d{2}$/.test(normalized.quietHours.end))) throw new MemoryError("VALIDATION", 422);
+  return normalized;
+}
+
 function sourceSession(store, access, sourceId, sessionId) {
   if (access.role !== "source" || access.sourceId !== sourceId) throw new MemoryError("FORBIDDEN", 403);
   const source = store.getSource(sourceId);
@@ -57,7 +65,7 @@ function checkIngest(store, access, data) {
   const valid = {
     conversations: (v) => shape(v, ["sourceId", "sessionId", "title", "projectId", "scopeMapping", "cwd", "activeBranchId"], ["agentIdentity"]) && origin(v) && (v.agentIdentity === undefined || publicIdentity(v.agentIdentity)) && text(v.title) && text(v.cwd) && nullableId(v.activeBranchId) && nullableId(v.projectId) && ["unmapped", "personal", "project"].includes(v.scopeMapping) && (v.scopeMapping === "project" ? id(v.projectId) : v.projectId === null),
     segments: (v) => shape(v, ["id", "sourceId", "sessionId", "kind", "captureEpochId", "archived", "startedAt"]) && origin(v) && id(v.id) && id(v.captureEpochId) && ["live", "replay"].includes(v.kind) && typeof v.archived === "boolean" && timestamp(v.startedAt),
-    messages: (v) => shape(v, ["sourceId", "sessionId", "segmentId", "messageId", "revision", "role", "text", "sourceTime", "capturedAt", "identityKind", "parentMessageId", "branchId", "historyKind"]) && origin(v) && [v.segmentId, v.messageId, v.revision].every(id) && ["user", "assistant"].includes(v.role) && text(v.text) && (v.sourceTime === null || timestamp(v.sourceTime)) && timestamp(v.capturedAt) && ["provider", "capture"].includes(v.identityKind) && nullableId(v.parentMessageId) && nullableId(v.branchId) && ["live", "replay"].includes(v.historyKind),
+     messages: (v) => shape(v, ["sourceId", "sessionId", "segmentId", "messageId", "revision", "role", "text", "sourceTime", "capturedAt", "identityKind", "parentMessageId", "branchId", "historyKind"], ["ingestionMode", "completion"]) && origin(v) && [v.segmentId, v.messageId, v.revision].every(id) && ["user", "assistant"].includes(v.role) && text(v.text) && (v.sourceTime === null || timestamp(v.sourceTime)) && timestamp(v.capturedAt) && ["provider", "capture"].includes(v.identityKind) && nullableId(v.parentMessageId) && nullableId(v.branchId) && ["live", "replay"].includes(v.historyKind) && (v.ingestionMode === undefined || ["live", "initial_sync", "backfill", "unknown"].includes(v.ingestionMode)) && (v.completion === undefined || ["complete", "incomplete", "unknown"].includes(v.completion)),
     captureReports: (v) => shape(v, ["id", "sourceId", "sessionId", "segmentId", "captureEpochId", "status", "reason", "occurredAt", "lostRefs", "coverageRefs", "coveredReportIds"]) && origin(v) && id(v.id) && nullableId(v.segmentId) && id(v.captureEpochId) && ["gap", "uncertain", "complete"].includes(v.status) && ["buffer_overflow", "relay_exit", "journal_overflow", "lease_expired", "verified_backfill"].includes(v.reason) && timestamp(v.occurredAt) && Array.isArray(v.lostRefs) && v.lostRefs.every(ref) && Array.isArray(v.coverageRefs) && v.coverageRefs.every(ref) && Array.isArray(v.coveredReportIds) && v.coveredReportIds.every(id),
   };
   for (const [name, check] of Object.entries(valid)) if (!data[name].every(check)) throw new MemoryError("VALIDATION", 422);
@@ -152,6 +160,34 @@ export async function startMemoryServer({ store, auth, host = "127.0.0.1", port,
       if (req.method === "GET" && route === "/conversations/filters") {
         requireAdmin(access);
         return json(res, 200, store.listConversationFilters(access));
+      }
+      if (route === "/companion/settings") {
+        requireAdmin(access);
+        if (req.method === "GET") return json(res, 200, store.getCompanionSettings() ?? DEFAULT_COMPANION_SETTINGS);
+        if (req.method === "PUT") return json(res, 200, store.setCompanionSettings(companionSettings(await body(req))));
+      }
+      if (route === "/companion/session") {
+        requireAdmin(access);
+        if (req.method === "GET") return json(res, 200, store.getMichoSession());
+        if (req.method === "PUT") return json(res, 200, store.setMichoSession(await body(req)));
+      }
+      if (route === "/companion/observations" && req.method === "GET") {
+        requireAdmin(access);
+        const status = new URL(req.url, "http://127.0.0.1").searchParams.get("status") ?? undefined;
+        return json(res, 200, store.listEmotionObservations({ status }));
+      }
+      if (route === "/companion/intents" && req.method === "GET") {
+        requireAdmin(access);
+        const status = new URL(req.url, "http://127.0.0.1").searchParams.get("status") ?? undefined;
+        return json(res, 200, store.listCareIntents({ status }));
+      }
+      if (route.startsWith("/companion/intents/") && route.endsWith("/feedback") && req.method === "POST") {
+        requireAdmin(access);
+        const parts = route.slice("/companion/intents/".length, -"/feedback".length).split("/");
+        if (parts.length !== 1 || !id(decodeURIComponent(parts[0]))) throw new MemoryError("VALIDATION", 422);
+        const data = await body(req);
+        if (!data || typeof data.feedback !== "string" || (data.expectedStatus !== undefined && typeof data.expectedStatus !== "string")) throw new MemoryError("VALIDATION", 422);
+        return json(res, 200, store.provideCareFeedback({ intentId: decodeURIComponent(parts[0]), feedback: data.feedback, expectedStatus: data.expectedStatus }));
       }
       if (req.method === "POST" && route === "/ingest") {
         const data = await body(req);
