@@ -1,19 +1,8 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import {
-  ChevronDown,
-  ChevronRight,
-  CloudCog,
-  Globe,
-  Info,
-  Monitor,
-} from "lucide-react";
+import { ChevronDown, Info } from "lucide-react";
 import { ServerClient } from "@openhands/typescript-client/clients";
-import DigitalOceanLogo from "#/assets/branding/digitalocean-logo.svg?react";
-import { getMarsBridge } from "#/api/mars/mars-tunnel-backend";
-import { DigitalOceanConnectPanel } from "./managed-agents/digitalocean-connect-panel";
-import { BackNavButton } from "#/components/shared/buttons/back-nav-button";
 import { ModalBackdrop } from "#/components/shared/modals/modal-backdrop";
 import {
   MODAL_MAX_WIDTH_VIEWPORT,
@@ -36,15 +25,11 @@ import type { Backend, BackendKind } from "#/api/backend-registry/types";
 import { getUserFacingConnectionErrorMessage } from "#/utils/user-facing-error";
 import { cn } from "#/utils/utils";
 import { statusToneBannerClassName } from "#/utils/status-tone-classes";
-import {
-  modalTitleLgClassName,
-  modalTitleLgMediumClassName,
-} from "#/utils/modal-classes";
-import ExternalLinkIcon from "#/icons/external-link.svg?react";
-import ServerIcon from "#/icons/server.svg?react";
+import { modalTitleLgClassName } from "#/utils/modal-classes";
 import { getBackendStatusLabel } from "./backend-status-label";
 import { BackendStatusDot } from "./backend-status-dot";
 import { useBackendSwitchRedirect } from "./use-backend-switch-redirect";
+import ExternalLinkIcon from "#/icons/external-link.svg?react";
 
 export type BackendFormMode = "add" | "edit";
 
@@ -149,12 +134,9 @@ const LOCAL_AGENT_SERVER_DOCS_URL =
   "https://github.com/OpenHands/OpenHands/blob/main/docs/DEVELOPMENT.md#alternative-development-workflows";
 const REMOTE_AGENT_SERVER_DOCS_URL =
   "https://github.com/OpenHands/OpenHands/blob/main/docs/SELF_HOSTING.md";
-const DEPLOYMENT_OPTIONS_URL =
-  "https://docs.openhands.dev/overview/introduction";
 export type BackendConnectionMethod = "manual";
 
 export type BackendAddedSource = string;
-type AddBackendOption = "cloud" | "agent-server" | "providers";
 type AgentServerLocation = "local" | "remote";
 
 function getConnectionTestFailedTitle(
@@ -222,10 +204,7 @@ function BackendStatusBadge({
 
   const statusLabel = getBackendStatusLabel(t, backend, health);
 
-  const kindLabel =
-    false
-      ? t(I18nKey.BACKEND$KIND_CLOUD)
-      : t(I18nKey.BACKEND$KIND_LOCAL);
+  const kindLabel = t(I18nKey.BACKEND$KIND_LOCAL);
 
   return (
     <div className="flex flex-col gap-2">
@@ -915,131 +894,6 @@ function ManualConnectionColumn({
   );
 }
 
-interface BackendOptionTabProps {
-  value: AddBackendOption;
-  selectedValue: AddBackendOption;
-  title: React.ReactNode;
-  description: React.ReactNode;
-  icon: React.ReactNode;
-  onSelect: (value: AddBackendOption) => void;
-  panelId: string;
-  testId: string;
-}
-
-function BackendOptionTab({
-  value,
-  selectedValue,
-  title,
-  description,
-  icon,
-  onSelect,
-  panelId,
-  testId,
-}: BackendOptionTabProps) {
-  const isSelected = value === selectedValue;
-  const tabId = `${testId}-tab`;
-
-  return (
-    <button
-      id={tabId}
-      type="button"
-      role="tab"
-      aria-selected={isSelected}
-      aria-controls={panelId}
-      aria-describedby={`${tabId}-description`}
-      data-testid={testId}
-      onClick={() => onSelect(value)}
-      className={cn(
-        "relative flex min-h-14 w-full cursor-pointer items-center gap-2.5 px-2.5 py-2.5 text-left transition-colors",
-        "not-last:border-r not-last:border-r-border",
-        "focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
-        isSelected
-          ? "bg-surface-raised text-contrast after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary"
-          : "text-muted hover:bg-surface-raised hover:text-contrast",
-      )}
-    >
-      <span
-        className="flex size-7 shrink-0 items-center justify-center"
-        aria-hidden
-      >
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">{title}</span>
-        <span id={`${tabId}-description`} className="sr-only">
-          {description}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-interface AnimatedPanelHeightProps {
-  children: React.ReactNode;
-}
-
-/**
- * Animates a panel between content-driven heights.
- *
- * A ResizeObserver keeps the wrapper synchronized as tabs or nested
- * disclosures change. The transition class remains mounted before the
- * observer publishes a new height; adding it in the same render as the height
- * would give the browser no previous painted value to interpolate from.
- */
-function AnimatedPanelHeight({ children }: AnimatedPanelHeightProps) {
-  const contentRef = React.useRef<HTMLDivElement>(null);
-  const [height, setHeight] = React.useState<number>();
-
-  React.useLayoutEffect(() => {
-    const content = contentRef.current;
-    if (!content) return undefined;
-
-    const measure = () => {
-      const nextHeight = content.getBoundingClientRect().height;
-      // jsdom reports zero-sized layout boxes; leaving height automatic there
-      // keeps component tests representative without changing browser behavior.
-      setHeight(nextHeight > 0 ? nextHeight : undefined);
-    };
-
-    measure();
-    if (typeof ResizeObserver === "undefined") return undefined;
-
-    const observer = new ResizeObserver(measure);
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div
-      data-testid="add-backend-panel-height"
-      style={
-        height === undefined
-          ? undefined
-          : ({
-              "--add-backend-panel-height": `${height}px`,
-            } as React.CSSProperties)
-      }
-      className="add-backend-panel-height overflow-hidden duration-300 ease-in-out motion-reduce:transition-none"
-    >
-      <div ref={contentRef}>{children}</div>
-    </div>
-  );
-}
-
-/**
- * Collects every setup instruction for the selected location into one
- * collapsible note.
- *
- * All of the guidance lives here — the intro, the example command (local) or
- * the host formats to use with a tunnel (remote), and the docs link — so users
- * never have to leave the modal to find out what belongs in the host field.
- * It starts collapsed so the connection form remains compact; users can
- * reveal the complete instructions without leaving the modal.
- *
- * Open/close uses a `grid-template-rows` transition (`0fr` ↔ `1fr`) so the
- * height animates without a fixed `max-height` guess. Content stays mounted
- * so the toggle does not remount the docs link on every expand.
- */
 function AgentServerGuidance({ location }: { location: AgentServerLocation }) {
   const { t } = useTranslation("openhands");
   const [isExpanded, setIsExpanded] = React.useState(false);
@@ -1157,153 +1011,38 @@ function AgentServerGuidance({ location }: { location: AgentServerLocation }) {
 
 function AddBackendChooser({
   onConnected,
-  onSelectProvider,
 }: {
   onConnected: (
     payload: BackendFormSubmitPayload,
     connectionMethod: BackendConnectionMethod,
     metadata?: BackendConnectionTestMetadata,
   ) => void;
-  onSelectProvider: () => void;
 }) {
   const { t } = useTranslation("openhands");
-  const [selectedOption, setSelectedOption] =
-    React.useState<AddBackendOption>("agent-server");
-  const [agentServerLocation, setAgentServerLocation] =
-    React.useState<AgentServerLocation>("local");
-  const panelId = "add-backend-selected-panel";
-  const selectedTabId = `add-backend-option-${selectedOption}-tab`;
-  const canUseDigitalOcean = getMarsBridge() !== null;
-
-  let panel: React.ReactNode;
-  if (selectedOption === "providers") {
-    panel = (
-      <div
-        data-testid="add-backend-providers-panel"
-        className="flex flex-col gap-4"
-      >
-        <button
-          type="button"
-          data-testid="add-backend-provider-digitalocean"
-          onClick={onSelectProvider}
-          className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border bg-base-secondary px-4 py-3 text-left transition-colors hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-        >
-          <span
-            className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-raised"
-            aria-hidden
-          >
-            <DigitalOceanLogo width={32} height={32} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium text-contrast">
-              {t(I18nKey.DO_AGENTS$BADGE)}
-            </span>
-            <span className="mt-0.5 block text-xs leading-tight text-muted">
-              {t(I18nKey.DO_AGENTS$TAB_DESCRIPTION)}
-            </span>
-          </span>
-          <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
-        </button>
-        <p className="text-xs text-muted">
-          {t(I18nKey.BACKEND$PROVIDERS_COMING_SOON)}
-        </p>
-      </div>
-    );
-  } else {
-    panel = (
-      <div
-        data-testid="add-backend-agent-server-panel"
-        className="mx-auto w-full max-w-xl"
-      >
-        {/* Rules on either side center the toggle and read as a
-            divider between the chooser and the connection form. */}
-        <div className="flex items-center gap-3">
-          <span className="h-px flex-1 bg-border" aria-hidden />
-          <SegmentedToggle<AgentServerLocation>
-            value={agentServerLocation}
-            options={[
-              {
-                value: "local",
-                label: t(I18nKey.BACKEND$KIND_LOCAL),
-                icon: <Monitor aria-hidden />,
-              },
-              {
-                value: "remote",
-                label: t(I18nKey.BACKEND$KIND_REMOTE),
-                icon: <Globe aria-hidden />,
-              },
-            ]}
-            onChange={setAgentServerLocation}
-            ariaLabel={t(I18nKey.BACKEND$AGENT_SERVER_LOCATION)}
-            testId="add-backend-location"
-          />
-          <span className="h-px flex-1 bg-border" aria-hidden />
-        </div>
-
-        <div className="mt-4 flex flex-col gap-4">
-          <AgentServerGuidance
-            key={agentServerLocation}
-            location={agentServerLocation}
-          />
-          <ManualConnectionColumn
-            onConnected={onConnected}
-            testIdRoot="add-backend"
-            requireApiKey={agentServerLocation === "remote"}
-            submitLabel={t(I18nKey.BACKEND$CONNECT)}
-            submittingLabel={t(I18nKey.ONBOARDING$BACKEND_STATUS_CHECKING)}
-            fixedKind="local"
-            showKindSelector={false}
-          />
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div data-testid="add-backend-chooser" className="flex flex-col">
-      <div
-        role="tablist"
-        aria-label={t(I18nKey.BACKEND$CHOOSER_TITLE)}
-        className={cn(
-          "grid overflow-hidden rounded-lg border border-border",
-          canUseDigitalOcean ? "grid-cols-2" : "grid-cols-1",
-        )}
-      >
-        <BackendOptionTab
-          value="agent-server"
-          selectedValue={selectedOption}
-          title={t(I18nKey.BACKEND$AGENT_SERVER_TITLE)}
-          description={t(I18nKey.BACKEND$AGENT_SERVER_OPTION_DESCRIPTION)}
-          icon={<ServerIcon className="size-6" />}
-          onSelect={setSelectedOption}
-          panelId={panelId}
-          testId="add-backend-option-agent-server"
-        />
-        {canUseDigitalOcean ? (
-          <BackendOptionTab
-            value="providers"
-            selectedValue={selectedOption}
-            title={t(I18nKey.BACKEND$PROVIDERS_TITLE)}
-            description={t(I18nKey.BACKEND$PROVIDERS_OPTION_DESCRIPTION)}
-            icon={<CloudCog className="size-6" aria-hidden />}
-            onSelect={setSelectedOption}
-            panelId={panelId}
-            testId="add-backend-option-providers"
-          />
-        ) : null}
-      </div>
-
-      <div className="mt-6">
-        <AnimatedPanelHeight>
-          <section
-            id={panelId}
-            role="tabpanel"
-            aria-labelledby={selectedTabId}
-            className="min-w-0"
-          >
-            {panel}
-          </section>
-        </AnimatedPanelHeight>
+      <div className="mt-4 flex flex-col gap-4">
+        <div className="mx-auto w-full max-w-xl">
+          <div className="flex items-center gap-3">
+            <span className="h-px flex-1 bg-border" aria-hidden />
+            <span className="text-sm text-muted">
+              {t(I18nKey.BACKEND$AGENT_SERVER_TITLE)}
+            </span>
+            <span className="h-px flex-1 bg-border" aria-hidden />
+          </div>
+          <div className="mt-4">
+            <AgentServerGuidance location="local" />
+            <ManualConnectionColumn
+              onConnected={onConnected}
+              testIdRoot="add-backend"
+              requireApiKey={false}
+              submitLabel={t(I18nKey.BACKEND$CONNECT)}
+              submittingLabel={t(I18nKey.ONBOARDING$BACKEND_STATUS_CHECKING)}
+              fixedKind="local"
+              showKindSelector={false}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -1312,15 +1051,11 @@ function AddBackendChooser({
 function AddBackendConnectionOptions({
   onClose,
   source,
-  onSelectProvider,
 }: {
   onClose: () => void;
   source: BackendAddedSource;
-  onSelectProvider: () => void;
 }) {
   const { addBackend } = useActiveBackendContext();
-  // @spec BM-002 — Adding a backend auto-switches the active selection to it
-  // (BM-001), so leave any detail page that belongs to the previous backend.
   const redirectAfterAdd = useBackendSwitchRedirect();
   const { trackBackendAdded } = useTracking();
 
@@ -1344,12 +1079,7 @@ function AddBackendConnectionOptions({
     [addBackend, redirectAfterAdd, onClose, trackBackendAdded, source],
   );
 
-  return (
-    <AddBackendChooser
-      onConnected={handleConnected}
-      onSelectProvider={onSelectProvider}
-    />
-  );
+  return <AddBackendChooser onConnected={handleConnected} />;
 }
 
 function AddBackendAddModeBody({
@@ -1362,116 +1092,28 @@ function AddBackendAddModeBody({
   source: BackendAddedSource;
 }) {
   const { t } = useTranslation("openhands");
-  const [providerOpen, setProviderOpen] = React.useState(false);
-  const railRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    const focusTarget = providerOpen
-      ? "add-backend-providers-back"
-      : "add-backend-provider-digitalocean";
-    railRef.current
-      ?.querySelector<HTMLButtonElement>(`[data-testid="${focusTarget}"]`)
-      ?.focus();
-  }, [providerOpen]);
-
-  const goBack = () => setProviderOpen(false);
-
   return (
-    <AnimatedPanelHeight>
-      <div
-        ref={railRef}
-        data-testid="add-backend-slide-rail"
-        className="relative overflow-hidden"
-      >
-        <div
-          aria-hidden={providerOpen}
-          inert={providerOpen ? true : undefined}
-          className={cn(
-            "w-full transition-transform duration-300 ease-out motion-reduce:transition-none",
-            providerOpen ? "-translate-x-full" : "translate-x-0",
-            providerOpen && "pointer-events-none absolute inset-0",
-          )}
-        >
-          {hideCloseButton ? null : (
-            <div className="pr-8">
-              <h2 className={modalTitleLgClassName}>
-                {t(I18nKey.BACKEND$CHOOSER_TITLE)}
-              </h2>
-              <p
-                className="mt-2 text-sm leading-6 text-muted"
-                data-testid="add-backend-description"
-              >
-                {t(I18nKey.BACKEND$CHOOSER_DESCRIPTION)}{" "}
-                <a
-                  href={DEPLOYMENT_OPTIONS_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={t(I18nKey.BACKEND$DEPLOYMENT_OPTIONS)}
-                  data-testid="add-backend-deployment-options-link"
-                  className="text-link hover:underline"
-                >
-                  {t(I18nKey.CTA$LEARN_MORE)}
-                  <ExternalLinkIcon
-                    className="ml-1 inline size-3.5 backend-chooser-learn-more-icon"
-                    aria-hidden
-                  />
-                </a>
-              </p>
-            </div>
-          )}
-
-          <div className={hideCloseButton ? undefined : "mt-5"}>
-            <AddBackendConnectionOptions
-              onClose={onClose}
-              source={source}
-              onSelectProvider={() => setProviderOpen(true)}
-            />
-          </div>
+    <div className="flex flex-col">
+      {hideCloseButton ? null : (
+        <div className="pr-8">
+          <h2 className={modalTitleLgClassName}>
+            {t(I18nKey.BACKEND$CHOOSER_TITLE)}
+          </h2>
+          <p
+            className="mt-2 text-sm leading-6 text-muted"
+            data-testid="add-backend-description"
+          >
+            {t(I18nKey.BACKEND$CHOOSER_DESCRIPTION)}
+          </p>
         </div>
-        <div
-          aria-hidden={!providerOpen}
-          inert={!providerOpen ? true : undefined}
-          className={cn(
-            "w-full transition-transform duration-300 ease-out motion-reduce:transition-none",
-            providerOpen ? "translate-x-0" : "translate-x-full",
-            !providerOpen && "pointer-events-none absolute inset-0",
-          )}
-        >
-          {providerOpen ? (
-            <div className="flex flex-col gap-4">
-              <BackNavButton
-                onClick={goBack}
-                testId="add-backend-providers-back"
-              >
-                {t(I18nKey.BUTTON$BACK)}
-              </BackNavButton>
-              <div className="flex min-w-0 items-center gap-3 pr-8">
-                <span
-                  className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-raised"
-                  aria-hidden
-                >
-                  <DigitalOceanLogo width={32} height={32} />
-                </span>
-                <h2 className={modalTitleLgMediumClassName}>
-                  {t(I18nKey.DO_AGENTS$BADGE)}
-                </h2>
-              </div>
-              <DigitalOceanConnectPanel onConnected={onClose} />
-            </div>
-          ) : null}
-        </div>
+      )}
+      <div className={hideCloseButton ? undefined : "mt-5"}>
+        <AddBackendConnectionOptions onClose={onClose} source={source} />
       </div>
-    </AnimatedPanelHeight>
+    </div>
   );
 }
 
-// ── Modal wrappers ──────────────────────────────────────────────────
-
-/**
- * Modal wrapper. In **add** mode it renders a two-column layout
- * (manual connection). In **edit** mode it wraps
- * the standard `BackendForm`.
- */
 export function BackendFormModal({
   mode,
   backend,

@@ -250,6 +250,7 @@ function injectBundledNode() {
 
   const sep = isWin ? ";" : ":";
   process.env.PATH = `${binDir}${sep}${process.env.PATH ?? ""}`;
+  process.env.OH_CANVAS_NODE_EXECUTABLE = nodeExe;
   console.log("[desktop] Injected bundled Node from", binDir);
 }
 
@@ -314,9 +315,6 @@ async function waitForAgentServer(
 
 let loadingWin = null;
 let mainWin = null;
-/** MARS session bridge (port-forward tunnels, MARSOHS-1429) — created in app.whenReady(). */
-let marsTunnelBridge = null;
-
 // Collapsed splash size — loading.html's .container height must match. The
 // expanded height reveals the startup-log console below it ("Show details").
 const LOADING_WIN_WIDTH = 460;
@@ -399,7 +397,7 @@ function createMainWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      // Desktop-shell state and the MARS tunnel bridge (see preload-main.cjs).
+      // Desktop-shell state.
       preload: join(__dirname, "preload-main.cjs"),
     },
   });
@@ -681,14 +679,13 @@ async function startStack() {
   //     the user sees progress instead of an indefinite spinner.
   const result = await main({
     bannerTitle: "Micho",
-    staticMode: true,
+    // Development Electron must use the same Vite-backed stack as `npm run dev`.
+    // Packaged Electron serves the pre-built static frontend from build/.
+    staticMode: app.isPackaged,
     staticDir: buildDir,
     mode: "agent-canvas",
     isPublic: false,
-    // The preload provides window.marsBridge; the stack's ingress must not
-    // host a second, separate one.
-    marsWebBridge: false,
-    skipNpmCheck: true,
+    skipNpmCheck: app.isPackaged,
     agentServerReadyTimeoutMs: 10 * 60_000,
     onServiceLog: handleServiceLog,
     // main() announces the stack without waiting for the automation backend.
@@ -764,19 +761,12 @@ app.whenReady().then(async () => {
 
   injectBundledUv();
   injectBundledNode();
-
-  // Registered before the window loads so the renderer's first paint can
-  // already reach the bridge (MARSOHS-1429). Independent of the agent-server
-  // stack below — MARS sessions don't need the bundled backend to be up.
-  const { createMarsTunnelBridge } = await import(
-    pathToFileURL(join(scriptsDir, "mars-tunnel-bridge.mjs")).href
-  );
-  marsTunnelBridge = createMarsTunnelBridge({
-    userDataPath: app.getPath("userData"),
-    safeStorage,
-    openExternal: (url) => shell.openExternal(url),
-  });
-  marsTunnelBridge.registerIpc(ipcMain);
+  if (!app.isPackaged) {
+    // Electron's process.execPath points to electron.exe, not node.exe.
+    // Child services such as Agent Memory must run with the real Node binary.
+    process.env.OH_CANVAS_NODE_EXECUTABLE =
+      process.env.npm_node_execpath || process.env.NODE || "node";
+  }
 
   if (!uvxAvailable()) {
     dialog.showErrorBox(
@@ -846,14 +836,6 @@ app.on("before-quit", (event) => {
 
   cleanupStarted = true;
   event.preventDefault();
-
-  // MARS connections are in-process state (tunnel listeners to close; no OS
-  // subprocess to signal and wait on), so this
-  // doesn't need the SIGTERM-based cleanup path below — just tear them down
-  // directly. Best-effort: quitting must not hang on it.
-  void marsTunnelBridge?.dispose().catch((err) => {
-    console.warn("[desktop] Failed to close MARS connections:", err);
-  });
 
   console.log("[desktop] Stopping backend services…");
   if (process.platform === "win32") {

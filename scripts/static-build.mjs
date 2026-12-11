@@ -15,6 +15,12 @@ export function buildFrontendEnv(config, env = process.env) {
   return {
     ...env,
     VITE_SESSION_API_KEY: "",
+    VITE_MEMORY_ENABLED: config.memoryLaunch?.enabled ? "true" : "false",
+    ...(config.memoryLaunch?.enabled && config.ingressPort
+      ? {
+          VITE_MEMORY_ENDPOINT: `http://localhost:${config.ingressPort}/api/agent-memory/v1`,
+        }
+      : {}),
     ...(config.viteWorkingDir
       ? { VITE_WORKING_DIR: config.viteWorkingDir }
       : {}),

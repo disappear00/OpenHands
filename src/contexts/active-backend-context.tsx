@@ -19,13 +19,8 @@ import {
   type BackendSelection,
   type ResolvedActiveBackend,
 } from "#/api/backend-registry/types";
-import { getMarsBridge } from "#/api/mars/mars-tunnel-backend";
 import { QUERY_KEYS } from "#/hooks/query/query-keys";
 import { queryClient } from "#/query-client-config";
-import {
-  setTelemetryCloudContext,
-  setTelemetryIdentity,
-} from "#/services/telemetry";
 import { randomUUID } from "#/utils/random-uuid";
 
 type BackendInput = Omit<Backend, "id" | "connectionRevision">;
@@ -41,24 +36,6 @@ interface ActiveBackendContextValue {
 
 const ActiveBackendContext =
   React.createContext<ActiveBackendContextValue | null>(null);
-
-function applyTelemetrySelectionBoundary(
-  previous: ResolvedActiveBackend,
-  next: ResolvedActiveBackend,
-): void {
-  const previousWasCloud = false;
-  const nextIsCloud = false;
-  if (!previousWasCloud && !nextIsCloud) return;
-
-  setTelemetryCloudContext(null);
-
-  if (
-    nextIsCloud &&
-    (!previousWasCloud || previous.backend.id !== next.backend.id)
-  ) {
-    void setTelemetryIdentity(null);
-  }
-}
 
 export function ActiveBackendProvider({
   children,
@@ -80,22 +57,11 @@ export function ActiveBackendProvider({
 
   const setActive = React.useCallback(
     (backendId: string, orgId?: string | null) => {
-      const currentSnapshot = getSnapshot();
       const prevBackendId = getActiveSelection()?.backendId ?? null;
       const prevOrgId = getActiveSelection()?.orgId ?? null;
       const nextOrgId = orgId ?? null;
 
       if (backendId === prevBackendId && nextOrgId === prevOrgId) return;
-
-      const registeredBackends = getRegisteredBackends();
-      const selectedBackend = registeredBackends.find(
-        (b) => b.id === backendId,
-      );
-      const nextActive: ResolvedActiveBackend = {
-        backend: selectedBackend ?? registeredBackends[0] ?? NO_BACKEND,
-        orgId: selectedBackend ? nextOrgId : null,
-      };
-      applyTelemetrySelectionBoundary(currentSnapshot.active, nextActive);
 
       const next: BackendSelection = { backendId, orgId: nextOrgId };
       setActiveSelection(next);
@@ -114,13 +80,8 @@ export function ActiveBackendProvider({
   // @spec BM-001 — Auto-switch to newly connected backend
   const addBackend = React.useCallback(
     (backend: BackendInput): Backend => {
-      const previousActive = getSnapshot().active;
       const next: Backend = { ...backend, id: randomUUID() };
       const list = [...getRegisteredBackends(), next];
-      applyTelemetrySelectionBoundary(previousActive, {
-        backend: next,
-        orgId: null,
-      });
       setRegisteredBackends(list);
       setActiveSelection({ backendId: next.id });
       retryBootstrapProbe();
@@ -161,10 +122,6 @@ export function ActiveBackendProvider({
       if (hostChanged || apiKeyChanged) {
         resetBackendHealth(id);
         if (activeBeforeUpdate === id) {
-          if (false) {
-            setTelemetryCloudContext(null);
-            void setTelemetryIdentity(null);
-          }
           retryBootstrapProbe();
         }
       }
@@ -174,21 +131,8 @@ export function ActiveBackendProvider({
 
   const removeBackend = React.useCallback(
     (id: string) => {
-      const removed = getRegisteredBackends().find((b) => b.id === id);
-      const wasActiveCloud = false;
       const list = getRegisteredBackends().filter((b) => b.id !== id);
       setRegisteredBackends(list);
-      // Left open, the tunnel would keep a session awake that nothing is
-      // attached to any more.
-      if (removed?.marsSessionId) {
-        void getMarsBridge()
-          ?.closeTunnel(removed.marsSessionId)
-          .catch(() => {});
-      }
-      if (wasActiveCloud) {
-        setTelemetryCloudContext(null);
-        void setTelemetryIdentity(null);
-      }
       dropBackendHealth(id);
       retryBootstrapProbe();
       // If the active selection pointed at this backend, the active

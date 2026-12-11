@@ -182,10 +182,7 @@ export default defineConfig({
     //    isolated backend ports as the main stack.
     {
       command: [
-        // No DigitalOcean bridge on the e2e public-mode server: nothing here
-        // uses it, and the Providers entry must not appear in these specs.
         "exec env",
-        envAssignment("MARS_WEB", "0"),
         "node scripts/static-server.mjs",
         "--dir build",
         `--port ${PUBLIC_MODE_PORT}`,

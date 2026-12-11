@@ -39,7 +39,6 @@ import {
   DEFAULT_BIND_HOST,
   isForeignLoopbackRequest,
 } from "./bind-host.mjs";
-import { mountMarsWebBridge } from "./mars-web-bridge.mjs";
 import {
   createProxyHandlers,
   createRouter,
@@ -696,18 +695,6 @@ export function startStaticServer(config) {
   const staticMiddleware = createStaticMiddleware(dirAbs);
 
   const uninstallDiagnostics = proxy.installDiagnostics();
-  // DigitalOcean Managed Agents for the browser: with MARS_WEB=1, host the MARS
-  // bridge and proxies to sessions' tunnel listeners, behind the session key
-  // (see mars-web-bridge.mjs). Deliberately `config.sessionApiKey`, not
-  // `policy.sessionApiKey`: the policy decides whether the key may be baked
-  // into the HTML on a LAN bind (Docker binds `::` and strips it), while the
-  // bridge only ever checks a key the client sends — the one the user types
-  // on the API key screen. A LAN bind with no key at all refuses to mount.
-  const marsWeb = mountMarsWebBridge({
-    host,
-    sessionApiKey: config.sessionApiKey || null,
-  });
-
   const server = createServer((req, res) => {
     if (isForeignLoopbackRequest(req, host)) {
       res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
@@ -715,7 +702,6 @@ export function startStaticServer(config) {
       return;
     }
     const url = req.url ?? "/";
-    if (marsWeb?.handleHttp(req, res)) return;
     const backend = route(url);
     if (backend) {
       // The editor is advertised as `<origin><prefix>/?tkn=<token>`, and that
@@ -758,7 +744,6 @@ export function startStaticServer(config) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       return;
     }
-    if (marsWeb?.handleUpgrade(req, socket, head)) return;
     const backend = route(req.url ?? "/");
     if (backend) {
       proxy.proxyWebSocket(req, socket, head, backend);
@@ -767,9 +752,6 @@ export function startStaticServer(config) {
     socket.destroy();
   });
   server.on("close", uninstallDiagnostics);
-  server.on("close", () => {
-    void marsWeb?.dispose().catch(() => {});
-  });
 
   return new Promise((resolveListen) => {
     server.listen(config.port, host, () => {

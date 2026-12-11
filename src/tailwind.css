@@ -999,10 +999,6 @@ code .token {
   max-height: 70vh;
 }
 
-@utility managed-agents-dialog-height {
-  height: 80vh;
-}
-
 @utility extension-dialog-viewport {
   max-width: 90vw;
   max-height: 85vh;

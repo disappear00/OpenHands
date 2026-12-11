@@ -14,8 +14,6 @@ import type { Backend } from "./types";
 export const SEEDED_DEFAULT_BACKEND_ID = "default-local";
 
 export const DEFAULT_LOCAL_BACKEND_NAME = "Local";
-export const LOCKED_CLOUD_BACKEND_ID = "locked-cloud";
-export const LOCKED_CLOUD_BACKEND_NAME = "Micho Cloud";
 
 /**
  * Construct the default local backend from environment/runtime config.

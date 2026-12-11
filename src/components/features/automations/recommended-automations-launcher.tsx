@@ -150,7 +150,8 @@ export function RecommendedAutomationsLauncher({
     useState(false);
   const isRail = variant === "rail";
   // Backends without an automation service (remote agent-servers such as a
-  // DigitalOcean sandbox) 404 the list, which would surface as an error toast.
+  // A backend without native integrations may return 404 for this list,
+  // which should not surface as an error toast.
   const { data: automationHealth } = useAutomationHealth();
   const { data: automationsData, isLoading: isAutomationsLoading } =
     useAutomations({ enabled: isRail && automationHealth?.status === "ok" });
@@ -171,8 +172,7 @@ export function RecommendedAutomationsLauncher({
   // A self-hosted instance that configures none of a template's git providers
   // natively may still have one set up through an MCP server or a saved token
   // secret; the secrets list says which.
-  const isSelfHostedCloud =
-    false && deploymentMode === "self_hosted";
+  const isSelfHostedCloud = false;
   const { data: secrets, isLoading: isSecretsLoading } = useSearchSecrets({
     enabled: isSelfHostedCloud,
   });

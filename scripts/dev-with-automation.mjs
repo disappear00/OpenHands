@@ -629,9 +629,6 @@ async function buildConfig(args, env = process.env) {
 
     // Auth — single key for both backends
     sessionApiKey,
-    // Settings encryption key; the MARS web bridge also encrypts saved
-    // DigitalOcean sign-ins with it where the host has no keychain.
-    secretKey: safeConfig.secretKey,
 
     // Public mode — the session key should NOT be baked into the frontend
     isPublic,
@@ -1512,31 +1509,6 @@ process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 process.on("SIGHUP", shutdown);
 
-/**
- * One MARS web bridge per stack, on the server the browser reaches: the
- * ingress, guarded by the stack's session key (the same one the page holds).
- * The static child behind it gets `MARS_WEB=0`: a second bridge there would
- * answer /mars/* with its own, separate sign-in state for anyone who opens
- * that port directly. Without a key the ingress bridge would take
- * destroySession and savePat from any local process, the agent's shell
- * included, so a stack with no session key mounts nothing. Electron turns it
- * off altogether (`config.marsWebBridge`), its preload provides the bridge.
- * The bridge keeps sign-ins under the stack's state directory, encrypted with
- * its secret key where the host has no keychain.
- */
-export function buildMarsWebEnv(role, config) {
-  if (role === "static" || config.marsWebBridge === false) {
-    return { MARS_WEB: "0" };
-  }
-  return config.sessionApiKey
-    ? {
-        MARS_WEB_KEY: config.sessionApiKey,
-        ...(config.stateDir ? { MARS_STATE_DIR: config.stateDir } : {}),
-        ...(config.secretKey ? { OH_SECRET_KEY: config.secretKey } : {}),
-      }
-    : { MARS_WEB: "0" };
-}
-
 function startIngress(config, { onUnexpectedExit } = {}) {
   logService("ingress", `Starting on port ${config.ingressPort}...`, c.yellow);
 
@@ -1564,7 +1536,7 @@ function startIngress(config, { onUnexpectedExit } = {}) {
     {
       cwd: projectRoot,
       color: c.yellow,
-      env: buildMarsWebEnv("ingress", config),
+      env: {},
       onUnexpectedExit,
     },
   );
@@ -1618,7 +1590,8 @@ function buildViteFrontendEnv(config) {
     viteEnv.VITE_MEMORY_ADMIN_TOKEN = config.memoryReady.adminToken;
   }
   if (config.memoryReady?.readerCredentialFile) {
-    viteEnv.VITE_MEMORY_MCP_COMMAND = process.execPath;
+    viteEnv.VITE_MEMORY_MCP_COMMAND =
+      process.env.OH_CANVAS_NODE_EXECUTABLE || process.execPath;
     viteEnv.VITE_MEMORY_MCP_ENTRY = join(
       projectRoot,
       "packages",
@@ -1895,11 +1868,6 @@ async function main(options = {}) {
     // AUTOMATION_AGENT_SERVER_URL.
     sandboxAgentServerUrl,
     staticMode: staticModeOverride,
-    // Whether the ingress hosts the MARS web bridge (DigitalOcean Managed
-    // Agents for the browser). Electron passes false: its preload already
-    // provides the bridge, and a second one would hold its own sign-in state
-    // and, with MARS_TOKEN set, validate the token against DO at every start.
-    marsWebBridge = true,
     defaultStaticMode = false,
     buildStaticFrontend,
     staticDir: staticDirOverride,
@@ -2022,7 +1990,6 @@ async function main(options = {}) {
   // so downstream helpers (Vite spawn, static build) can produce a
   // runtime-services info object describing what the agent can reach.
   config.mode = mode;
-  config.marsWebBridge = marsWebBridge;
   config.agentHostAlias = agentHostAlias;
   config.frontendKind = useStaticMode ? "static" : "vite";
   ensureDirectories(config);
@@ -2080,7 +2047,7 @@ async function main(options = {}) {
     memoryReady = await startManagedMemory(config.memoryLaunch, {
       spawnService: async (launch) => {
         const child = spawn(
-          process.execPath,
+          process.env.OH_CANVAS_NODE_EXECUTABLE || process.execPath,
           [
             launch.entryPath,
             "--state-dir",
@@ -2258,7 +2225,6 @@ function startStaticFrontend(config, staticDir, { onUnexpectedExit } = {}) {
         ? ["--runtime-services-info", runtimeServicesInfo]
         : []),
       // Proxy routes only to services that this launch mode started.
-      // (MARS web bridge: see the env below — the ingress hosts it.)
       ...buildRouteArgs(getLocalServiceRoutes(config)),
       // Only the static server injects into the document, so only it can tell
       // the frontend this origin serves the editor. The ingress routes the same
@@ -2274,7 +2240,6 @@ function startStaticFrontend(config, staticDir, { onUnexpectedExit } = {}) {
       color: c.magenta,
       // Clear an inherited key in public or frontend-only mode.
       env: {
-        ...buildMarsWebEnv("static", config),
         SESSION_API_KEY: keyPolicy.sessionApiKey || "",
       },
       onUnexpectedExit,

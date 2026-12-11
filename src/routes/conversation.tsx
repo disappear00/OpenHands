@@ -48,7 +48,7 @@ function AppContent() {
   // active-conversation fetch (and its 404 toast) so we don't fire a request
   // that the BackendSelector's redirect will immediately navigate away from
   // anyway. A navigation that lands on a conversation of the new backend
-  // (switching DigitalOcean sessions goes straight to one) re-anchors the
+  // Switching backends or conversations re-anchors the
   // owner instead of staying blank until a remount. Mirrors the same guard
   // in `routes/automation-detail.tsx`.
   const { backends, active } = useActiveBackendContext();

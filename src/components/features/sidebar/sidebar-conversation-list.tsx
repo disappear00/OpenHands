@@ -1,10 +1,7 @@
-import { getMarsBridge } from "#/api/mars/mars-tunnel-backend";
 import { ConversationPanel } from "#/components/features/conversation-panel/conversation-panel";
-import { useActiveBackend } from "#/contexts/active-backend-context";
 import { ProjectSidebar } from "#/components/features/projects/project-sidebar/project-sidebar";
 import { useProjectView } from "#/hooks/query/use-conversation-project";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
-import { MarsSessionPanel } from "./mars-session-panel";
 
 interface SidebarConversationListProps {
   /**
@@ -32,18 +29,12 @@ interface SidebarConversationListProps {
 export function SidebarConversationList({
   collapsed,
 }: SidebarConversationListProps) {
-  const { backend } = useActiveBackend();
   const projectView = useProjectView();
   const { conversationId } = useOptionalConversationId();
 
   if (collapsed) {
     return null;
   }
-
-  // A Managed Agents session's unit of work is the session, so its agent's
-  // sessions replace the list, with this session's conversations nested.
-  const showMarsSessions =
-    Boolean(backend.marsSessionId) && getMarsBridge() !== null;
 
   if (projectView) {
     return (
@@ -64,11 +55,7 @@ export function SidebarConversationList({
           the aside; clipping would inset the border. Scroll stays on the inner
           list. */}
       <div className="flex min-h-0 w-full flex-1 flex-col">
-        {showMarsSessions ? (
-          <MarsSessionPanel backend={backend} />
-        ) : (
-          <ConversationPanel />
-        )}
+        <ConversationPanel />
       </div>
     </div>
   );

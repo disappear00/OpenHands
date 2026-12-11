@@ -6,7 +6,6 @@ import {
   INVALID_BACKEND_API_KEY_ERROR,
 } from "#/api/agent-server-compatibility";
 import type { Backend } from "#/api/backend-registry/types";
-import { useActiveBackend } from "#/contexts/active-backend-context";
 import { isCorsOrNetworkErrorMessage } from "#/utils/user-facing-error";
 import {
   getHealthSnapshot,
@@ -178,18 +177,10 @@ export function useBackendsHealth(
     getHealthSnapshot,
   );
 
-  const activeBackendId = useActiveBackend().backend.id;
-
   const results = useQueries({
     queries: backends.map((b) => {
       const entry = healthMap[b.id];
       const hasMissingBackendApiKeyValue = hasMissingBackendApiKey(b);
-      // Every probe of a MARS session travels its tunnel into the sandbox;
-      // polling sessions the user is not on would keep them from ever
-      // idle-pausing (and billing), so those are probed once on mount and
-      // only the active one is watched.
-      const isIdleMarsSession =
-        Boolean(b.marsSessionId) && b.id !== activeBackendId;
       const isDisabled = entry?.disabled === true;
       const refreshInterval = REFRESH_INTERVAL_MS;
       const shouldReprobeStaleNetworkError =
@@ -217,15 +208,13 @@ export function useBackendsHealth(
         },
         enabled: shouldProbe,
         refetchInterval:
-          isDisabled || hasMissingBackendApiKeyValue || isIdleMarsSession
+          isDisabled || hasMissingBackendApiKeyValue
             ? (false as const)
             : refreshInterval,
         refetchIntervalInBackground: false,
         refetchOnMount: isDisabled && probeDisabledOnce ? "always" : true,
-        refetchOnReconnect:
-          !isDisabled && !hasMissingBackendApiKeyValue && !isIdleMarsSession,
-        refetchOnWindowFocus:
-          !isDisabled && !hasMissingBackendApiKeyValue && !isIdleMarsSession,
+        refetchOnReconnect: !isDisabled && !hasMissingBackendApiKeyValue,
+        refetchOnWindowFocus: !isDisabled && !hasMissingBackendApiKeyValue,
         retry: false,
         // Keep the previous verdict visible while the next probe is in
         // flight so the indicator doesn't flicker on routine polling.

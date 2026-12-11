@@ -32,7 +32,6 @@ import { TOAST_OPTIONS } from "#/utils/custom-toast-handlers";
 import { LoadingSpinner } from "#/components/shared/loading-spinner";
 import { useConfig } from "#/hooks/query/use-config";
 import { useSettings } from "#/hooks/query/use-settings";
-import { useRestoreMarsTunnels } from "#/hooks/use-mars-tunnel-backend";
 import { QUERY_KEYS } from "#/hooks/query/query-keys";
 import { AgentServerUIRoot } from "#/components/providers";
 import { TelemetryConsentBanner } from "#/components/features/analytics/telemetry-consent-banner";
@@ -294,10 +293,7 @@ export default function App() {
   const { active } = useActiveBackendContext();
   const bakedKeyMissing = isAuthRequiredAndMissing();
   const hasRegisteredKey = Boolean(getEffectiveLocalBackend()?.apiKey);
-  const isActiveMarsSession = Boolean(active.backend.marsSessionId);
-  const authMissing =
-    bakedKeyMissing && !hasRegisteredKey && !isActiveMarsSession;
-  const restoringMarsTunnel = useRestoreMarsTunnels();
+  const authMissing = bakedKeyMissing && !hasRegisteredKey;
   const { isCompleted: onboardingCompleted, markCompleted } =
     useOnboardingCompletion();
 
@@ -308,7 +304,7 @@ export default function App() {
   // root bootstrap quiet while the first-run onboarding modal owns backend
   // collection; the onboarding steps issue their own backend-specific queries.
   const config = useConfig({
-    enabled: !authMissing && !showFirstRunOnboarding && !restoringMarsTunnel,
+    enabled: !authMissing && !showFirstRunOnboarding,
   });
   useBackendsHealth([active.backend]);
 
@@ -319,10 +315,6 @@ export default function App() {
         onClose={markCompleted}
       />
     );
-  }
-
-  if (restoringMarsTunnel) {
-    return <AgentServerBootstrapLoading />;
   }
 
   // No key at all after onboarding was skipped/completed → auth screen.

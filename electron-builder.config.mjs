@@ -77,9 +77,6 @@ const isUniversal = ELECTRON_ARCH === "universal";
 // (main.mjs itself, and the child-process scripts it spawns):
 //   scripts/static-server.mjs  → sirv
 //   scripts/proxy-utils.mjs    → httpxy   (imported by ingress.mjs)
-//   scripts/tunnel-client.mjs  → ws       (imported directly by main.mjs,
-//                                          not spawned — the MARS
-//                                          port-forward tunnel client)
 //   scripts/dev-safe.mjs       → @openhands/extensions (read from disk by
 //                                          the agent-server as EXTENSIONS_PATH)
 // Their dependency closure is copied back into Resources/app/node_modules
@@ -88,7 +85,7 @@ const isUniversal = ELECTRON_ARCH === "universal";
 // service in the installed app with ERR_MODULE_NOT_FOUND (invisible under
 // Finder, where stdout goes to /dev/null) and the splash times out waiting
 // for port 8000.
-const RUNTIME_PACKAGES = ["sirv", "httpxy", "ws", "@openhands/extensions"];
+const RUNTIME_PACKAGES = ["sirv", "httpxy", "@openhands/extensions"];
 
 const repoRoot = dirname(fileURLToPath(import.meta.url));
 
