@@ -96,6 +96,17 @@ function managedProbeCommand(
   return `node -e "eval(Buffer.from('${btoa(script)}','base64').toString())"`;
 }
 
+// Python's Windows argv quoting is not cmd.exe quoting. For non-npm shims,
+// let Node pass cmd's command line verbatim and inherit the ACP stdio pipes.
+const WINDOWS_OPENCODE_SHIM_LAUNCHER = `
+const cp = require('child_process');
+const child = cp.spawn(process.env.ComSpec || 'cmd.exe',
+  ['/d', '/s', '/c', '""' + process.argv[1] + '" acp"'],
+  { stdio: 'inherit', windowsVerbatimArguments: true });
+child.on('error', error => { console.error(error.message); process.exit(1); });
+child.on('exit', code => process.exit(code ?? 1));
+`;
+
 function globalProfileProbeCommand(
   providerKey: LocalAcpAgentStatus["providerKey"],
 ): string {
@@ -104,9 +115,41 @@ function globalProfileProbeCommand(
     // ``create_subprocess_exec``.  Returning the shell alias ``opencode`` is
     // unsafe here: the server process may have a different PATH from the
     // interactive terminal that performed discovery. Resolve the global
-    // installation to an absolute Windows entry point and use cmd.exe for
-    // .cmd shims, which CreateProcess cannot execute directly.
-    opencode: `const cp=require('child_process');const lookup=process.platform==='win32'?'where.exe':'which';const r=cp.spawnSync(lookup,['opencode'],{encoding:'utf8'});if(r.status!==0)process.exit(1);const candidates=(r.stdout||'').split(/\\r?\\n/).map(v=>v.trim()).filter(Boolean);const executable=candidates.find(v=>/\\.(cmd|exe)$/i.test(v))||candidates[0];if(!executable)process.exit(1);if(process.platform==='win32'&&/\\.(cmd|bat)$/i.test(executable)){const escaped=executable.replace(/"/g,'""');console.log(JSON.stringify({command:process.env.ComSpec||'cmd.exe',args:['/d','/s','/c','"'+escaped+'" acp']}))}else{console.log(JSON.stringify({command:executable,args:['acp']}))}`,
+    // installation to a native binary or Node entry point, bypassing .cmd
+    // shims that CreateProcess cannot execute or quote directly.
+    opencode: `
+const cp = require('child_process'), fs = require('fs'), path = require('path');
+const lookup = process.platform === 'win32' ? 'where.exe' : 'which';
+const r = cp.spawnSync(lookup, ['opencode'], { encoding: 'utf8' });
+if (r.status !== 0) process.exit(1);
+const candidates = (r.stdout || '').split(/\\r?\\n/).map(v => v.trim()).filter(Boolean);
+const executable = candidates.find(v => /\\.exe$/i.test(v))
+  || candidates.find(v => /\\.(cmd|bat)$/i.test(v)) || candidates[0];
+if (!executable) process.exit(1);
+if (process.platform === 'win32' && /\\.(cmd|bat)$/i.test(executable)) {
+  let launch;
+  for (const name of ['@opencode/cli', 'opencode-ai']) {
+    try {
+      const pkg = path.join(path.dirname(executable), 'node_modules', name);
+      const manifest = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8'));
+      const bin = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.opencode;
+      if (!bin) continue;
+      const entry = path.resolve(pkg, bin);
+      if (!fs.existsSync(entry)) continue;
+      launch = /\\.exe$/i.test(entry)
+        ? { command: entry, args: ['acp'] }
+        : { command: process.execPath, args: [entry, 'acp'] };
+      break;
+    } catch { /* Not this npm installation. */ }
+  }
+  console.log(JSON.stringify(launch || {
+    command: process.execPath,
+    args: ['-e', ${JSON.stringify(WINDOWS_OPENCODE_SHIM_LAUNCHER)}, executable]
+  }));
+} else {
+  console.log(JSON.stringify({ command: executable, args: ['acp'] }));
+}
+`,
     pi: `const path=require('path'),fs=require('fs'),node=process.execPath,npx=path.join(path.dirname(node),'node_modules','npm','bin','npx-cli.js');if(!fs.existsSync(npx))process.exit(1);console.log(JSON.stringify({command:node,args:[npx,'-y','--prefer-offline','--package=pi-acp@0.0.33','--package=@earendil-works/pi-coding-agent@0.83.0','pi-acp']}))`,
     hermes: `console.log(JSON.stringify({command:'hermes',args:['acp']}))`,
   };

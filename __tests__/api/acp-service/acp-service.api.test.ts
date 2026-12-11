@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
+import { runInNewContext } from "node:vm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BashOutput } from "@openhands/typescript-client";
 import AcpService from "#/api/acp-service/acp-service.api";
@@ -202,35 +203,123 @@ describe("AcpService.discoverModels", () => {
 });
 
 describe("AcpService.scanLocalAgents", () => {
-  it("uses the absolute global OpenCode shim for imported profiles", async () => {
+  const prefix = "D:\\Program Files\\nodejs";
+  const shim = win32.join(prefix, "opencode.cmd");
+
+  async function scanOpenCode(
+    platform: string,
+    candidates: string[],
+    files: Record<string, string> = {},
+  ) {
     executeCommand.mockImplementation(async (command: string) => {
       if (command === "opencode --version") {
         return bashOutput({ stdout: "2.4.5\n" });
       }
-      if (command.includes("agents")) {
+      const encoded = command.match(/Buffer\.from\('([^']+)'/);
+      if (!encoded) return bashOutput({ exit_code: 1 });
+      const logs: string[] = [];
+      try {
+        runInNewContext(Buffer.from(encoded[1], "base64").toString(), {
+          require: (name: string) => {
+            if (name === "path") return win32;
+            if (name === "fs")
+              return {
+                existsSync: (path: string) => path in files,
+                readFileSync: (path: string) => {
+                  if (!(path in files)) throw new Error("File not found");
+                  return files[path];
+                },
+              };
+            if (name === "child_process")
+              return {
+                spawnSync: (_lookup: string, args: string[]) => ({
+                  status: args[0] === "opencode" ? 0 : 1,
+                  stdout: candidates.join("\n"),
+                }),
+              };
+            throw new Error("Module unavailable");
+          },
+          process: {
+            platform,
+            execPath: process.execPath,
+            env: {},
+            exit: () => {
+              throw new Error("Probe failed");
+            },
+          },
+          console: { log: (value: string) => logs.push(value) },
+        });
+        return bashOutput({ stdout: logs.join("\n") });
+      } catch {
         return bashOutput({ exit_code: 1 });
       }
-      if (command.includes("Buffer.from")) {
-        return bashOutput({
-          stdout: JSON.stringify({
-            command: "cmd.exe",
-            args: ["/d", "/s", "/c", '"D:\\NODEJS\\opencode.cmd" acp'],
-          }),
-        });
-      }
-      return bashOutput({ exit_code: 1 });
     });
 
     const agents = await AcpService.scanLocalAgents();
-    const opencode = agents.find((agent) => agent.providerKey === "opencode");
+    return agents.find((agent) => agent.providerKey === "opencode")!;
+  }
 
-    expect(opencode).toMatchObject({
-      installed: true,
-      command: "cmd.exe",
-      args: ["/d", "/s", "/c", '"D:\\NODEJS\\opencode.cmd" acp'],
-    });
-    expect(
-      executeCommand.mock.calls.map(([command]) => command),
-    ).toContainEqual(expect.stringContaining("Buffer.from"));
+  it.each([
+    ["@opencode/cli", "bin/opencode.exe", true],
+    ["opencode-ai", "bin/opencode", false],
+  ] as const)(
+    "imports the %s package entry point without cmd quoting",
+    async (name, bin, native) => {
+      const pkg = win32.join(prefix, "node_modules", name);
+      const entry = win32.resolve(pkg, bin);
+      const opencode = await scanOpenCode("win32", [shim], {
+        [win32.join(pkg, "package.json")]: JSON.stringify({
+          bin: { opencode: bin },
+        }),
+        [entry]: "",
+      });
+
+      expect(opencode).toMatchObject({
+        installed: true,
+        command: native ? entry : process.execPath,
+        args: native ? ["acp"] : [entry, "acp"],
+      });
+    },
+  );
+
+  it.each([
+    ["win32", "D:\\Program Files\\OpenCode\\opencode.exe"],
+    ["linux", "/opt/opencode/bin/opencode"],
+  ])("keeps a standalone executable on %s", async (platform, executable) => {
+    const opencode = await scanOpenCode(platform, [executable]);
+
+    expect(opencode).toMatchObject({ command: executable, args: ["acp"] });
   });
+
+  it.skipIf(process.platform !== "win32")(
+    "preserves ACP stdio through a non-npm Windows shim with spaces",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "opencode shim "));
+      try {
+        const script = join(dir, "agent.cjs");
+        const customShim = join(dir, "opencode.cmd");
+        writeFileSync(
+          script,
+          `let input='';process.stdin.on('data',chunk=>{input+=chunk;if(input.includes('\\n')){const request=JSON.parse(input);console.log(JSON.stringify({jsonrpc:'2.0',id:request.id,result:{method:request.method,args:process.argv.slice(2)}}));process.exit(0)}});`,
+        );
+        writeFileSync(
+          customShim,
+          `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`,
+        );
+        const opencode = await scanOpenCode("win32", [customShim]);
+
+        const output = execFileSync(opencode.command!, opencode.args, {
+          input: '{"jsonrpc":"2.0","id":7,"method":"initialize"}\n',
+          timeout: 5000,
+        });
+
+        expect(JSON.parse(output.toString())).toMatchObject({
+          id: 7,
+          result: { method: "initialize", args: ["acp"] },
+        });
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });
