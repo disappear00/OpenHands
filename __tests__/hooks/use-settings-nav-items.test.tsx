@@ -82,6 +82,18 @@ describe("useSettingsNavItems", () => {
     });
   });
 
+  it("lists Micho as its own settings page alongside application settings", () => {
+    useConfigMock.mockReturnValue({ data: createConfig() });
+
+    const { result } = renderHook(() => useSettingsNavItems());
+    const paths = result.current.flatMap((item) =>
+      item.type === "item" ? [item.item.to] : [],
+    );
+
+    expect(paths).toContain("/settings/micho");
+    expect(paths).toContain("/settings/app");
+  });
+
   it("filters hidden routes from the OSS settings items", () => {
     useConfigMock.mockReturnValue({
       data: createConfig({ hide_llm_settings: true }),

@@ -10,6 +10,8 @@ import { cn } from "#/utils/utils";
 import { SlashCommandItem } from "#/hooks/chat/use-slash-command";
 import { ConversationMentionItem } from "#/hooks/chat/use-conversation-mention-picker";
 import { insertTextAtCaret } from "../utils/chat-input.utils";
+import { useMichoConversationPresentation } from "#/components/features/micho/micho-conversation-context";
+import michoStyles from "#/components/features/micho/micho-message.module.css";
 
 interface ChatInputContainerProps {
   chatContainerRef: React.RefObject<HTMLDivElement | null>;
@@ -72,6 +74,7 @@ export function ChatInputContainer({
   mentionSelectedIndex = 0,
   onMentionSelect,
 }: ChatInputContainerProps) {
+  const isMicho = useMichoConversationPresentation();
   const conversationMode = useConversationStore(
     (state) => state.conversationMode,
   );
@@ -82,6 +85,7 @@ export function ChatInputContainer({
       className={cn(
         "bg-surface box-border content-stretch flex flex-col items-start justify-center p-4 relative rounded-composer w-full",
         conversationMode === "plan" && "border border-planning-accent",
+        isMicho && michoStyles.composerInput,
       )}
       onDragOver={(e) => onDragOver(e, disabled)}
       onDragLeave={(e) => onDragLeave(e, disabled)}

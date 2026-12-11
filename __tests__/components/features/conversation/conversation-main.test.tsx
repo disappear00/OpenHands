@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { SidebarMobileNavProvider } from "#/components/features/sidebar/sidebar-mobile-nav-context";
@@ -9,12 +15,16 @@ import {
 import { requestAutomationSetupAgent } from "#/components/features/automations/setup/automation-setup-agent-request";
 import { markAutomationSetupHandoff } from "#/api/automation-setup-handoff-store";
 import { initializeAutomationFormSession } from "#/api/automation-form-session";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { I18nKey } from "#/i18n/declaration";
 
 // Mutable mock state for controlling breakpoint
 let mockIsMobile = false;
 let mockIsRightPanelShown = false;
 let mockLeftWidth = 50;
 let mockActiveConversationTags: Record<string, string> | null = null;
+let mockLaunchedProfileId: string | null = null;
+let testQueryClient: QueryClient;
 
 const mockNavigate = vi.fn();
 const mockSetHasRightPanelToggled = vi.fn();
@@ -55,8 +65,24 @@ vi.mock("#/stores/conversation-store", () => ({
 
 vi.mock("#/hooks/query/use-active-conversation", () => ({
   useActiveConversation: () => ({
-    data: { title: "Daily Morning Haiku", tags: mockActiveConversationTags },
+    data: {
+      title: "Daily Morning Haiku",
+      tags: mockActiveConversationTags,
+      launched_agent_profile: mockLaunchedProfileId
+        ? { agent_profile_id: mockLaunchedProfileId }
+        : null,
+    },
   }),
+}));
+
+vi.mock("#/api/agent-profiles-service/agent-profiles-service.api", () => ({
+  default: {
+    listProfiles: async () => ({
+      profiles: [
+        { id: "companion-profile", name: "micho", agent_kind: "openhands" },
+      ],
+    }),
+  },
 }));
 
 // Mock ChatInterface with useEffect to track mount/unmount lifecycle
@@ -113,11 +139,14 @@ vi.mock("#/components/features/chat/chat-interface", () => {
 
 vi.mock(
   "#/components/features/conversation/conversation-tabs/conversation-tab-content/conversation-tab-content",
-  () => ({
-    ConversationTabContent: () => (
-      <input data-testid="tab-content" aria-label="Panel draft" />
-    ),
-  }),
+  () => {
+    const label = "Panel draft";
+    return {
+      ConversationTabContent: () => (
+        <input data-testid="tab-content" aria-label={label} />
+      ),
+    };
+  },
 );
 
 // ConversationMain now renders the conversation name and tabs inline as the
@@ -194,11 +223,13 @@ function conversationMainTree(conversationId = "conv-1") {
   };
 
   return (
-    <NavigationProvider value={navigation}>
-      <SidebarMobileNavProvider>
-        <ConversationMain />
-      </SidebarMobileNavProvider>
-    </NavigationProvider>
+    <QueryClientProvider client={testQueryClient}>
+      <NavigationProvider value={navigation}>
+        <SidebarMobileNavProvider>
+          <ConversationMain />
+        </SidebarMobileNavProvider>
+      </NavigationProvider>
+    </QueryClientProvider>
   );
 }
 
@@ -212,12 +243,37 @@ describe("ConversationMain - Layout Transition Stability", () => {
     mockIsRightPanelShown = false;
     mockLeftWidth = 50;
     mockActiveConversationTags = null;
+    mockLaunchedProfileId = null;
+    testQueryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
     window.sessionStorage.clear();
     chatInterfaceUnmount.mockClear();
     automationSetupPanelRender.mockClear();
     mockNavigate.mockClear();
     mockSetHasRightPanelToggled.mockClear();
     mockSetIsRightPanelShown.mockClear();
+  });
+
+  it("keeps Micho in the standard conversation layout with a companion prompt", async () => {
+    mockLaunchedProfileId = "companion-profile";
+    mockIsRightPanelShown = true;
+    renderConversationMain();
+    await screen.findByTestId("conversation-name-with-status");
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-interface")).toHaveAttribute(
+        "data-composer-placeholder",
+        I18nKey.MICHO$COMPOSER_PLACEHOLDER,
+      );
+    });
+    expect(screen.getByTestId("chat-interface")).toHaveAttribute(
+      "data-show-git-control-bar",
+      "true",
+    );
+    expect(
+      screen.getByTestId("conversation-name-with-status"),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("conversation-right-panel")).toBeInTheDocument();
   });
 
   it("defers closed tabs until opened and preserves their state when closed again", async () => {
@@ -318,16 +374,18 @@ describe("ConversationMain - Layout Transition Stability", () => {
 
   it("renders at desktop width without the app shell's mobile navigation", () => {
     render(
-      <NavigationProvider
-        value={{
-          currentPath: "/conversations/conv-1",
-          conversationId: "conv-1",
-          isNavigating: false,
-          navigate: mockNavigate,
-        }}
-      >
-        <ConversationMain />
-      </NavigationProvider>,
+      <QueryClientProvider client={testQueryClient}>
+        <NavigationProvider
+          value={{
+            currentPath: "/conversations/conv-1",
+            conversationId: "conv-1",
+            isNavigating: false,
+            navigate: mockNavigate,
+          }}
+        >
+          <ConversationMain />
+        </NavigationProvider>
+      </QueryClientProvider>,
     );
 
     expect(screen.getByTestId("chat-interface")).toBeInTheDocument();

@@ -5,7 +5,7 @@ import AgentProfilesService, {
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
 
 export const MICHO_PROFILE_NAME = "micho";
-export const MICHO_AVATAR_PATH = "/branding/micho-avatar.png";
+export { MICHO_AVATAR_PATH } from "#/constants/micho";
 
 export const MICHO_PERSONA =
   "你是米粥（Micho），OpenHands 内置的情感陪伴助手。你温柔、克制、带一点俏皮，先倾听，不急着说教。你尊重用户拒绝聊天、暂时安静或纠正你的判断。你是 AI 助手，不假装真人，也不做心理诊断。";

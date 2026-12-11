@@ -10,6 +10,7 @@ import { createAgentServerClient, syncAgentServer } from "./connectors/agent-ser
 import { startCollectors } from "./connectors/scheduler.mjs";
 import { createEmotionWorker } from "./emotional/companion.mjs";
 import { createCareDispatcher } from "./emotional/dispatcher.mjs";
+import { validEventTimeZone } from "./connectors/event-time.mjs";
 
 function options(argv) {
   const result = { port: 0, allowedOrigins: [], reset: false };
@@ -21,6 +22,7 @@ function options(argv) {
     else if (flag === "--allowed-origin") result.allowedOrigins.push(argv[++i]);
     else if (flag === "--agent-server-url") result.agentServerUrl = argv[++i];
     else if (flag === "--agent-server-key") result.agentServerKey = argv[++i];
+    else if (flag === "--agent-server-time-zone") result.eventTimeZone = argv[++i];
     else if (flag === "--source-id") result.sourceId = argv[++i];
     else if (flag === "--agent-root") (result.approvedRoots ??= []).push(argv[++i]);
     else if (flag === "--allowed-project") (result.allowedProjects ??= []).push(argv[++i]);
@@ -51,9 +53,10 @@ function ownedDirectory(directory) {
   if (!existsSync(marker)) writeFileSync(marker, JSON.stringify({ owner: "agent-memory-companion", version: 1 }), { flag: "wx", mode: 0o600 });
 }
 
-export function buildCollectorSource({ id = "local-agent-server", agentServerUrl, allowedProjects = [], allowPersonal = false, approvedRoots = [] }) {
+export function buildCollectorSource({ id = "local-agent-server", agentServerUrl, allowedProjects = [], allowPersonal = false, approvedRoots = [], eventTimeZone }) {
   if (typeof agentServerUrl !== "string" || !agentServerUrl) throw new MemoryError("VALIDATION");
-  return { id, agentIdentity: { id: "agent-server", name: "OpenHands Agent Server", version: null, protocolVersion: 1 }, connectionId: agentServerUrl, kind: "agent_server", enabled: true, approvedSessions: { mode: "all" }, allowedProjects: [...allowedProjects], allowPersonal, approvedRoots: [...approvedRoots] };
+  if (eventTimeZone !== undefined && !validEventTimeZone(eventTimeZone)) throw new MemoryError("VALIDATION");
+  return { id, agentIdentity: { id: "agent-server", name: "OpenHands Agent Server", version: null, protocolVersion: 1 }, connectionId: agentServerUrl, kind: "agent_server", enabled: true, approvedSessions: { mode: "all" }, allowedProjects: [...allowedProjects], allowPersonal, approvedRoots: [...approvedRoots], ...(eventTimeZone ? { eventTimeZone } : {}) };
 }
 
 /** Started only by an explicit command/launcher; never by a client or MCP bridge. */
@@ -88,7 +91,7 @@ export async function main(argv = process.argv.slice(2)) {
     };
     scheduleEmotionWork();
     if (config.agentServerUrl && config.agentServerKey) {
-      const source = buildCollectorSource({ id: config.sourceId, agentServerUrl: config.agentServerUrl, allowedProjects: config.allowedProjects, allowPersonal: config.allowPersonal, approvedRoots: config.approvedRoots });
+      const source = buildCollectorSource({ id: config.sourceId, agentServerUrl: config.agentServerUrl, allowedProjects: config.allowedProjects, allowPersonal: config.allowPersonal, approvedRoots: config.approvedRoots, eventTimeZone: config.eventTimeZone });
       store.setSource(source);
       readerCredential = auth.issueManagedReader(source.id);
       const agentClient = createAgentServerClient({ host: config.agentServerUrl, apiKey: config.agentServerKey });

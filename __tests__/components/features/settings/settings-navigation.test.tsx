@@ -13,6 +13,7 @@ import { SettingsMobileHub } from "#/components/features/settings/settings-mobil
 import { OSS_NAV_ITEMS } from "#/constants/settings-nav";
 import { SettingsNavRenderedItem } from "#/hooks/use-settings-nav-items";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
+import { I18nKey } from "#/i18n/declaration";
 
 const llmItem = OSS_NAV_ITEMS.find((item) => item.to === "/settings/llm")!;
 const condenserItem = OSS_NAV_ITEMS.find(
@@ -49,6 +50,30 @@ function renderSettingsNavigation(ui: ReactNode) {
 }
 
 describe("SettingsNavigation", () => {
+  it.each(["desktop", "mobile"])(
+    "offers a dedicated Micho settings link on %s",
+    (surface) => {
+      const navigationItems: SettingsNavRenderedItem[] = OSS_NAV_ITEMS.map(
+        (item) => ({ type: "item", item }),
+      );
+      renderSettingsNavigation(
+        surface === "desktop" ? (
+          <SettingsDesktopSidebar navigationItems={navigationItems} />
+        ) : (
+          <SettingsMobileHub navigationItems={navigationItems} />
+        ),
+      );
+      const nav = screen.getByTestId(
+        surface === "desktop"
+          ? "settings-navbar-desktop"
+          : "settings-mobile-hub",
+      );
+      expect(
+        within(nav).getByRole("link", { name: I18nKey.MEMORY$MICHO_TITLE }),
+      ).toHaveAttribute("href", "/settings/micho");
+    },
+  );
+
   it("renders the provided OSS navigation items, headers, and dividers", () => {
     renderSettingsNavigation(
       <SettingsNavigation

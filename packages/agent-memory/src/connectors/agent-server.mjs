@@ -1,13 +1,14 @@
 import { ConversationClient, AgentProfilesClient } from "@openhands/typescript-client/clients";
 import { MemoryError } from "../client.mjs";
 import { isWithinApprovedRoot } from "../path-authorization.mjs";
+import { parseEventTimestamp, formatEventQueryTimestamp } from "./event-time.mjs";
 
 const STREAM = "agent-server-reconcile";
 const configuredClients = new WeakSet();
 const profileClients = new WeakMap();
 const id = (value) => typeof value === "string" && value.length > 0 && value.length <= 512;
 const pathId = (value) => id(value) && /^[A-Za-z0-9_-]+$/.test(value);
-const time = (value) => typeof value === "string" && /(Z|[+-]\d\d:\d\d)$/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+const time = (value) => parseEventTimestamp(value);
 const approved = (source, sessionId) => source.approvedSessions.mode === "all" || source.approvedSessions.sessionIds.includes(sessionId);
 const local = (host) => {
   try { const url = new URL(host); return url.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) && !url.username && !url.password; } catch { return false; }
@@ -43,6 +44,7 @@ function stateFor(source, cursor) {
 export async function syncAgentServer({ source, client, cursor, signal, scopeForConversation, getCurrentSource = () => source, now = () => Date.now() }) {
   if (source?.kind !== "agent_server" || !configuredClients.has(client) || !local(client?.host) || typeof client.searchConversations !== "function" || typeof client.searchEvents !== "function") throw new MemoryError("UNSUPPORTED_SOURCE");
   if (!source.enabled) throw new MemoryError("FORBIDDEN");
+  const eventTime = (value) => parseEventTimestamp(value, source.eventTimeZone);
   const check = () => { if (signal?.aborted) throw new MemoryError("UNAVAILABLE"); };
   const roots = new Map();
   const authorize = (sessionId) => {
@@ -99,17 +101,19 @@ export async function syncAgentServer({ source, client, cursor, signal, scopeFor
         }
         const segmentId = "agent-server-live";
         const capturedAt = new Date().toISOString();
-        batch.segments.push({ id: segmentId, sourceId: source.id, sessionId: info.id, kind: "live", captureEpochId: `agent-server:${info.id}`, archived: false, startedAt: time(info.created_at) ?? capturedAt });
+        batch.segments.push({ id: segmentId, sourceId: source.id, sessionId: info.id, kind: "live", captureEpochId: `agent-server:${info.id}`, archived: false, startedAt: eventTime(info.created_at) ?? capturedAt });
         const prior = Object.hasOwn(state.sessions, info.id) ? state.sessions[info.id] : { watermark: null, pending: null };
         const previousWatermark = prior.watermark;
-        if (!prior || !(prior.watermark === null || time(prior.watermark)) || (prior.pending && (!id(prior.pending.pageId) || !(prior.pending.since === null || time(prior.pending.since))))) throw new MemoryError("VALIDATION");
-        const since = prior.pending?.since ?? (prior.watermark ? new Date(Date.parse(prior.watermark) - 1000).toISOString() : null);
+        if (!prior || !(prior.watermark === null || time(prior.watermark)) || (prior.naiveClock !== undefined && typeof prior.naiveClock !== "boolean") || (prior.pending && (!id(prior.pending.pageId) || !(prior.pending.since === null || eventTime(prior.pending.since))))) throw new MemoryError("VALIDATION");
+        const since = prior.pending?.since ?? (prior.watermark ? formatEventQueryTimestamp(new Date(Date.parse(prior.watermark) - 1000).toISOString(), prior.naiveClock ? source.eventTimeZone : undefined) : null);
         const options = { limit: Math.min(25, remaining), sort_order: "TIMESTAMP_DESC", ...(since ? { timestamp__gte: since } : {}) };
         const head = page(await call("searchEvents", info.id, options));
         if (head.items.length > options.limit) throw new MemoryError("UNSUPPORTED_SOURCE");
         remaining -= head.items.length;
         let events = [...head.items];
-        const newest = head.items.map((event) => time(event.timestamp)).filter(Boolean).sort().at(-1) ?? prior.watermark;
+        const newest = head.items.map((event) => eventTime(event.timestamp)).filter(Boolean).sort().at(-1) ?? prior.watermark;
+        const newestEvent = newest === null ? undefined : head.items.find((event) => eventTime(event.timestamp) === newest);
+        if (newestEvent) prior.naiveClock = !/(Z|[+-]\d\d:\d\d)$/.test(newestEvent.timestamp);
         if (!prior.pending && head.next_page_id) prior.pending = { pageId: head.next_page_id, since, watermark: newest };
         else if (!prior.pending) prior.watermark = newest;
         if (prior.pending && remaining > 0) {
@@ -132,7 +136,7 @@ export async function syncAgentServer({ source, client, cursor, signal, scopeFor
           if (llm.content !== undefined && !Array.isArray(llm.content)) throw new MemoryError("UNSUPPORTED_SOURCE");
           const text = editedText ?? (llm.content ?? []).filter((block) => block?.type === "text" && typeof block.text === "string").map((block) => block.text).join("\n");
           if (!text) return;
-      const sourceTime = time(event.timestamp);
+      const sourceTime = eventTime(event.timestamp);
       const mode = previousWatermark === null ? "initial_sync" : sourceTime === null ? "unknown" : Date.parse(sourceTime) > Date.parse(previousWatermark) ? "live" : "backfill";
       batch.messages.push({ sourceId: source.id, sessionId: info.id, segmentId, messageId: event.id, revision, role: llm.role, text: redact(text), sourceTime, capturedAt, identityKind: "provider", parentMessageId: id(event.parent_id) ? event.parent_id : null, branchId: null, historyKind: "live", ingestionMode: mode, completion: "complete" });
         }

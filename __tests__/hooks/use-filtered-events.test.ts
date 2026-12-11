@@ -4,6 +4,7 @@ import { useFilteredEvents } from "#/hooks/use-filtered-events";
 import { useEventStore } from "#/stores/use-event-store";
 import type { ActionEvent, MessageEvent } from "#/types/agent-server/core";
 import { SecurityRisk } from "#/types/agent-server/core";
+import { createMichoCarePrompt } from "@openhands/agent-memory";
 import type { SystemPromptEvent } from "#/types/agent-server/core/events/system-event";
 
 function createUserMessage(id: string): MessageEvent {
@@ -65,6 +66,40 @@ beforeEach(() => {
 });
 
 describe("useFilteredEvents", () => {
+  it("keeps Micho machinery out of chat for both history and live delivery while retaining the raw log", () => {
+    const internal = createUserMessage("care-1");
+    internal.llm_message.content = [
+      {
+        type: "text",
+        text: createMichoCarePrompt("Synthetic <quoted-user-message> distress"),
+      },
+    ];
+    const reply: MessageEvent = {
+      ...createUserMessage("reply-2"),
+      source: "agent",
+      llm_message: {
+        role: "assistant",
+        content: [{ type: "text", text: "I am here to listen." }],
+      },
+    };
+    const { result } = renderHook(() => useFilteredEvents());
+    act(() => useEventStore.getState().addEvents([internal, reply]));
+    expect(result.current.renderableEvents.map((event) => event.id)).toEqual([
+      reply.id,
+    ]);
+    expect(result.current.userEventsExist).toBe(false);
+    expect(result.current.allConversationEvents).toContainEqual(internal);
+    const user = createUserMessage("user-3");
+    act(() => {
+      useEventStore.getState().addEvent({ ...internal, id: "care-4" });
+      useEventStore.getState().addEvent(user);
+    });
+    expect(result.current.renderableEvents.map((event) => event.id)).toEqual([
+      reply.id,
+      user.id,
+    ]);
+    expect(result.current.userEventsExist).toBe(true);
+  });
   describe("referential stability", () => {
     it("returns the same renderableEvents reference when uiEvents has not changed", () => {
       const event = createUserMessage("msg-1");

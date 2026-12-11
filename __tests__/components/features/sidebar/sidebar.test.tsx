@@ -23,10 +23,27 @@ import {
 } from "#/context/navigation-context";
 import { getPinnedHomeRouteKey } from "#/hooks/use-pinned-home-route";
 import translations from "#/i18n/translation.json";
+import { http, HttpResponse } from "msw";
+import { server } from "#/mocks/node";
+import {
+  MEMORY_ADMIN_TOKEN_KEY,
+  MEMORY_SERVICE_ENDPOINT,
+} from "#/api/memory-service/memory-service.api";
+import type { OpenHandsLogoButtonProps } from "#/components/shared/buttons/openhands-logo-button";
 
 const sidebarConversationListMockState = vi.hoisted(() => ({
   renderNestedEscapeMenu: false,
 }));
+
+const testLabels = {
+  version: "Agent Canvas version",
+  switchBackend: "Switch backend",
+  addBackend: "Add Backend",
+  manageBackends: "Manage Backends",
+  close: "Close",
+  openNestedMenu: "Open nested menu",
+  nestedMenuItem: "Nested menu item",
+};
 
 // The global `useTranslation` mock in `vitest.setup.ts` returns the key
 // as-is. Override it here so `t(...)` resolves keys via the source-of-truth
@@ -97,9 +114,22 @@ vi.mock("#/components/shared/buttons/styled-tooltip", () => ({
   StyledTooltip: ({ children }: { children: unknown }) => children,
 }));
 
-vi.mock("#/components/shared/buttons/openhands-logo-button", () => ({
-  OpenHandsLogoButton: () => <div data-testid="logo-button" />,
-}));
+vi.mock(
+  "#/components/shared/buttons/openhands-logo-button",
+  async (importOriginal) => {
+    const { OpenHandsLogoButton } =
+      await importOriginal<
+        typeof import("#/components/shared/buttons/openhands-logo-button")
+      >();
+    return {
+      OpenHandsLogoButton: (props: OpenHandsLogoButtonProps) => (
+        <div data-testid="logo-button">
+          <OpenHandsLogoButton {...props} />
+        </div>
+      ),
+    };
+  },
+);
 
 vi.mock("#/components/features/conversation-panel/conversation-panel", () => ({
   ConversationPanel: () => null,
@@ -130,7 +160,7 @@ vi.mock("#/components/features/settings/agent-canvas-version-tile", () => ({
   } = {}) =>
     hideWhenUpToDate ? (
       <button type="button" data-testid="agent-canvas-version-tile">
-        Agent Canvas version
+        {testLabels.version}
       </button>
     ) : null,
 }));
@@ -158,7 +188,7 @@ vi.mock("#/components/features/backends/backend-selector", () => ({
           aria-selected={false}
           onClick={() => onSelectOption?.()}
         >
-          Switch backend
+          {testLabels.switchBackend}
         </li>
       </ul>
       <button
@@ -166,14 +196,14 @@ vi.mock("#/components/features/backends/backend-selector", () => ({
         data-testid="mock-add-backend"
         onClick={() => onOpenAddBackend?.()}
       >
-        Add Backend
+        {testLabels.addBackend}
       </button>
       <button
         type="button"
         data-testid="mock-manage-backends"
         onClick={() => onOpenManageBackends?.()}
       >
-        Manage Backends
+        {testLabels.manageBackends}
       </button>
     </div>
   ),
@@ -187,7 +217,7 @@ vi.mock("#/components/features/backends/add-backend-modal", () => ({
         data-testid="add-backend-modal-close"
         onClick={onClose}
       >
-        Close
+        {testLabels.close}
       </button>
     </div>
   ),
@@ -201,7 +231,7 @@ vi.mock("#/components/features/backends/manage-backends-modal", () => ({
         data-testid="manage-backends-modal-close"
         onClick={onClose}
       >
-        Close
+        {testLabels.close}
       </button>
     </div>
   ),
@@ -229,11 +259,11 @@ vi.mock("#/components/features/sidebar/sidebar-conversation-list", () => ({
           data-testid="nested-menu-trigger"
           onClick={() => setMenuOpen(true)}
         >
-          Open nested menu
+          {testLabels.openNestedMenu}
         </button>
         {menuOpen ? (
           <button type="button" data-testid="nested-menu-item">
-            Nested menu item
+            {testLabels.nestedMenuItem}
           </button>
         ) : null}
       </div>
@@ -293,8 +323,53 @@ describe("Sidebar", () => {
 
   afterEach(() => {
     window.localStorage.clear();
+    sessionStorage.removeItem(MEMORY_ADMIN_TOKEN_KEY);
     useSidebarStore.setState({ collapsed: false });
     sidebarConversationListMockState.renderNestedEscapeMenu = false;
+  });
+
+  it("shows proactive care on the expanded Micho banner and links it to the bound conversation", async () => {
+    sessionStorage.setItem(MEMORY_ADMIN_TOKEN_KEY, "synthetic-admin-token");
+    const endpoint = `${new URL(MEMORY_SERVICE_ENDPOINT).origin}/api/agent-memory/v1`;
+    server.use(
+      http.get(`${endpoint}/companion/session`, () =>
+        HttpResponse.json({
+          conversationId: "synthetic-micho",
+          profileId: "synthetic-profile",
+          backendId: "local",
+          updatedAt: "2026-12-12T01:00:00Z",
+        }),
+      ),
+      http.get(`${endpoint}/companion/intents`, () =>
+        HttpResponse.json([
+          {
+            id: "synthetic-care",
+            conversationId: "synthetic-micho",
+            observationId: "synthetic-observation",
+            status: "dispatched",
+            createdAt: "2026-12-12T01:01:00Z",
+            reason: "distress",
+            notBefore: 0,
+            ref: {
+              sourceId: "synthetic",
+              sessionId: "other",
+              segmentId: "segment",
+              messageId: "synthetic-message",
+              revision: "1",
+            },
+          },
+        ]),
+      ),
+    );
+    const { navigate } = renderSidebar("/conversations/other");
+    const desktop = getDesktopSidebar(false);
+    await within(desktop).findByTestId("micho-sidebar-notification-dot");
+    const banner = within(desktop).getByRole("link", { name: /Micho/ });
+    expect(banner).toHaveAttribute("href", "/conversations/synthetic-micho");
+    fireEvent.click(banner);
+    expect(navigate).toHaveBeenCalledWith("/conversations/synthetic-micho", {
+      replace: false,
+    });
   });
 
   it("opens and closes the mobile navigation drawer from the menu button", async () => {

@@ -47,7 +47,6 @@ function AppSettingsForm() {
 
   const { mutate: saveSettings, isPending } = useSaveSettings();
   const { data: settings, isLoading } = useSettings();
-  const activeBackend = useActiveBackend();
   const isCloudBackend = false;
   const { data: llmProfiles, isLoading: areLlmProfilesLoading } =
     useLlmProfiles();

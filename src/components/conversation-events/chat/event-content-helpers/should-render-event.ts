@@ -1,4 +1,5 @@
 import { CHILD_CONVERSATION_RESULT_PREFIX } from "#/constants/child-conversation";
+import { isMichoCarePrompt } from "@openhands/agent-memory";
 import { SECRET_REQUEST_RESULT_PREFIX } from "#/constants/secret-request";
 import { ASK_USER_ANSWER_PREFIX } from "#/utils/decision-closures";
 import { MessageEvent, OpenHandsEvent } from "#/types/agent-server/core";
@@ -189,7 +190,8 @@ export const shouldRenderEvent = (event: OpenHandsEvent) => {
     return (
       !isGoalLoopReprompt(event) &&
       !isToolResult(event) &&
-      !isStopHookFeedback(event)
+      !isStopHookFeedback(event) &&
+      !isMichoCarePrompt(userMessageText(event))
     );
   }
 
@@ -227,7 +229,11 @@ export const shouldRenderEvent = (event: OpenHandsEvent) => {
 };
 
 export const hasUserEvent = (events: OpenHandsEvent[]) =>
-  events.some((event) => event.source === "user");
+  events.some(
+    (event) =>
+      event.source === "user" &&
+      !(isMessageEvent(event) && isMichoCarePrompt(userMessageText(event))),
+  );
 
 /**
  * Whether a rendered event can anchor something placed after it (a /model

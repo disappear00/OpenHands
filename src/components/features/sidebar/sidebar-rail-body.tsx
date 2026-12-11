@@ -53,6 +53,9 @@ import { useProjectsEnabled } from "#/hooks/query/use-projects";
 import { useProjectView } from "#/hooks/query/use-conversation-project";
 import { NEW_PROJECT_PATH, PROJECTS_PATH } from "#/utils/project-paths";
 import { useNavigation } from "#/context/navigation-context";
+import { useMemoryMichoSession } from "#/hooks/query/use-memory-companion";
+import { useMichoUnread } from "#/hooks/use-micho-unread";
+import { MICHO_SETTINGS_PATH } from "#/constants/micho";
 
 const ICON_SIZE = 18;
 const SIDEBAR_LOGO_WIDTH = 220;
@@ -111,6 +114,8 @@ export function SidebarRailBody({
   const { isSupported: isFactoriesSupported } = useFactoriesSupported();
   // Setup and detail pages opened from a factory keep Factories selected.
   const inFactoryFlow = useFactoryContext() !== null && isFactoriesSupported;
+  const michoSession = useMemoryMichoSession();
+  const michoUnread = useMichoUnread(michoSession.data?.conversationId);
 
   const buildPinAction = (path: string, testId: string) => {
     const pinned = isPinnedRoute(path);
@@ -150,6 +155,15 @@ export function SidebarRailBody({
               }
               logoWidth={collapsed ? 34 : SIDEBAR_LOGO_WIDTH}
               logoHeight={collapsed ? 34 : 72}
+              to={
+                collapsed
+                  ? "/conversations"
+                  : michoSession.data?.conversationId
+                    ? `/conversations/${michoSession.data.conversationId}`
+                    : MICHO_SETTINGS_PATH
+              }
+              ariaLabel={collapsed ? undefined : t(I18nKey.MEMORY$MICHO_TITLE)}
+              notificationDot={!collapsed && michoUnread.hasUnread}
               logoClassName={cn(
                 "max-w-none",
                 !collapsed &&
@@ -235,13 +249,15 @@ export function SidebarRailBody({
               collapsed={collapsed}
               icon={<Plus width={ICON_SIZE} height={ICON_SIZE} />}
             />
-            <SidebarNavLink
-              to="/memory"
-              label={t(I18nKey.MEMORY$MICHO_TITLE)}
-              testId="sidebar-memory-link"
-              collapsed={collapsed}
-              icon={<Brain width={ICON_SIZE} height={ICON_SIZE} />}
-            />
+            {import.meta.env.VITE_MEMORY_ENABLED === "true" && (
+              <SidebarNavLink
+                to="/memory"
+                label={t(I18nKey.MEMORY$TITLE)}
+                testId="sidebar-memory-link"
+                collapsed={collapsed}
+                icon={<Brain width={ICON_SIZE} height={ICON_SIZE} />}
+              />
+            )}
             <SidebarNavLink
               to={CUSTOMIZE_PATH}
               label={t(I18nKey.NAV$CUSTOMIZE)}

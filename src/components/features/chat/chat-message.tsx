@@ -19,6 +19,9 @@ import {
 } from "./user-message-body";
 import { copyToClipboard } from "#/utils/copy-to-clipboard";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
+import { useMichoConversationPresentation } from "#/components/features/micho/micho-conversation-context";
+import { MICHO_AVATAR_PATH } from "#/constants/micho";
+import michoStyles from "#/components/features/micho/micho-message.module.css";
 
 export type ChatMessagePendingStatus = "sending" | "error";
 
@@ -58,6 +61,7 @@ export function ChatMessage({
   isStreaming = false,
 }: React.PropsWithChildren<ChatMessageProps>) {
   const { t } = useTranslation("openhands");
+  const isMicho = useMichoConversationPresentation();
   const [isHovering, setIsHovering] = React.useState(false);
   const [isCopy, setIsCopy] = React.useState(false);
   // A long user prompt's "view more" expansion survives a virtualized row
@@ -189,9 +193,13 @@ export function ChatMessage({
       className={cn(
         "rounded-xl relative w-fit max-w-full flex flex-col",
         hasBubbleChildren && "gap-2",
-        type === "user" &&
+        !isMicho &&
+          type === "user" &&
           "mt-6 bg-tertiary scroll-fade-tertiary self-end px-4 py-2.5",
-        type === "agent" && "mt-6 w-full max-w-full bg-transparent",
+        !isMicho && type === "agent" && "mt-6 w-full max-w-full bg-transparent",
+        isMicho && (type === "user" || type === "agent") && michoStyles.message,
+        isMicho && type === "user" && michoStyles.messageUser,
+        isMicho && type === "agent" && michoStyles.messageAgent,
         isFromPlanningAgent &&
           type === "agent" &&
           "border border-planning-accent bg-tertiary scroll-fade-tertiary p-4 mt-2",
@@ -285,6 +293,19 @@ export function ChatMessage({
       )}
     </article>
   );
+
+  if (isMicho && type === "agent") {
+    return (
+      <div className={michoStyles.reply}>
+        <img
+          src={MICHO_AVATAR_PATH}
+          alt={t(I18nKey.MEMORY$MICHO_AVATAR_ALT)}
+          className={michoStyles.replyAvatar}
+        />
+        {messageBubble}
+      </div>
+    );
+  }
 
   if (type === "user" && pendingStatus === "error") {
     return (

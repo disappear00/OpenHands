@@ -108,3 +108,10 @@ test("collector source is generic, explicitly scoped, and independent of Agent b
     approvedRoots: ["C:/workspace"],
   });
 });
+
+test("collector records a provided event timezone but never assumes one for an unknown server", () => {
+  const config = { agentServerUrl: "http://127.0.0.1:18000" };
+  assert.equal(buildCollectorSource(config).eventTimeZone, undefined);
+  assert.equal(buildCollectorSource({ ...config, eventTimeZone: "Asia/Shanghai" }).eventTimeZone, "Asia/Shanghai");
+  assert.throws(() => buildCollectorSource({ ...config, eventTimeZone: "not-a-time-zone" }), { code: "VALIDATION" });
+});

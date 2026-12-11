@@ -13,6 +13,9 @@ export type OpenHandsLogoButtonProps = {
   logoSrc?: string;
   logoWidth?: number;
   logoHeight?: number;
+  to?: string;
+  ariaLabel?: string;
+  notificationDot?: boolean;
 };
 
 export function OpenHandsLogoButton({
@@ -21,17 +24,20 @@ export function OpenHandsLogoButton({
   logoSrc = "/branding/micho-mark-black.png",
   logoWidth = DEFAULT_LOGO_WIDTH,
   logoHeight = DEFAULT_LOGO_HEIGHT,
+  to = "/conversations",
+  ariaLabel,
+  notificationDot = false,
 }: OpenHandsLogoButtonProps = {}) {
   const { t } = useTranslation("openhands");
 
-  const ariaLabel = t(I18nKey.BRANDING$OPENHANDS_LOGO);
+  const resolvedAriaLabel = ariaLabel ?? t(I18nKey.BRANDING$OPENHANDS_LOGO);
   const isMichoMark = logoSrc === "/branding/micho-mark-black.png";
 
   return (
     <NavigationLink
-      to="/conversations"
-      aria-label={ariaLabel}
-      className={cn(className)}
+      to={to}
+      aria-label={resolvedAriaLabel}
+      className={cn("inline-flex", className, notificationDot && "relative")}
     >
       <img
         src={logoSrc}
@@ -44,6 +50,14 @@ export function OpenHandsLogoButton({
           logoClassName,
         )}
       />
+      {notificationDot ? (
+        <span
+          data-testid="micho-sidebar-notification-dot"
+          role="status"
+          aria-label={t(I18nKey.MICHO$UNREAD_CARE)}
+          className="absolute right-0.5 top-0.5 size-2 rounded-full bg-status-error ring-2 ring-canvas-base"
+        />
+      ) : null}
     </NavigationLink>
   );
 }

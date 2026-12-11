@@ -29,7 +29,6 @@ import {
 import type { ConversationConfigurationSection } from "../conversation-configuration-modal";
 import { usePauseConversation } from "#/hooks/mutation/use-pause-conversation";
 import { useResumeConversation } from "#/hooks/mutation/use-resume-conversation";
-import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import { useChatInputModelState } from "#/hooks/use-chat-input-model-state";
@@ -90,7 +89,6 @@ export function ChatInputActions({
   const resumeConversationMutation = useResumeConversation();
   const { conversationId } = useOptionalConversationId();
   const { data: conversation } = useActiveConversation();
-  const { backend } = useActiveBackend();
   const isArchived = useIsArchivedConversation();
   const isCloud = false;
   const modelState = useChatInputModelState();

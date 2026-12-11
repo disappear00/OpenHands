@@ -3,6 +3,8 @@ import { once } from "node:events";
 import { searchConversations, getExcerpt } from "./search.mjs";
 import { MemoryError } from "./client.mjs";
 import { DEFAULT_COMPANION_SETTINGS, normalizeCompanionSettings } from "./emotional/companion.mjs";
+import { companionSettingsValid } from "./emotional/settings.mjs";
+import { validEventTimeZone } from "./connectors/event-time.mjs";
 
 const PREFIX = "/api/agent-memory/v1";
 const MAX_BODY = 1024 * 1024;
@@ -43,11 +45,9 @@ function requireAdmin(access) {
   if (access.role !== "admin") throw new MemoryError("FORBIDDEN", 403);
 }
 
-function companionSettings(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some((key) => !["analysisEnabled", "proactiveContactEnabled", "cooldownMs", "dailyLimit", "observationTtlMs", "quietHours", "michoSourceIds"].includes(key))) throw new MemoryError("VALIDATION", 422);
-  const normalized = normalizeCompanionSettings(value);
-  if (normalized.quietHours && (!/^\d{1,2}:\d{2}$/.test(normalized.quietHours.start) || !/^\d{1,2}:\d{2}$/.test(normalized.quietHours.end))) throw new MemoryError("VALIDATION", 422);
-  return normalized;
+function companionSettings(value, previous) {
+  if (!companionSettingsValid(value, { partial: true, allowUnknown: false })) throw new MemoryError("VALIDATION", 422);
+  return normalizeCompanionSettings(value.keywordRules === undefined ? { ...value, keywordRules: previous?.keywordRules } : value);
 }
 
 function sourceSession(store, access, sourceId, sessionId) {
@@ -82,13 +82,14 @@ function checkIngest(store, access, data) {
 }
 
 function validSource(value) {
-  const fields = ["id", "agentIdentity", "connectionId", "kind", "enabled", "approvedSessions", "allowedProjects", "allowPersonal", "approvedRoots", "scopeMappings"];
+  const fields = ["id", "agentIdentity", "connectionId", "kind", "enabled", "approvedSessions", "allowedProjects", "allowPersonal", "approvedRoots", "scopeMappings", "eventTimeZone"];
   const identityFields = ["id", "name", "version", "protocolVersion"];
   if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some((name) => !fields.includes(name)) || !value.agentIdentity || Object.keys(value.agentIdentity).some((name) => !identityFields.includes(name))) throw new MemoryError("VALIDATION", 422);
   const identity = value.agentIdentity;
   const selection = value.approvedSessions;
   if (!(selection?.mode === "all" ? shape(selection, ["mode"]) : shape(selection, ["mode", "sessionIds"]) && selection.mode === "selected" && Array.isArray(selection.sessionIds) && selection.sessionIds.every(id))) throw new MemoryError("VALIDATION", 422);
   if (!(identity.version === null || typeof identity.version === "string") || !(identity.protocolVersion === null || (Number.isInteger(identity.protocolVersion) && identity.protocolVersion > 0)) || typeof identity.name !== "string" || [...identity.name].length > 128) throw new MemoryError("VALIDATION", 422);
+  if (value.eventTimeZone !== undefined && (value.kind !== "agent_server" || !validEventTimeZone(value.eventTimeZone))) throw new MemoryError("VALIDATION", 422);
   if (!value || !id(value.id) || !id(value.connectionId) || !["agent_server", "acp_relay"].includes(value.kind) || typeof value.enabled !== "boolean" || !id(value.agentIdentity?.id) || typeof value.agentIdentity.name !== "string" || !Array.isArray(value.allowedProjects) || !value.allowedProjects.every(id) || typeof value.allowPersonal !== "boolean" || !Array.isArray(value.approvedRoots) || !value.approvedRoots.every((path) => typeof path === "string") || !["all", "selected"].includes(value.approvedSessions?.mode)) throw new MemoryError("VALIDATION", 422);
   if (value.scopeMappings !== undefined) {
     if (!Array.isArray(value.scopeMappings)) throw new MemoryError("VALIDATION", 422);
@@ -163,8 +164,8 @@ export async function startMemoryServer({ store, auth, host = "127.0.0.1", port,
       }
       if (route === "/companion/settings") {
         requireAdmin(access);
-        if (req.method === "GET") return json(res, 200, store.getCompanionSettings() ?? DEFAULT_COMPANION_SETTINGS);
-        if (req.method === "PUT") return json(res, 200, store.setCompanionSettings(companionSettings(await body(req))));
+        if (req.method === "GET") return json(res, 200, normalizeCompanionSettings(store.getCompanionSettings() ?? DEFAULT_COMPANION_SETTINGS));
+        if (req.method === "PUT") return json(res, 200, store.setCompanionSettings(companionSettings(await body(req), store.getCompanionSettings())));
       }
       if (route === "/companion/session") {
         requireAdmin(access);

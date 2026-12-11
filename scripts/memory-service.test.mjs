@@ -14,6 +14,7 @@ test("startManagedMemory preserves collector launch arguments", async () => {
       port: 18002,
       agentServerUrl: "http://127.0.0.1:18000",
       agentServerKey: "session-key",
+      agentServerTimeZone: "Asia/Shanghai",
       approvedRoots: ["C:/workspace"],
       env: { OH_MEMORY_ENABLED: "true" },
     },
@@ -30,6 +31,7 @@ test("startManagedMemory preserves collector launch arguments", async () => {
   assert.equal(result.ready, true);
   assert.equal(received.agentServerUrl, "http://127.0.0.1:18000");
   assert.equal(received.agentServerKey, "session-key");
+  assert.equal(received.agentServerTimeZone, "Asia/Shanghai");
   assert.deepEqual(received.approvedRoots, ["C:/workspace"]);
 });
 

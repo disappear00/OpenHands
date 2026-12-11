@@ -138,6 +138,32 @@ test("companion settings are admin-only and observation/intents listings contain
   void source;
 });
 
+test("the admin client saves keyword and contact rules and rejects malformed settings without changing saved state", async (t) => {
+  const f = await fixture(t);
+  const { createMemoryAdminClient } = await import("../src/client.mjs");
+  const client = createMemoryAdminClient({ baseUrl: f.api.url, token: f.admin });
+  const current = await client.getCompanionSettings();
+  const saved = await client.setCompanionSettings({ ...current, cooldownMs: 900000, dailyLimit: 2, quietHours: { start: "22:00", end: "08:00" }, keywordRules: { distress: ["  overloaded  ", "overloaded"], positive: [], highIntensity: [] } });
+  assert.deepEqual(saved.keywordRules.distress, ["overloaded"]);
+  assert.equal(saved.analysisEnabled, false);
+  assert.deepEqual((await client.getCompanionSettings()).quietHours, { start: "22:00", end: "08:00" });
+  const { keywordRules, ...legacySettings } = saved;
+  const legacySave = await f.call("/companion/settings", { token: f.admin, method: "PUT", body: legacySettings });
+  assert.equal(legacySave.status, 200);
+  assert.deepEqual(legacySave.data.keywordRules, keywordRules);
+  for (const patch of [
+    { keywordRules: { distress: [""], positive: [], highIntensity: [] } },
+    { keywordRules: { distress: ["a".repeat(65)], positive: [], highIntensity: [] } },
+    { keywordRules: { distress: Array(101).fill("overloaded"), positive: [], highIntensity: [] } },
+    { quietHours: { start: "25:00", end: "08:00" } },
+    { dailyLimit: -1 },
+  ]) {
+    assert.equal((await f.call("/companion/settings", { token: f.admin, method: "PUT", body: { ...saved, ...patch } })).status, 422);
+    assert.throws(() => client.setCompanionSettings({ ...saved, ...patch }), { code: "VALIDATION" });
+  }
+  assert.deepEqual(await client.getCompanionSettings(), saved);
+});
+
 test("care feedback is admin-only and returns a conflict for stale expected status", async (t) => {
   const f = await fixture(t);
   f.store.setSource(sampleSource());

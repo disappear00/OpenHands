@@ -101,6 +101,9 @@ export function resolveMemoryLaunch(config = {}, env = process.env) {
     stateDir,
     ...(config.agentServerUrl ? { agentServerUrl: config.agentServerUrl } : {}),
     ...(config.agentServerKey ? { agentServerKey: config.agentServerKey } : {}),
+    ...(config.agentServerTimeZone
+      ? { agentServerTimeZone: config.agentServerTimeZone }
+      : {}),
     ...(config.approvedRoots
       ? { approvedRoots: [...config.approvedRoots] }
       : {}),

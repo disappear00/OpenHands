@@ -40,6 +40,17 @@ export function useMemoryCareIntents(status: CareIntent["status"] = "queued") {
     queryFn: () => getMemoryServiceClient().listCareIntents(status),
     enabled: memoryEnabled(),
     retry: false,
+    refetchInterval: status === "dispatched" ? 5_000 : false,
+    meta: { disableToast: true },
+  });
+}
+
+export function useMemoryMichoSession() {
+  return useQuery({
+    queryKey: MEMORY_QUERY_KEYS.michoSession(MEMORY_INSTANCE_ID),
+    queryFn: () => getMemoryServiceClient().getMichoSession(),
+    enabled: memoryEnabled(),
+    retry: false,
     meta: { disableToast: true },
   });
 }

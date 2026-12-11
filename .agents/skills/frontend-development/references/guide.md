@@ -106,6 +106,25 @@ listeners and portal ownership unchanged.
 
 ## Shared motion recipes
 
+### Micho proactive care presentation
+
+- `micho-read-store.ts` is the sole durable owner of read intent IDs, scoped by
+  bound conversation. The shared sidebar hook acknowledges dispatched IDs only
+  while the bound conversation is open and the document is visible. Do not seed
+  a read timestamp on first fetch: that suppresses the first care notification,
+  and creation timestamps cannot identify delayed dispatches. The legacy global
+  read-at value included automatic reads and is intentionally not migrated;
+  existing care is acknowledged once when the user next opens Micho.
+- Memory persists each new dispatch's destination and dispatch time. Legacy
+  intents without destination metadata remain compatible with the current
+  binding; new intents for a different binding must not raise this one's badge.
+- Use the memory package's `createMichoCarePrompt`/`isMichoCarePrompt` for the
+  machine envelope and legacy compatibility. The published send-message contract
+  still uses the user role to drive the agent; do not invent hidden-event fields.
+  The shared renderer and user-turn detector exclude care envelopes, retaining
+  raw events for runtime/history and rendering the actual assistant reply.
+  Normal user messages merely discussing the envelope must remain visible.
+
 `src/utils/form-control-classes.ts` uses named shell and transform recipes.
 Keep each transition's property list, timing fallback, duration fallback and
 important modifier intact; `transition-transform` includes more properties than

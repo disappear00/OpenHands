@@ -19,6 +19,15 @@ GitHub automation includes `.github/workflows/ci.yml` for `npm ci`, `npm test`, 
 
 ## Runtime Services in Dev Stacks
 
+- A locally launched Agent Server may publish offset-less event timestamps in
+  its host's wall clock. The launcher passes that known IANA zone to the managed
+  Memory companion as `--agent-server-time-zone`; it must not assume the host
+  zone for a separately managed/tunneled server. The companion stores this as
+  `SourceConfig.eventTimeZone`, keeps UTC reconciliation watermarks, and uses the
+  source clock for filters only after observing naive-clock events. Missing or
+  ambiguous timezone evidence remains unknown; initial/backfilled history still
+  must not trigger proactive care.
+
 - When the agent-canvas dev launchers (`npm run dev` / `dev:static` / the published `agent-canvas` binary) start a stack with ingress/static-server, the backend-facing server appends runtime service metadata to `/server_info` as the optional `runtime_services` field. The frontend reads that backend-provided value when creating conversations and forwards it as `AgentContext.system_message_suffix` on `POST /api/conversations`, so conversations land with a `<RUNTIME_SERVICES>` block appended to the system prompt.
 - The block lists URLs **from the agent's point of view**:
   - The Agent Server is always reachable as `http://localhost:<port>` from inside the sandbox — but that is _you_, not the automation backend.

@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { memoryFixture, sampleBatch, sampleSource } from "./helpers.mjs";
 import { analyzeEmotionWithKeywords, buildEmotionObservation, createEmotionWorker, evaluateCareIntent, normalizeCompanionSettings } from "../src/emotional/companion.mjs";
+import { openMemoryStore } from "../src/store.mjs";
+import { join } from "node:path";
 
 function userBatch(text, messageId = "user-1") {
   const batch = sampleBatch({ messageId, text });
@@ -15,6 +17,46 @@ test("keyword fallback recognizes the user's own signal but not reported speech"
   assert.deepEqual(analyzeEmotionWithKeywords({ role: "user", text: "这次失败让我很挫败" }).suggestedAction, "check_in");
   assert.equal(analyzeEmotionWithKeywords({ role: "user", text: "他说自己很焦虑" }).suggestedAction, "none");
   assert.equal(analyzeEmotionWithKeywords({ role: "assistant", text: "用户很焦虑" }), null);
+});
+
+test("the bound Micho conversation cannot feed its care prompts back into proactive analysis", async (t) => {
+  const { store } = await memoryFixture(t);
+  store.setSource(sampleSource());
+  store.setCompanionSettings({ analysisEnabled: true, proactiveContactEnabled: true });
+  store.setMichoSession({ conversationId: "session-a", profileId: "micho-profile", backendId: null, updatedAt: new Date().toISOString() });
+  store.ingest("source-a", userBatch("<quoted-user-message>我很焦虑</quoted-user-message>"));
+  assert.equal((await createEmotionWorker({ store }).processOne()).reason, "micho_conversation");
+  assert.equal(store.listEmotionObservations().length, 0);
+  assert.equal(store.listCareIntents().length, 0);
+});
+
+test("custom keyword categories replace defaults, match literal text without case sensitivity, and can be cleared", () => {
+  const keywordRules = { distress: ["Overloaded", "a.*b"], positive: ["hooray"], highIntensity: ["burning out"] };
+  const analyze = (text, rules = keywordRules) => analyzeEmotionWithKeywords({ message: { role: "user", text }, keywordRules: rules });
+  assert.equal(analyze("I am OVERLOADED and burning out").intensity, "high");
+  assert.equal(analyze("HOORAY, I finished").suggestedAction, "celebrate");
+  assert.equal(analyze("今天有点焦虑"), null);
+  assert.equal(analyze("a literal phrase b"), null);
+  assert.equal(analyze("a.*b is a literal phrase").signal, "distress");
+  assert.equal(analyze("overloaded", { distress: [], positive: [], highIntensity: [] }), null);
+});
+
+test("a running worker uses saved keyword edits for new messages and preserves them across restart", async (t) => {
+  const { store, directory, cleanup } = await memoryFixture(t);
+  store.setSource(sampleSource());
+  store.setCompanionSettings({ analysisEnabled: true, keywordRules: { distress: ["overloaded"], positive: [], highIntensity: [] } });
+  const worker = createEmotionWorker({ store });
+  store.ingest("source-a", userBatch("I feel overloaded", "custom-1"));
+  assert.equal((await worker.processOne()).status, "observed");
+  store.setCompanionSettings({ ...store.getCompanionSettings(), keywordRules: { distress: ["feeling blue"], positive: [], highIntensity: [] } });
+  store.ingest("source-a", userBatch("I feel overloaded", "custom-2"));
+  assert.equal((await worker.processOne()).status, "ignored");
+  store.close();
+  const reopened = openMemoryStore({ databasePath: join(directory, "memory.sqlite") });
+  cleanup(() => reopened.close());
+  reopened.ingest("source-a", userBatch("I am feeling blue", "custom-3"));
+  assert.equal((await createEmotionWorker({ store: reopened }).processOne()).status, "observed");
+  assert.equal(reopened.listEmotionObservations().length, 2);
 });
 
 test("observation creation ignores backfill, incomplete and assistant messages", () => {
@@ -107,4 +149,5 @@ test("normalized settings never enable analysis or contact by accident", () => {
   assert.equal(settings.analysisEnabled, false);
   assert.equal(settings.proactiveContactEnabled, false);
   assert.equal(settings.dailyLimit, 3);
+  assert.equal(analyzeEmotionWithKeywords({ message: { role: "user", text: "我有点焦虑" }, keywordRules: settings.keywordRules }).signal, "distress");
 });

@@ -37,6 +37,7 @@ import { CanvasExtensionsRuntimeProvider } from "#/components/features/canvas-ex
 import { isMacDesktopShell } from "#/utils/desktop-shell";
 import { useDesktopFullScreen } from "#/hooks/use-desktop-full-screen";
 import { cn } from "#/utils/utils";
+import { bootstrapManagedMemorySession } from "#/api/memory-service/memory-service.api";
 
 const EnvironmentSwitchOverlay = React.lazy(
   () => import("#/components/features/backends/environment-switch-overlay"),
@@ -150,6 +151,7 @@ function DocumentTitle() {
 }
 
 function MainAppContent() {
+  bootstrapManagedMemorySession(import.meta.env.VITE_MEMORY_ADMIN_TOKEN);
   const location = useLocation();
   const { data: settings } = useSettings();
   const config = useConfig();

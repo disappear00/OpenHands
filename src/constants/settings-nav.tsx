@@ -3,6 +3,7 @@ import {
   Brain,
   Container,
   FlaskConical,
+  Heart,
   Route as RouteIcon,
   Shield,
 } from "lucide-react";
@@ -10,6 +11,8 @@ import KeyIcon from "#/icons/key.svg?react";
 import MemoryIcon from "#/icons/memory_icon.svg?react";
 import CircuitIcon from "#/icons/u-circuit.svg?react";
 import RobotIcon from "#/icons/u-robot.svg?react";
+import { MICHO_SETTINGS_PATH } from "#/constants/micho";
+import { I18nKey } from "#/i18n/declaration";
 
 export interface SettingsNavItem {
   icon: React.ReactElement;
@@ -29,6 +32,12 @@ export const OSS_NAV_ITEMS: SettingsNavItem[] = [
     to: "/settings/agents",
     text: "SETTINGS$NAV_AGENT",
     subtitle: "SETTINGS$PAGE_AGENT_PROFILES_SUBLINE",
+  },
+  {
+    icon: <Heart className="size-4" strokeWidth={2} aria-hidden />,
+    to: MICHO_SETTINGS_PATH,
+    text: I18nKey.MEMORY$MICHO_TITLE,
+    subtitle: I18nKey.MEMORY$MICHO_DESCRIPTION,
   },
   {
     icon: <CircuitIcon width={16} height={16} />,

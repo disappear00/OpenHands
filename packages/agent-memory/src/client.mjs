@@ -1,3 +1,7 @@
+import { companionSettingsValid } from "./emotional/settings.mjs";
+export { DEFAULT_EMOTION_KEYWORDS } from "./emotional/settings.mjs";
+export { createMichoCarePrompt, isMichoCarePrompt } from "./emotional/care-prompt.mjs";
+
 const PREFIX = "/api/agent-memory/v1";
 const MAX_BYTES = 1024 * 1024;
 const MESSAGES = {
@@ -152,9 +156,8 @@ export function createMemoryClient(options) {
 const sourceViewValid = (value) => object(value) && object(value.config) && id(value.config.id) && identityValid(value.config.agentIdentity) && typeof value.config.enabled === "boolean" && object(value.status) && value.status.sourceId === value.config.id && ["paused", "syncing", "ready", "unavailable", "unsupported", "capture_gap", "completeness_unknown"].includes(value.status.state);
 const conversationFiltersValid = (value) => object(value) && Array.isArray(value.agents) && value.agents.every((agent) => object(agent) && id(agent.id) && string(agent.name)) && Array.isArray(value.sessions) && value.sessions.every((session) => object(session) && id(session.sourceId) && id(session.id) && string(session.title) && id(session.agentId) && (session.projectId === null || id(session.projectId))) && Array.isArray(value.projects) && value.projects.every(id);
 const empty = (value) => value === null;
-const companionSettingsValid = (value) => object(value) && typeof value.analysisEnabled === "boolean" && typeof value.proactiveContactEnabled === "boolean" && Number.isFinite(value.cooldownMs) && Number.isInteger(value.dailyLimit) && Number.isFinite(value.observationTtlMs) && (value.quietHours === null || (object(value.quietHours) && string(value.quietHours.start) && string(value.quietHours.end))) && Array.isArray(value.michoSourceIds) && value.michoSourceIds.every(id);
 const observationValid = (value) => object(value) && id(value.id) && refValid(value.ref) && ["none", "distress", "positive"].includes(value.signal) && ["low", "medium", "high", "unknown"].includes(value.intensity) && ["low", "medium", "high", "unknown"].includes(value.confidence) && ["self", "other", "quoted", "unknown"].includes(value.target) && ["none", "check_in", "celebrate"].includes(value.suggestedAction) && id(value.analyzerVersion) && ["active", "expired", "retracted"].includes(value.status) && string(value.expiresAt) && string(value.createdAt);
-const intentValid = (value) => object(value) && id(value.id) && id(value.observationId) && refValid(value.ref) && id(value.reason) && ["queued", "processing", "dispatched", "cancelled", "failed"].includes(value.status) && string(value.createdAt) && Number.isFinite(value.notBefore) && (value.feedback === undefined || ["helpful", "not_now", "incorrect", "dismissed"].includes(value.feedback));
+const intentValid = (value) => object(value) && id(value.id) && id(value.observationId) && refValid(value.ref) && id(value.reason) && ["queued", "processing", "dispatched", "cancelled", "failed"].includes(value.status) && string(value.createdAt) && Number.isFinite(value.notBefore) && (value.feedback === undefined || ["helpful", "not_now", "incorrect", "dismissed"].includes(value.feedback)) && (value.conversationId === undefined || id(value.conversationId)) && (value.dispatchedAt === undefined || (string(value.dispatchedAt) && Number.isFinite(Date.parse(value.dispatchedAt))));
 const michoSessionValid = (value) => value === null || (object(value) && id(value.conversationId) && id(value.profileId) && (value.backendId === null || id(value.backendId)) && string(value.updatedAt));
 export function createMemoryAdminClient(options) {
   const request = transport(options);

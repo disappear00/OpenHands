@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { memoryFixture, sampleBatch, sampleSource } from "./helpers.mjs";
 import { createEmotionWorker } from "../src/emotional/companion.mjs";
 import { createCareDispatcher } from "../src/emotional/dispatcher.mjs";
+import { isMichoCarePrompt } from "../src/client.mjs";
+import { openMemoryStore } from "../src/store.mjs";
+import { join } from "node:path";
 
 function userBatch(text) {
   const batch = sampleBatch({ text, messageId: "user-care" });
@@ -21,7 +24,7 @@ test("dispatcher stays inert without an explicit Micho session binding", async (
 });
 
 test("dispatcher sends one quoted user message and recovery does not duplicate a dispatched intent", async (t) => {
-  const { store } = await memoryFixture(t);
+  const { store, directory } = await memoryFixture(t);
   store.setSource(sampleSource());
   store.setCompanionSettings({ analysisEnabled: true, proactiveContactEnabled: true });
   store.ingest("source-a", userBatch("这次结果让我很挫败"));
@@ -38,10 +41,19 @@ test("dispatcher sends one quoted user message and recovery does not duplicate a
   assert.equal(calls[0][1].role, "user");
   assert.match(calls[0][1].content[0].text, /<quoted-user-message>/u);
   assert.match(calls[0][1].content[0].text, /这次结果让我很挫败/u);
+  assert.equal(isMichoCarePrompt(calls[0][1].content[0].text), true);
   assert.equal(store.listCareIntents()[0].status, "dispatched");
   assert.equal((await dispatcher.processOne()).status, "idle");
   assert.equal(calls.length, 1);
   assert.ok(observed.intent);
+  store.close();
+  const restarted = openMemoryStore({ databasePath: join(directory, "memory.sqlite") });
+  try {
+    const [intent] = restarted.listCareIntents({ status: "dispatched" });
+    assert.equal(intent.conversationId, "micho-conversation");
+    assert.equal(intent.dispatchedAt, "2026-12-11T12:01:00.000Z");
+    assert.equal((await createCareDispatcher({ store: restarted, client: { async sendEvent() { assert.fail("must not dispatch twice"); } } }).processOne()).status, "idle");
+  } finally { restarted.close(); }
 });
 
 test("dispatcher failure leaves a retryable intent and never logs the quoted text", async (t) => {
@@ -55,4 +67,56 @@ test("dispatcher failure leaves a retryable intent and never logs the quoted tex
   await assert.rejects(dispatcher.processOne(), /downstream unavailable/u);
   assert.equal(store.listCareIntents()[0].status, "queued");
   assert.equal(JSON.stringify(store.listCareIntents()).includes("秘密内容"), false);
+});
+
+test("contact settings defer already queued care and take effect without restarting the dispatcher", async (t) => {
+  const { store } = await memoryFixture(t);
+  store.setSource(sampleSource());
+  store.setCompanionSettings({ analysisEnabled: true, proactiveContactEnabled: true });
+  store.ingest("source-a", userBatch("我有点焦虑"));
+  const now = Date.parse("2026-12-11T12:00:00Z");
+  await createEmotionWorker({ store, now: () => now }).processOne();
+  store.setMichoSession({ conversationId: "micho-conversation", profileId: "micho-profile", backendId: null, updatedAt: new Date(now).toISOString() });
+  const calls = [];
+  const sendEvent = async (...args) => { calls.push(args); };
+  const dispatcher = createCareDispatcher({ store, now: () => now, client: { sendEvent } });
+  for (const patch of [
+    { proactiveContactEnabled: false },
+    { proactiveContactEnabled: true, quietHours: { start: "11:00", end: "13:00" } },
+    { quietHours: null, dailyLimit: 0 },
+  ]) {
+    store.setCompanionSettings({ ...store.getCompanionSettings(), ...patch });
+    await dispatcher.processOne();
+    assert.equal(calls.length, 0);
+    assert.equal(store.listCareIntents()[0].status, "queued");
+  }
+  store.setCompanionSettings({ ...store.getCompanionSettings(), dailyLimit: 3 });
+  assert.equal((await dispatcher.processOne()).status, "dispatched");
+  assert.equal(calls.length, 1);
+});
+
+test("edited cooldown and daily caps also constrain already queued messages", async (t) => {
+  const { store } = await memoryFixture(t);
+  const now = Date.parse("2026-12-11T12:00:00Z");
+  store.setSource(sampleSource());
+  store.setCompanionSettings({ analysisEnabled: true, proactiveContactEnabled: true, cooldownMs: 0 });
+  const worker = createEmotionWorker({ store, now: () => now });
+  for (const id of ["care-1", "care-2"]) {
+    const batch = userBatch("我有点焦虑");
+    batch.messages[0].messageId = id;
+    store.ingest("source-a", batch);
+    await worker.processOne();
+  }
+  store.setMichoSession({ conversationId: "micho-conversation", profileId: "micho-profile", backendId: null, updatedAt: new Date(now).toISOString() });
+  store.setCompanionSettings({ ...store.getCompanionSettings(), cooldownMs: 900000 });
+  const calls = [];
+  const dispatcher = createCareDispatcher({ store, now: () => now, client: { async sendEvent(...args) { calls.push(args); } } });
+  assert.equal((await dispatcher.processOne()).status, "dispatched");
+  assert.equal((await dispatcher.processOne()).status, "cooldown");
+  store.setCompanionSettings({ ...store.getCompanionSettings(), cooldownMs: 0, dailyLimit: 1 });
+  assert.equal((await dispatcher.processOne()).status, "daily_limit");
+  assert.equal(calls.length, 1);
+  store.setCompanionSettings({ ...store.getCompanionSettings(), dailyLimit: 2 });
+  assert.equal((await dispatcher.processOne()).status, "dispatched");
+  assert.equal(calls.length, 2);
 });

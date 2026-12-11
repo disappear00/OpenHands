@@ -11,8 +11,31 @@ import util from "util";
 import { ChatMessage } from "#/components/features/chat/chat-message";
 import { RowExpansionContext } from "#/components/features/chat/row-expansion-context";
 import { useMessageExpansionStore } from "#/stores/message-expansion-store";
+import { MichoConversationContext } from "#/components/features/micho/micho-conversation-context";
+import { I18nKey } from "#/i18n/declaration";
 
 describe("ChatMessage", () => {
+  it("identifies every Micho reply with its avatar, including streamed replies", () => {
+    const { rerender } = render(
+      <MichoConversationContext.Provider value>
+        <ChatMessage type="agent" message="I'm listening." isStreaming />
+        <ChatMessage type="agent" message="Take your time." />
+        <ChatMessage type="user" message="Hello." />
+      </MichoConversationContext.Provider>,
+    );
+    expect(
+      screen.getAllByRole("img", { name: I18nKey.MEMORY$MICHO_AVATAR_ALT }),
+    ).toHaveLength(2);
+    expect(screen.getAllByTestId("agent-message")[0]).toHaveTextContent(
+      "I'm listening.",
+    );
+    expect(screen.getByText("Hello.")).toBeInTheDocument();
+
+    rerender(<ChatMessage type="agent" message="A regular agent reply." />);
+    expect(
+      screen.queryByRole("img", { name: I18nKey.MEMORY$MICHO_AVATAR_ALT }),
+    ).not.toBeInTheDocument();
+  });
   it.each(["user", "agent"] as const)(
     "shows the exact timestamp from the %s message's relative label",
     async (type) => {
@@ -280,8 +303,9 @@ describe("ChatMessage", () => {
   });
 
   it("should render a component passed as a prop", () => {
+    const content = "Custom Component";
     function Component() {
-      return <div data-testid="custom-component">Custom Component</div>;
+      return <div data-testid="custom-component">{content}</div>;
     }
     render(
       <ChatMessage type="user" message="Hello, World">

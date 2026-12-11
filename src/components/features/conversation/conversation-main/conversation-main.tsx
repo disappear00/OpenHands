@@ -37,6 +37,9 @@ import { useConversationOverviewDrawerOptional } from "../conversation-overview-
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { I18nKey } from "#/i18n/declaration";
 import { hasAutomationSetupModeTag } from "#/utils/automation-draft-tags";
+import { useMichoProfile } from "#/hooks/query/use-micho-profile";
+import { MichoConversationContext } from "#/components/features/micho/micho-conversation-context";
+import michoStyles from "#/components/features/micho/micho-message.module.css";
 
 const AutomationSetupPanel = lazy(() =>
   import("#/components/features/automations/setup/automation-setup-panel").then(
@@ -96,6 +99,12 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
   const { t } = useTranslation("openhands");
   const { conversationId } = useConversationId();
   const { data: conversation } = useActiveConversation();
+  const { data: michoProfile } = useMichoProfile({
+    enabled: Boolean(conversation),
+  });
+  const isMichoConversation =
+    Boolean(michoProfile?.id) &&
+    conversation?.launched_agent_profile?.agent_profile_id === michoProfile?.id;
   const isMobile = useBreakpoint();
   const isSidebarRailHidden = useBreakpoint(SIDEBAR_RAIL_COLLAPSE_MAX_WIDTH);
   const mobileNav = useSidebarMobileNavOptional();
@@ -197,303 +206,310 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
     t(I18nKey.AUTOMATION_SETUP$TITLE);
 
   return (
-    <div
-      className={cn(
-        isMobile
-          ? "relative min-h-0 flex-1 flex flex-col"
-          : "h-full flex flex-col overflow-hidden",
-      )}
-    >
-      {isAutomationSetupMode ? (
-        <header
-          data-testid="automation-setup-topbar"
-          className={cn(
-            "flex shrink-0 border-b border-border bg-canvas-base",
-            isMobile
-              ? "flex-col"
-              : "h-10 min-h-10 items-center justify-between gap-2 px-3",
-          )}
-        >
-          <div
+    <MichoConversationContext.Provider value={isMichoConversation}>
+      <div
+        className={cn(
+          isMobile
+            ? "relative min-h-0 flex-1 flex flex-col"
+            : "h-full flex flex-col overflow-hidden",
+          isMichoConversation && michoStyles.scope,
+        )}
+      >
+        {isAutomationSetupMode ? (
+          <header
+            data-testid="automation-setup-topbar"
             className={cn(
-              "flex min-w-0 items-center gap-2",
-              isMobile && "h-10 justify-between px-3",
-              isSidebarRailHidden && "h-12",
-            )}
-          >
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              {isSidebarRailHidden ? <SidebarMobileMenuToggle /> : null}
-              <h2
-                data-testid="automation-setup-conversation-title"
-                className="min-w-0 truncate text-sm font-medium text-content"
-              >
-                {setupTitle}
-              </h2>
-            </div>
-            {isMobile ? (
-              <div
-                role="group"
-                aria-label={`${t(I18nKey.AUTOMATION_SETUP$VIEW_FORM)} / ${t(I18nKey.AUTOMATION_SETUP$VIEW_CONVERSATION)}`}
-                className="flex shrink-0 overflow-hidden rounded-lg border border-border"
-              >
-                {MOBILE_AUTOMATION_VIEW_OPTIONS.map(
-                  ({ view, labelKey, Icon }) => {
-                    const label = t(labelKey);
-                    return (
-                      <button
-                        key={view}
-                        type="button"
-                        data-testid={`automation-setup-mobile-view-${view}`}
-                        aria-label={label}
-                        aria-pressed={mobileAutomationView === view}
-                        title={label}
-                        onClick={() => setMobileAutomationView(view)}
-                        className={cn(
-                          "inline-flex size-7 items-center justify-center",
-                          mobileAutomationView === view
-                            ? "bg-tertiary text-content"
-                            : "text-muted",
-                        )}
-                      >
-                        <Icon className="size-4" aria-hidden />
-                      </button>
-                    );
-                  },
-                )}
-              </div>
-            ) : null}
-          </div>
-          <div
-            className={cn(
-              "flex min-w-0 items-center gap-1.5",
-              isMobile ? "overflow-x-auto px-3 pb-2" : "shrink-0",
-              isMobile && mobileAutomationView === "conversation" && "hidden",
+              "flex shrink-0 border-b border-border bg-canvas-base",
+              isMobile
+                ? "flex-col"
+                : "h-10 min-h-10 items-center justify-between gap-2 px-3",
             )}
           >
             <div
-              ref={setAutomationToolbarElement}
-              data-testid="automation-setup-toolbar"
-              className="flex min-w-0 shrink-0 items-center gap-1.5"
-            />
-            {!isMobile ? (
-              <ChatActionTooltip
-                tooltip={agentToggleLabel}
-                ariaLabel={agentToggleLabel}
-              >
-                <button
-                  type="button"
-                  data-testid="automation-setup-agent-toggle"
-                  aria-label={agentToggleLabel}
-                  aria-pressed={!isAutomationAgentHidden}
-                  onClick={() =>
-                    setIsAutomationAgentHidden((previous) => !previous)
-                  }
-                  className={cn(
-                    mobileTopBarIconButtonClassName,
-                    "size-7 self-center",
-                  )}
+              className={cn(
+                "flex min-w-0 items-center gap-2",
+                isMobile && "h-10 justify-between px-3",
+                isSidebarRailHidden && "h-12",
+              )}
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                {isSidebarRailHidden ? <SidebarMobileMenuToggle /> : null}
+                <h2
+                  data-testid="automation-setup-conversation-title"
+                  className="min-w-0 truncate text-sm font-medium text-content"
                 >
-                  <BlockDrawerLeftIcon className="size-5 shrink-0" />
-                </button>
-              </ChatActionTooltip>
-            ) : null}
-          </div>
-        </header>
-      ) : null}
+                  {setupTitle}
+                </h2>
+              </div>
+              {isMobile ? (
+                <div
+                  role="group"
+                  aria-label={`${t(I18nKey.AUTOMATION_SETUP$VIEW_FORM)} / ${t(I18nKey.AUTOMATION_SETUP$VIEW_CONVERSATION)}`}
+                  className="flex shrink-0 overflow-hidden rounded-lg border border-border"
+                >
+                  {MOBILE_AUTOMATION_VIEW_OPTIONS.map(
+                    ({ view, labelKey, Icon }) => {
+                      const label = t(labelKey);
+                      return (
+                        <button
+                          key={view}
+                          type="button"
+                          data-testid={`automation-setup-mobile-view-${view}`}
+                          aria-label={label}
+                          aria-pressed={mobileAutomationView === view}
+                          title={label}
+                          onClick={() => setMobileAutomationView(view)}
+                          className={cn(
+                            "inline-flex size-7 items-center justify-center",
+                            mobileAutomationView === view
+                              ? "bg-tertiary text-content"
+                              : "text-muted",
+                          )}
+                        >
+                          <Icon className="size-4" aria-hidden />
+                        </button>
+                      );
+                    },
+                  )}
+                </div>
+              ) : null}
+            </div>
+            <div
+              className={cn(
+                "flex min-w-0 items-center gap-1.5",
+                isMobile ? "overflow-x-auto px-3 pb-2" : "shrink-0",
+                isMobile && mobileAutomationView === "conversation" && "hidden",
+              )}
+            >
+              <div
+                ref={setAutomationToolbarElement}
+                data-testid="automation-setup-toolbar"
+                className="flex min-w-0 shrink-0 items-center gap-1.5"
+              />
+              {!isMobile ? (
+                <ChatActionTooltip
+                  tooltip={agentToggleLabel}
+                  ariaLabel={agentToggleLabel}
+                >
+                  <button
+                    type="button"
+                    data-testid="automation-setup-agent-toggle"
+                    aria-label={agentToggleLabel}
+                    aria-pressed={!isAutomationAgentHidden}
+                    onClick={() =>
+                      setIsAutomationAgentHidden((previous) => !previous)
+                    }
+                    className={cn(
+                      mobileTopBarIconButtonClassName,
+                      "size-7 self-center",
+                    )}
+                  >
+                    <BlockDrawerLeftIcon className="size-5 shrink-0" />
+                  </button>
+                </ChatActionTooltip>
+              ) : null}
+            </div>
+          </header>
+        ) : null}
 
-      <div
-        ref={containerRef}
-        className={cn(
-          "flex flex-1 overflow-hidden",
-          isMobile ? "flex-col" : "transition-all duration-300 ease-in-out",
-        )}
-        // transition toggled at runtime based on drag state
-        style={
-          !isMobile
-            ? { transitionProperty: isDragging ? "none" : "all" }
-            : undefined
-        }
-      >
-        {/* Chat Panel - always mounted, styled differently for mobile/desktop.
-            Owns its own header (name + status) and gets bottom padding so the
-            chat input doesn't slam the floor. */}
         <div
-          data-testid="conversation-chat-panel"
-          {...chatEdgeSwipeHandlers}
+          ref={containerRef}
           className={cn(
-            "flex flex-col bg-canvas-base overflow-hidden",
-            // The browser keeps vertical scrolling, zoom and nested horizontal
-            // scrollers; horizontal page pans (Chrome's swipe-back) would
-            // otherwise claim the edge swipe.
-            isSidebarRailHidden && "touch-pan-y touch-pinch-zoom",
-            isMobile
-              ? cn("flex-1", showMobileAutomationForm && "hidden")
-              : cn(
-                  "min-w-0",
-                  isAutomationSetupMode &&
-                    isAutomationAgentHidden &&
-                    "pointer-events-none opacity-0",
-                  !isSecondaryDrawerOpen &&
-                    "transition-panel-width duration-300 ease-in-out",
-                ),
+            "flex flex-1 overflow-hidden",
+            isMobile ? "flex-col" : "transition-all duration-300 ease-in-out",
           )}
-          // panel width computed at runtime by resize hook; transition toggled by drag state
+          // transition toggled at runtime based on drag state
           style={
             !isMobile
-              ? {
-                  width:
-                    isAutomationSetupMode && isAutomationAgentHidden
-                      ? "0%"
-                      : isRightPanelShown
-                        ? `${leftWidth}%`
-                        : "100%",
-                  transitionProperty:
-                    isDragging || isSecondaryDrawerOpen ? "none" : "width",
-                }
+              ? { transitionProperty: isDragging ? "none" : "all" }
               : undefined
           }
         >
-          {!isAutomationSetupMode ? (
-            <div
-              data-testid="chat-pane-header"
-              className={cn(
-                "flex h-10 min-h-10 shrink-0 items-center",
-                isSidebarRailHidden && "h-12 min-h-12 gap-2 pl-2.5",
-              )}
-            >
-              {isSidebarRailHidden ? <SidebarMobileMenuToggle /> : null}
-              <div className="min-w-0 flex-1" inert={!!children}>
-                <ConversationNameWithStatus />
-              </div>
-            </div>
-          ) : null}
-          <div className="flex-1 min-h-0 flex flex-col">
-            <ChatInterfaceWrapper
-              pendingContent={children}
-              isRightPanelShown={!isMobile && isRightPanelShown}
-              showGitControlBar={!isAutomationSetupMode}
-              showEmptyStateSuggestions={!isAutomationSetupMode}
-              composerDockTarget={composerDockTarget}
-              minimalComposer={isMobile && isAutomationSetupMode}
-              composerPlaceholder={
-                isAutomationSetupMode
-                  ? t(
-                      I18nKey.AUTOMATION_SETUP$CONVERSATION_COMPOSER_PLACEHOLDER,
-                    )
-                  : undefined
-              }
-              onDockedComposerSubmit={() => {
-                setIsAutomationAgentHidden(false);
-                setMobileAutomationView("conversation");
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Resize Handle - only shown on desktop when right panel is visible */}
-        {!isMobile &&
-          isRightPanelShown &&
-          !(isAutomationSetupMode && isAutomationAgentHidden) && (
-            <ResizeHandle
-              onMouseDown={handleMouseDown}
-              isDragging={isDragging}
-            />
-          )}
-
-        {isMobile && automationSetupDraft ? (
+          {/* Chat Panel - always mounted, styled differently for mobile/desktop.
+            Owns its own header (name + status) and gets bottom padding so the
+            chat input doesn't slam the floor. */}
           <div
-            data-testid="automation-setup-mobile-form"
+            data-testid="conversation-chat-panel"
+            {...chatEdgeSwipeHandlers}
             className={cn(
-              "relative flex min-h-0 flex-1 flex-col overflow-hidden",
-              !showMobileAutomationForm && "hidden",
+              "flex flex-col bg-canvas-base overflow-hidden",
+              // The browser keeps vertical scrolling, zoom and nested horizontal
+              // scrollers; horizontal page pans (Chrome's swipe-back) would
+              // otherwise claim the edge swipe.
+              isSidebarRailHidden && "touch-pan-y touch-pinch-zoom",
+              isMobile
+                ? cn("flex-1", showMobileAutomationForm && "hidden")
+                : cn(
+                    "min-w-0",
+                    isAutomationSetupMode &&
+                      isAutomationAgentHidden &&
+                      "pointer-events-none opacity-0",
+                    !isSecondaryDrawerOpen &&
+                      "transition-panel-width duration-300 ease-in-out",
+                  ),
             )}
+            // panel width computed at runtime by resize hook; transition toggled by drag state
+            style={
+              !isMobile
+                ? {
+                    width:
+                      isAutomationSetupMode && isAutomationAgentHidden
+                        ? "0%"
+                        : isRightPanelShown
+                          ? `${leftWidth}%`
+                          : "100%",
+                    transitionProperty:
+                      isDragging || isSecondaryDrawerOpen ? "none" : "width",
+                  }
+                : undefined
+            }
           >
-            <Suspense fallback={<LoadingSpinner size="small" />}>
-              <AutomationSetupPanel
-                key={conversationId}
-                draft={automationSetupDraft}
-                conversationId={conversationId}
-                conversationTags={conversation?.tags}
-                toolbarPortal={automationToolbarElement}
-                showInlineHeader={false}
-                reserveComposerSpace
-              />
-            </Suspense>
-            {showMobileAutomationForm ? (
-              <AutomationSetupDockedComposer onTarget={setComposerDockTarget} />
-            ) : null}
-          </div>
-        ) : null}
-
-        {/* Right panel: desktop side drawer. Mobile opens Files/Tools via /panel route. */}
-        {!isMobile && (
-          <div
-            data-testid="conversation-right-panel"
-            className={cn(
-              "transition-all duration-300 ease-in-out overflow-hidden",
-              getDesktopTabPanelClass(isRightPanelShown),
-            )}
-            style={{
-              width: isRightPanelShown
-                ? isAutomationSetupMode && isAutomationAgentHidden
-                  ? "100%"
-                  : `${rightWidth}%`
-                : "0%",
-              transitionProperty: isDragging ? "opacity, transform" : "all",
-            }}
-          >
-            <div className="flex h-full w-full flex-col">
+            {!isAutomationSetupMode ? (
               <div
+                data-testid="chat-pane-header"
                 className={cn(
-                  "relative flex flex-col flex-1 min-h-0 bg-surface overflow-hidden",
-                  !(isAutomationSetupMode && isAutomationAgentHidden) &&
-                    "border-l border-border",
+                  "flex h-10 min-h-10 shrink-0 items-center",
+                  isSidebarRailHidden && "h-12 min-h-12 gap-2 pl-2.5",
                 )}
               >
-                {automationSetupDraft ? (
-                  <Suspense fallback={<LoadingSpinner size="small" />}>
-                    <AutomationSetupPanel
-                      draft={automationSetupDraft}
-                      conversationId={conversationId}
-                      conversationTags={conversation?.tags}
-                      toolbarPortal={automationToolbarElement}
-                      showInlineHeader={false}
-                      reserveComposerSpace={showDockedComposer}
-                    />
-                  </Suspense>
-                ) : shouldMountTabs ? (
-                  <>
-                    <div
-                      data-testid="tabs-pane-header"
-                      className="flex shrink-0 flex-col border-b border-border"
-                    >
-                      <ConversationTabs isPanelResizing={isDragging} />
-                    </div>
-                    <div className="flex-1 min-h-0 flex flex-col">
-                      <ConversationTabContent />
-                    </div>
-                  </>
-                ) : null}
-                {showDockedComposer ? (
-                  // The setup form scrolls in a padded column with a stable
-                  // scrollbar gutter. This overlay has to be a scroll container
-                  // with the same gutter, or the composer centers in a wider
-                  // box and sits off the fields.
-                  <AutomationSetupDockedComposer
-                    onTarget={setComposerDockTarget}
-                  />
-                ) : null}
+                {isSidebarRailHidden ? <SidebarMobileMenuToggle /> : null}
+                <div className="min-w-0 flex-1" inert={!!children}>
+                  <ConversationNameWithStatus />
+                </div>
               </div>
+            ) : null}
+            <div className="flex-1 min-h-0 flex flex-col">
+              <ChatInterfaceWrapper
+                pendingContent={children}
+                isRightPanelShown={!isMobile && isRightPanelShown}
+                showGitControlBar={!isAutomationSetupMode}
+                showEmptyStateSuggestions={!isAutomationSetupMode}
+                composerDockTarget={composerDockTarget}
+                minimalComposer={isMobile && isAutomationSetupMode}
+                composerPlaceholder={
+                  isAutomationSetupMode
+                    ? t(
+                        I18nKey.AUTOMATION_SETUP$CONVERSATION_COMPOSER_PLACEHOLDER,
+                      )
+                    : isMichoConversation
+                      ? t(I18nKey.MICHO$COMPOSER_PLACEHOLDER)
+                      : undefined
+                }
+                onDockedComposerSubmit={() => {
+                  setIsAutomationAgentHidden(false);
+                  setMobileAutomationView("conversation");
+                }}
+              />
             </div>
           </div>
-        )}
-        {!children && (
-          <ConversationOverviewDrawer
-            isMobile={isMobile}
-            resizeContainerRef={containerRef}
-          />
-        )}
+
+          {/* Resize Handle - only shown on desktop when right panel is visible */}
+          {!isMobile &&
+            isRightPanelShown &&
+            !(isAutomationSetupMode && isAutomationAgentHidden) && (
+              <ResizeHandle
+                onMouseDown={handleMouseDown}
+                isDragging={isDragging}
+              />
+            )}
+
+          {isMobile && automationSetupDraft ? (
+            <div
+              data-testid="automation-setup-mobile-form"
+              className={cn(
+                "relative flex min-h-0 flex-1 flex-col overflow-hidden",
+                !showMobileAutomationForm && "hidden",
+              )}
+            >
+              <Suspense fallback={<LoadingSpinner size="small" />}>
+                <AutomationSetupPanel
+                  key={conversationId}
+                  draft={automationSetupDraft}
+                  conversationId={conversationId}
+                  conversationTags={conversation?.tags}
+                  toolbarPortal={automationToolbarElement}
+                  showInlineHeader={false}
+                  reserveComposerSpace
+                />
+              </Suspense>
+              {showMobileAutomationForm ? (
+                <AutomationSetupDockedComposer
+                  onTarget={setComposerDockTarget}
+                />
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Right panel: desktop side drawer. Mobile opens Files/Tools via /panel route. */}
+          {!isMobile && (
+            <div
+              data-testid="conversation-right-panel"
+              className={cn(
+                "transition-all duration-300 ease-in-out overflow-hidden",
+                getDesktopTabPanelClass(isRightPanelShown),
+              )}
+              style={{
+                width: isRightPanelShown
+                  ? isAutomationSetupMode && isAutomationAgentHidden
+                    ? "100%"
+                    : `${rightWidth}%`
+                  : "0%",
+                transitionProperty: isDragging ? "opacity, transform" : "all",
+              }}
+            >
+              <div className="flex h-full w-full flex-col">
+                <div
+                  className={cn(
+                    "relative flex flex-col flex-1 min-h-0 bg-surface overflow-hidden",
+                    !(isAutomationSetupMode && isAutomationAgentHidden) &&
+                      "border-l border-border",
+                  )}
+                >
+                  {automationSetupDraft ? (
+                    <Suspense fallback={<LoadingSpinner size="small" />}>
+                      <AutomationSetupPanel
+                        draft={automationSetupDraft}
+                        conversationId={conversationId}
+                        conversationTags={conversation?.tags}
+                        toolbarPortal={automationToolbarElement}
+                        showInlineHeader={false}
+                        reserveComposerSpace={showDockedComposer}
+                      />
+                    </Suspense>
+                  ) : shouldMountTabs ? (
+                    <>
+                      <div
+                        data-testid="tabs-pane-header"
+                        className="flex shrink-0 flex-col border-b border-border"
+                      >
+                        <ConversationTabs isPanelResizing={isDragging} />
+                      </div>
+                      <div className="flex-1 min-h-0 flex flex-col">
+                        <ConversationTabContent />
+                      </div>
+                    </>
+                  ) : null}
+                  {showDockedComposer ? (
+                    // The setup form scrolls in a padded column with a stable
+                    // scrollbar gutter. This overlay has to be a scroll container
+                    // with the same gutter, or the composer centers in a wider
+                    // box and sits off the fields.
+                    <AutomationSetupDockedComposer
+                      onTarget={setComposerDockTarget}
+                    />
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          )}
+          {!children && (
+            <ConversationOverviewDrawer
+              isMobile={isMobile}
+              resizeContainerRef={containerRef}
+            />
+          )}
+        </div>
       </div>
-    </div>
+    </MichoConversationContext.Provider>
   );
 }

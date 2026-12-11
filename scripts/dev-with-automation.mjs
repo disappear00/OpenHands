@@ -543,6 +543,11 @@ async function buildConfig(args, env = process.env) {
   if (memoryLaunch.enabled) {
     memoryLaunch.agentServerUrl = `http://127.0.0.1:${preferredBackendPort}`;
     memoryLaunch.agentServerKey = sessionApiKey;
+    // Only a server started here is known to use this host's local wall clock.
+    if (launchAgentServer) {
+      memoryLaunch.agentServerTimeZone =
+        Intl.DateTimeFormat().resolvedOptions().timeZone;
+    }
     memoryLaunch.approvedRoots = [safeConfig.workingDir];
     memoryLaunch.allowedOrigins = [
       `http://localhost:${preferredIngressPort}`,
@@ -2059,6 +2064,9 @@ async function main(options = {}) {
             launch.agentServerUrl,
             "--agent-server-key",
             launch.agentServerKey,
+            ...(launch.agentServerTimeZone
+              ? ["--agent-server-time-zone", launch.agentServerTimeZone]
+              : []),
             "--agent-root",
             ...(launch.approvedRoots ?? []),
             ...(launch.allowedOrigins ?? []).flatMap((origin) => [

@@ -35,6 +35,7 @@ export default [
       route("verification", "routes/verification-settings.tsx"),
       route("runtime", "routes/runtime-settings.tsx"),
       route("app", "routes/app-settings.tsx"),
+      route("micho", "routes/micho-settings.tsx"),
       route("experimental", "routes/experimental-settings.tsx"),
       route("secrets", "routes/secrets-settings.tsx"),
     ]),

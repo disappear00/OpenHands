@@ -32,6 +32,8 @@ export const MEMORY_QUERY_KEYS = {
     ] as const,
   careIntents: (instanceId: string, status?: string) =>
     [...QUERY_KEYS.AGENT_MEMORY(instanceId), "care-intents", status] as const,
+  michoSession: (instanceId: string) =>
+    [...QUERY_KEYS.AGENT_MEMORY(instanceId), "micho-session"] as const,
 } as const;
 
 export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {

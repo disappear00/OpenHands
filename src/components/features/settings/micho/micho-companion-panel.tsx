@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import type { CompanionSettings } from "@openhands/agent-memory";
 import { I18nKey } from "#/i18n/declaration";
 import {
   useMemoryCareIntents,
@@ -10,6 +9,8 @@ import { useUpdateMemoryCompanionSettings } from "#/hooks/mutation/use-memory-co
 import { useMemoryCareFeedback } from "#/hooks/mutation/use-memory-care-feedback";
 import { useMichoProfile } from "#/hooks/query/use-micho-profile";
 import { useEnsureMichoProfile } from "#/hooks/mutation/use-ensure-micho-profile";
+import { MICHO_AVATAR_PATH } from "#/constants/micho";
+import { MichoRulesForm } from "./micho-rules-form";
 
 function Toggle({
   checked,
@@ -62,7 +63,10 @@ export function MichoCompanionPanel() {
   const ensureProfile = useEnsureMichoProfile();
   const value = settings.data;
 
-  const change = (field: keyof CompanionSettings, checked: boolean) => {
+  const change = (
+    field: "analysisEnabled" | "proactiveContactEnabled",
+    checked: boolean,
+  ) => {
     if (!value) return;
     update.mutate({ ...value, [field]: checked });
   };
@@ -74,7 +78,7 @@ export function MichoCompanionPanel() {
     >
       <div className="flex flex-wrap items-start gap-4">
         <img
-          src="/branding/micho-avatar.png"
+          src={MICHO_AVATAR_PATH}
           alt={t(I18nKey.MEMORY$MICHO_AVATAR_ALT)}
           className="size-16 shrink-0 rounded-full object-cover"
         />
@@ -118,6 +122,21 @@ export function MichoCompanionPanel() {
       )}
       <p className="mt-4 text-xs text-acp-settings-muted">
         {t(I18nKey.MEMORY$MICHO_PRIVACY)}
+      </p>
+      {value && (
+        <MichoRulesForm
+          settings={value}
+          isSaving={update.isPending}
+          onSave={update.mutateAsync}
+        />
+      )}
+      {update.isError && (
+        <p role="alert" className="mt-3 text-sm text-status-error">
+          {t(I18nKey.ERROR$GENERIC)}
+        </p>
+      )}
+      <p className="mt-4 text-xs leading-5 text-acp-settings-muted">
+        {t(I18nKey.MICHO$PLANNED_CAPABILITIES)}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {profile.data ? (

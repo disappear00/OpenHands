@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { ConversationClient } from "@openhands/typescript-client/clients";
 import { createAgentServerClient } from "../src/connectors/agent-server.mjs";
 import { memoryFixture, sampleSource, readerAccess } from "./helpers.mjs";
+import { isMichoCarePrompt } from "../src/client.mjs";
 
 const message = (id, text, role = "assistant", timestamp = "2026-12-08T12:00:00Z") => ({ kind: "MessageEvent", id, source: role === "user" ? "user" : "agent", parent_id: null, timestamp, llm_message: { role, content: [{ type: "text", text }], reasoning_content: "hidden reasoning", thinking_blocks: [], tool_calls: null }, extended_content: [{ type: "text", text: "hidden extended context" }] });
 const conversation = (id, agentKind = "ACPAgent") => ({ id, execution_status: "IDLE", confirmation_policy: { kind: "NeverConfirm" }, activated_knowledge_skills: [], agent: { kind: agentKind }, workspace: { kind: "LocalWorkspace", working_dir: "/approved" }, persistence_dir: "/artificial", title: "Artificial catalog", created_at: "2026-12-08T11:00:00Z", updated_at: "2026-12-08T12:00:00Z", leaf_event_id: null });
@@ -12,9 +13,15 @@ const conversation = (id, agentKind = "ACPAgent") => ({ id, execution_status: "I
 async function fixture(t, handle) {
   const f = await memoryFixture(t);
   const requests = [];
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
-    requests.push({ path: url.pathname, params: Object.fromEntries(url.searchParams), key: req.headers["x-session-api-key"] });
+    let body;
+    if (req.method === "POST") {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    }
+    requests.push({ path: url.pathname, params: Object.fromEntries(url.searchParams), key: req.headers["x-session-api-key"], body });
     const result = handle(url);
     res.statusCode = result?.status ?? 200;
     res.setHeader("content-type", "application/json");
@@ -209,6 +216,63 @@ test("timezone-less source timestamps remain unknown rather than acquiring the c
   const f = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("session-a")], next_page_id: null } : { items: [message("a1", "text", "assistant", "2026-12-08T12:00:00")], next_page_id: null });
   const batch = await syncAgentServer({ source: f.source, client: f.client, cursor: null });
   assert.equal(batch.messages[0].sourceTime, null);
+});
+
+test("an explicitly configured source timezone enables live care without treating its initial history as new", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const { createEmotionWorker } = await import("../src/emotional/companion.mjs");
+  let later = false;
+  const f = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("session-a")], next_page_id: null } : {
+    items: later ? [message("new", "我最近很焦虑", "user", "2026-12-08T12:00:05.123456"), message("backfill", "过去很焦虑", "user", "2026-12-08T11:00:00"), message("unknown", "时间未知的焦虑", "user", "invalid")] : [message("initial", "以前很焦虑", "user", "2026-12-08T12:00:00")], next_page_id: null,
+  });
+  const source = { ...f.source, eventTimeZone: "Asia/Shanghai" };
+  f.store.setSource(source);
+  f.store.setCompanionSettings({ analysisEnabled: true, proactiveContactEnabled: true });
+  const first = await syncAgentServer({ source, client: f.client, cursor: null });
+  assert.equal(first.messages[0].sourceTime, "2026-12-08T04:00:00.000Z");
+  assert.equal(first.messages[0].ingestionMode, "initial_sync");
+  f.store.ingest(source.id, first);
+  const worker = createEmotionWorker({ store: f.store });
+  assert.equal((await worker.processOne()).status, "ignored");
+  later = true;
+  const next = await syncAgentServer({ source, client: f.client, cursor: first.nextCursor });
+  assert.equal(f.requests.filter((request) => request.path.includes("/events/")).at(-1).params.timestamp__gte, "2026-12-08T11:59:59.000");
+  assert.equal(next.messages.find((item) => item.messageId === "new").ingestionMode, "live");
+  assert.equal(next.messages.find((item) => item.messageId === "backfill").ingestionMode, "backfill");
+  assert.equal(next.messages.find((item) => item.messageId === "unknown").ingestionMode, "unknown");
+  f.store.ingest(source.id, next);
+  for (let i = 0; i < 3; i++) await worker.processOne();
+  assert.equal(f.store.listEmotionObservations().length, 1);
+  assert.equal(f.store.listCareIntents().length, 1);
+  const { createCareDispatcher } = await import("../src/emotional/dispatcher.mjs");
+  f.store.setMichoSession({ conversationId: "synthetic-micho", profileId: "synthetic-profile", backendId: null, updatedAt: new Date().toISOString() });
+  const dispatcher = createCareDispatcher({ store: f.store, client: f.client });
+  assert.equal((await dispatcher.processOne()).status, "dispatched");
+  const sent = f.requests.find((request) => request.path === "/api/conversations/synthetic-micho/events").body;
+  assert.equal(sent.role, "user");
+  assert.equal(sent.run, true);
+  assert.equal(isMichoCarePrompt(sent.content[0].text), true);
+  assert.equal(f.requests.filter((request) => request.path === "/api/conversations/synthetic-micho/events").length, 1);
+  assert.equal((await createCareDispatcher({ store: f.store, client: f.client }).processOne()).status, "idle");
+  assert.equal(f.requests.filter((request) => request.path === "/api/conversations/synthetic-micho/events").length, 1);
+});
+
+test("an explicit source zone does not change timezone-aware query semantics", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  const f = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("session-a")], next_page_id: null } : { items: [message("aware", "synthetic", "user", "2026-12-08T12:00:00Z")], next_page_id: null });
+  const source = { ...f.source, eventTimeZone: "Asia/Shanghai" };
+  const first = await syncAgentServer({ source, client: f.client, cursor: null });
+  await syncAgentServer({ source, client: f.client, cursor: first.nextCursor });
+  assert.equal(f.requests.filter((request) => request.path.includes("/events/")).at(-1).params.timestamp__gte, "2026-12-08T11:59:59.000Z");
+});
+
+test("ambiguous and nonexistent source wall-clock times stay unknown", async (t) => {
+  const { syncAgentServer } = await import("../src/connectors/agent-server.mjs");
+  for (const timestamp of ["2026-11-01T01:30:00", "2026-03-08T02:30:00"]) {
+    const f = await fixture(t, (url) => url.pathname.endsWith("/conversations/search") ? { items: [conversation("session-a")], next_page_id: null } : { items: [message("dst", "synthetic", "user", timestamp)], next_page_id: null });
+    const batch = await syncAgentServer({ source: { ...f.source, eventTimeZone: "America/New_York" }, client: f.client, cursor: null });
+    assert.equal(batch.messages[0].sourceTime, null);
+  }
 });
 
 test("separate visible content blocks retain a boundary rather than merging words", async (t) => {

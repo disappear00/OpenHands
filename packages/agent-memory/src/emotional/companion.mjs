@@ -1,25 +1,14 @@
 import { randomUUID } from "node:crypto";
-
-export const DEFAULT_COMPANION_SETTINGS = Object.freeze({
-  analysisEnabled: false,
-  proactiveContactEnabled: false,
-  cooldownMs: 60 * 60 * 1000,
-  dailyLimit: 3,
-  observationTtlMs: 24 * 60 * 60 * 1000,
-  quietHours: null,
-  michoSourceIds: [],
-});
-
-const DISTRESS_TERMS = ["难过", "崩溃", "焦虑", "压力", "挫败", "好烦", "烦死", "累死", "不想活", "失望"];
-const POSITIVE_TERMS = ["开心", "太棒", "成功了", "好喜欢", "谢谢你", "松了一口气", "释然"];
-const HIGH_INTENSITY_TERMS = ["崩溃", "烦死", "累死", "不想活"];
+import { DEFAULT_COMPANION_SETTINGS, DEFAULT_EMOTION_KEYWORDS, normalizeCompanionSettings } from "./settings.mjs";
+export { DEFAULT_COMPANION_SETTINGS, normalizeCompanionSettings } from "./settings.mjs";
 
 function text(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
 function hasAny(value, terms) {
-  return terms.some((term) => value.includes(term));
+  const normalized = value.toLowerCase();
+  return terms.some((term) => normalized.includes(term.toLowerCase()));
 }
 
 function quotedOrReported(value) {
@@ -33,37 +22,24 @@ function quotedOrReported(value) {
  * persistence.
  */
 export function analyzeEmotionWithKeywords(message) {
+  const rules = message?.keywordRules ?? DEFAULT_EMOTION_KEYWORDS;
   message = message?.message ?? message;
   const value = text(message?.text);
   if (!value || message?.role !== "user") return null;
   if (quotedOrReported(value)) return { signal: "none", suggestedAction: "none", target: "other", confidence: "low", intensity: "unknown" };
-  if (hasAny(value, DISTRESS_TERMS)) {
+  if (hasAny(value, rules.distress)) {
     return {
       signal: "distress",
       suggestedAction: "check_in",
       target: "self",
       confidence: "medium",
-      intensity: hasAny(value, HIGH_INTENSITY_TERMS) ? "high" : "medium",
+      intensity: hasAny(value, rules.highIntensity) ? "high" : "medium",
     };
   }
-  if (hasAny(value, POSITIVE_TERMS)) {
+  if (hasAny(value, rules.positive)) {
     return { signal: "positive", suggestedAction: "celebrate", target: "self", confidence: "medium", intensity: "medium" };
   }
   return null;
-}
-
-export function normalizeCompanionSettings(value) {
-  const settings = { ...DEFAULT_COMPANION_SETTINGS, ...(value ?? {}) };
-  return {
-    ...settings,
-    analysisEnabled: settings.analysisEnabled === true,
-    proactiveContactEnabled: settings.proactiveContactEnabled === true,
-    cooldownMs: Number.isFinite(settings.cooldownMs) && settings.cooldownMs >= 0 ? settings.cooldownMs : DEFAULT_COMPANION_SETTINGS.cooldownMs,
-    dailyLimit: Number.isInteger(settings.dailyLimit) && settings.dailyLimit >= 0 ? settings.dailyLimit : DEFAULT_COMPANION_SETTINGS.dailyLimit,
-    observationTtlMs: Number.isFinite(settings.observationTtlMs) && settings.observationTtlMs > 0 ? settings.observationTtlMs : DEFAULT_COMPANION_SETTINGS.observationTtlMs,
-    quietHours: settings.quietHours && typeof settings.quietHours.start === "string" && typeof settings.quietHours.end === "string" ? { start: settings.quietHours.start, end: settings.quietHours.end } : null,
-    michoSourceIds: Array.isArray(settings.michoSourceIds) ? settings.michoSourceIds.filter((id) => typeof id === "string" && id) : [],
-  };
 }
 
 function clockMinutes(value) {
@@ -74,7 +50,7 @@ function clockMinutes(value) {
   return hour < 24 && minute < 60 ? hour * 60 + minute : null;
 }
 
-function inQuietHours(now, quietHours) {
+export function inQuietHours(now, quietHours) {
   if (!quietHours) return false;
   const start = clockMinutes(quietHours.start);
   const end = clockMinutes(quietHours.end);
@@ -137,12 +113,13 @@ export function createEmotionWorker({ store, analyzer = analyzeEmotionWithKeywor
     if (!job) return { status: "idle" };
     try {
       const message = store.getMessage(job.change.ref);
-      if (!message || message.role !== "user" || message.ingestionMode !== "live" || message.completion !== "complete") {
+      const isMichoMessage = message?.sessionId === store.getMichoSession()?.conversationId;
+      if (!message || isMichoMessage || message.role !== "user" || message.ingestionMode !== "live" || message.completion !== "complete") {
         store.finishMessageChange({ consumerId, changeId: job.change.id, leaseId: job.leaseId, status: "done", now: current });
-        return { status: "ignored", reason: !message ? "message_unavailable" : "not_eligible" };
+        return { status: "ignored", reason: !message ? "message_unavailable" : isMichoMessage ? "micho_conversation" : "not_eligible" };
       }
       const evidence = { ...message, ref: job.change.ref };
-      const analysis = await analyzer({ message: evidence, ref: job.change.ref });
+      const analysis = await analyzer({ message: evidence, ref: job.change.ref, keywordRules: settings.keywordRules });
       const observation = buildEmotionObservation({ message: evidence, analysis, now: current, settings, analyzerVersion: analysis?.analyzerVersion ?? "provider-v1" });
       if (!observation) {
         store.finishMessageChange({ consumerId, changeId: job.change.id, leaseId: job.leaseId, status: "done", now: current });

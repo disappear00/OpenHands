@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import { randomUUID, randomBytes, createHmac } from "node:crypto";
 import { MemoryError } from "./client.mjs";
 import { authorizeConversation } from "./search.mjs";
+import { companionSettingsValid, normalizeCompanionSettings } from "./emotional/settings.mjs";
 
 const id = (value) => typeof value === "string" && value.length > 0;
 const parse = (row) => row ? JSON.parse(row.data) : null;
@@ -454,8 +455,9 @@ export function openMemoryStore({ databasePath }) {
     });
   }
 
-  function finishCareIntent({ consumerId, intentId, leaseId, status = "dispatched", now = Date.now(), retryAfterMs = 1000, maxAttempts = 3 } = {}) {
+  function finishCareIntent({ consumerId, intentId, leaseId, status = "dispatched", conversationId, now = Date.now(), retryAfterMs = 1000, maxAttempts = 3 } = {}) {
     if (!id(consumerId) || !id(intentId) || !id(leaseId) || !["dispatched", "cancelled", "failed"].includes(status) || !Number.isFinite(now) || !Number.isInteger(retryAfterMs) || retryAfterMs < 0 || !Number.isInteger(maxAttempts) || maxAttempts < 1) throw new MemoryError("VALIDATION");
+    if (conversationId !== undefined && (status !== "dispatched" || !id(conversationId))) throw new MemoryError("VALIDATION");
     return transaction(() => {
       const row = statement("SELECT status,attempt,data FROM care_intents WHERE id=? AND consumer_id=? AND lease_id=?").get(intentId, consumerId, leaseId);
       if (!row || row.status !== "processing") throw new MemoryError("CONFLICT");
@@ -463,6 +465,10 @@ export function openMemoryStore({ databasePath }) {
       statement("UPDATE care_intents SET status=?,consumer_id=NULL,lease_id=NULL,lease_expires_at=NULL,next_attempt_at=? WHERE id=?").run(finalStatus, finalStatus === "queued" ? now + retryAfterMs : 0, intentId);
       const intent = parse(row);
       intent.status = finalStatus;
+      if (finalStatus === "dispatched") {
+        intent.dispatchedAt = new Date(now).toISOString();
+        if (conversationId !== undefined) intent.conversationId = conversationId;
+      }
       statement("UPDATE care_intents SET data=? WHERE id=?").run(JSON.stringify(intent), intentId);
       return finalStatus;
     });
@@ -496,9 +502,10 @@ export function openMemoryStore({ databasePath }) {
   }
 
   function setCompanionSettings(value) {
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new MemoryError("VALIDATION");
-    statement("INSERT INTO companion_meta(key,value) VALUES('settings',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(value));
-    return structuredClone(value);
+    if (!companionSettingsValid(value, { partial: true, allowUnknown: false })) throw new MemoryError("VALIDATION");
+    const normalized = normalizeCompanionSettings(value.keywordRules === undefined ? { ...value, keywordRules: getCompanionSettings()?.keywordRules } : value);
+    statement("INSERT INTO companion_meta(key,value) VALUES('settings',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(normalized));
+    return structuredClone(normalized);
   }
 
   function getCompanionSettings() {
