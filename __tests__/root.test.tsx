@@ -780,7 +780,7 @@ describe("App root document links", () => {
     expect(documentLinks).toContainEqual({
       rel: "icon",
       type: "image/png",
-      href: "/branding/agent-avatar-icon.png",
+      href: "/branding/micho-mark-black.png",
     });
   });
 
@@ -795,7 +795,7 @@ describe("App root document links", () => {
     expect(documentLinks).toContainEqual({
       rel: "icon",
       type: "image/png",
-      href: "/canvas/branding/agent-avatar-icon.png",
+      href: "/canvas/branding/micho-mark-black.png",
     });
     expect(documentLinks).toContainEqual({
       rel: "manifest",

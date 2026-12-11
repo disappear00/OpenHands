@@ -36,9 +36,9 @@ export function ChatSuggestions({
               className={`micho-avatar-stage micho-avatar-stage-${agentState ?? "idle"}`}
             >
               <img
-                src="/branding/agent-avatar-square.png"
+                src="/branding/micho-mark-black.png"
                 alt={t(I18nKey.BRANDING$OPENHANDS_LOGO)}
-                className="micho-avatar micho-avatar-hero h-32 w-32 rounded-full object-cover shadow-sm"
+                className="micho-avatar micho-avatar-hero h-32 w-32 object-contain shadow-sm dark:invert"
               />
             </div>
             <span className="text-base font-semibold leading-5 text-contrast">

@@ -145,7 +145,7 @@ export function SidebarRailBody({
             <OpenHandsLogoButton
               logoSrc={
                 collapsed
-                  ? "/branding/agent-avatar-square.png"
+                  ? "/branding/micho-mark-black.png"
                   : "/branding/micho-sidebar-banner.png"
               }
               logoWidth={collapsed ? 34 : SIDEBAR_LOGO_WIDTH}

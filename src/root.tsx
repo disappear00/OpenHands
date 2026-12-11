@@ -265,7 +265,7 @@ export const links: LinksFunction = () => [
   {
     rel: "icon",
     type: "image/png",
-    href: buildAgentCanvasPath("/branding/agent-avatar-icon.png"),
+    href: buildAgentCanvasPath("/branding/micho-mark-black.png"),
   },
   {
     rel: "manifest",

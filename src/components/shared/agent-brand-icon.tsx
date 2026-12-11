@@ -39,11 +39,11 @@ export function AgentBrandIcon({
   if (kind === "openhands") {
     return (
       <img
-        src="/branding/agent-avatar-icon.png"
+        src="/branding/micho-mark-black.png"
         alt=""
         width={size}
         height={size}
-        className={cn("shrink-0 rounded-full object-cover", className)}
+        className={cn("shrink-0 object-contain dark:invert", className)}
         data-testid={testId ?? "agent-brand-icon-openhands"}
         aria-hidden
       />

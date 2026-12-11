@@ -18,13 +18,14 @@ export type OpenHandsLogoButtonProps = {
 export function OpenHandsLogoButton({
   className,
   logoClassName,
-  logoSrc = "/branding/agent-avatar-square.png",
+  logoSrc = "/branding/micho-mark-black.png",
   logoWidth = DEFAULT_LOGO_WIDTH,
   logoHeight = DEFAULT_LOGO_HEIGHT,
 }: OpenHandsLogoButtonProps = {}) {
   const { t } = useTranslation("openhands");
 
   const ariaLabel = t(I18nKey.BRANDING$OPENHANDS_LOGO);
+  const isMichoMark = logoSrc === "/branding/micho-mark-black.png";
 
   return (
     <NavigationLink
@@ -38,7 +39,8 @@ export function OpenHandsLogoButton({
         width={logoWidth}
         height={logoHeight}
         className={cn(
-          "micho-avatar shrink-0 rounded-full object-cover",
+          "micho-avatar shrink-0 object-contain",
+          isMichoMark && "dark:invert",
           logoClassName,
         )}
       />
