@@ -149,9 +149,13 @@ export function LocalAcpAgentsPanel() {
 
   const handleOpenTerminal = async (agent: LocalAcpAgentStatus) => {
     try {
-      await getManagedAgentBridge()?.openManagedAgentTerminal?.(
-        agent.providerKey,
-      );
+      const bridge = getManagedAgentBridge();
+      if (!bridge?.openManagedAgentTerminal) {
+        throw new Error(
+          "Desktop terminal bridge is unavailable; restart Micho.",
+        );
+      }
+      await bridge.openManagedAgentTerminal(agent.providerKey);
     } catch (error) {
       displayErrorToast(error instanceof Error ? error.message : null);
     }
@@ -208,13 +212,13 @@ export function LocalAcpAgentsPanel() {
               <div
                 key={agent.providerKey}
                 data-testid={`local-acp-agent-${agent.providerKey}`}
-                className="flex items-center justify-between gap-3 rounded-md border border-border-input bg-canvas-base px-3 py-2"
+                className="flex flex-col items-start gap-3 rounded-md border border-border-input bg-canvas-base px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="font-medium text-contrast">{agent.name}</div>
                   <div
                     className={cn(
-                      "flex items-center gap-1 text-xs",
+                      "flex items-center gap-1 text-xs break-words",
                       available ? "text-feedback-success" : "text-muted",
                     )}
                   >
@@ -226,7 +230,7 @@ export function LocalAcpAgentsPanel() {
                       : statusText}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
                   <BrandButton
                     type="button"
                     variant="secondary"
