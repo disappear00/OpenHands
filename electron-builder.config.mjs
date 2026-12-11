@@ -85,7 +85,14 @@ const isUniversal = ELECTRON_ARCH === "universal";
 // service in the installed app with ERR_MODULE_NOT_FOUND (invisible under
 // Finder, where stdout goes to /dev/null) and the splash times out waiting
 // for port 8000.
-const RUNTIME_PACKAGES = ["sirv", "httpxy", "@openhands/extensions"];
+const RUNTIME_PACKAGES = [
+  "sirv",
+  "httpxy",
+  "@openhands/extensions",
+  "@agentclientprotocol/sdk",
+  "@modelcontextprotocol/sdk",
+  "@openhands/typescript-client",
+];
 
 const repoRoot = dirname(fileURLToPath(import.meta.url));
 
@@ -377,6 +384,10 @@ const config = {
     // canvas_ui_tool at runtime. The path is computed as ../tools relative to
     // scripts/dev-safe.mjs, which resolves correctly in both dev and packaged mode.
     { from: "../tools", to: "tools" },
+    // Agent Memory is a runtime child process in packaged desktop builds.
+    // Keep the source outside the Electron app root in development, but copy
+    // it to this stable path so the packaged launcher can resolve it.
+    { from: "../packages/agent-memory/src", to: "agent-memory/src" },
   ],
 
   // Bundled prerequisites — placed in <Resources>/ so Electron can put

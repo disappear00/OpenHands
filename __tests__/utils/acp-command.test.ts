@@ -93,6 +93,18 @@ describe("parseCommand", () => {
     expect(parseCommand('foo\\"bar')).toEqual(['foo"bar']);
   });
 
+  it("preserves unquoted Windows executable paths", () => {
+    expect(
+      parseCommand(
+        "C:\\Users\\HP\\.openhands\\agent-canvas\\agents\\hermes\\.venv\\Scripts\\python.exe -m acp_adapter",
+      ),
+    ).toEqual([
+      "C:\\Users\\HP\\.openhands\\agent-canvas\\agents\\hermes\\.venv\\Scripts\\python.exe",
+      "-m",
+      "acp_adapter",
+    ]);
+  });
+
   it('honors ``\\\\`` and ``\\"`` inside double-quoted segments', () => {
     expect(parseCommand('bash -c "echo \\"hi\\""')).toEqual([
       "bash",
@@ -159,6 +171,14 @@ describe("formatCommand", () => {
     expect(formatCommand(["bash", "-c", "echo hello world"])).toBe(
       "bash -c 'echo hello world'",
     );
+  });
+
+  it("keeps a Windows executable path as one argv token", () => {
+    const command = "D:\\Program Files\\nodejs\\node.exe";
+    const rendered = formatCommand([command]);
+
+    expect(parseCommand(rendered)).toEqual([command]);
+    expect(rendered).toContain("Program Files");
   });
 
   it("round-trips arbitrary argv arrays through parseCommand", () => {

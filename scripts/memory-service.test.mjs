@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { startManagedMemory } from "./memory-service.mjs";
 
 test("startManagedMemory preserves collector launch arguments", async () => {
@@ -77,4 +80,22 @@ test("resolveMemoryLaunch preserves managed local origins", async () => {
     "http://localhost:8000",
     "http://127.0.0.1:8000",
   ]);
+});
+
+test("resolveMemoryLaunch finds the packaged companion path", async () => {
+  const rootDir = mkdtempSync(join(tmpdir(), "memory-launch-"));
+  try {
+    const entryPath = join(rootDir, "agent-memory", "src", "main.mjs");
+    mkdirSync(join(rootDir, "agent-memory", "src"), { recursive: true });
+    writeFileSync(entryPath, "");
+
+    const launch = (await import("./memory-service.mjs")).resolveMemoryLaunch(
+      { rootDir },
+      { OH_MEMORY_ENABLED: "true" },
+    );
+
+    assert.equal(launch.entryPath, entryPath);
+  } finally {
+    rmSync(rootDir, { recursive: true, force: true });
+  }
 });

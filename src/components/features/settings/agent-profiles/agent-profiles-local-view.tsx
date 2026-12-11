@@ -47,6 +47,7 @@ import {
   sharedDefaultProfileFields,
 } from "#/hooks/mutation/sync-agent-profiles";
 import type { Settings } from "#/types/settings";
+import { LocalAcpAgentsPanel } from "./local-acp-agents-panel";
 
 type ViewMode = "list" | "create" | "edit";
 
@@ -383,6 +384,7 @@ export function AgentProfilesLocalView() {
   if (viewMode === "list") {
     return (
       <div className="flex flex-col gap-4">
+        <LocalAcpAgentsPanel />
         <AgentProfilesManager
           onAddProfile={handleAddProfile}
           onEditProfile={handleEditProfile}

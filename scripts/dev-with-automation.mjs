@@ -103,6 +103,9 @@ import { resolveMemoryLaunch, startManagedMemory } from "./memory-service.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(__dirname, "..");
+const agentMemoryRoot = existsSync(join(projectRoot, "agent-memory"))
+  ? join(projectRoot, "agent-memory")
+  : join(projectRoot, "packages", "agent-memory");
 
 // ── Centralized config (single source of truth for versions, ports, etc.) ───
 const SHARED_DEFAULTS = JSON.parse(
@@ -1593,9 +1596,7 @@ function buildViteFrontendEnv(config) {
     viteEnv.VITE_MEMORY_MCP_COMMAND =
       process.env.OH_CANVAS_NODE_EXECUTABLE || process.execPath;
     viteEnv.VITE_MEMORY_MCP_ENTRY = join(
-      projectRoot,
-      "packages",
-      "agent-memory",
+      agentMemoryRoot,
       "src",
       "mcp",
       "main.mjs",

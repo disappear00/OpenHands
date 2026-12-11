@@ -45,6 +45,7 @@ changing a provider happens upstream in the SDK, not here.
 | **Gemini CLI**  | `npx -y @google/gemini-cli --acp`                                          |
 | **Pi**          | `npx -y --package=pi-acp --package=@earendil-works/pi-coding-agent pi-acp` |
 | **OpenCode**    | `npx -y opencode-ai acp`                                                   |
+| **Hermes Agent** | `hermes acp`                                                             |
 
 Pi and OpenCode are offered on **local** backends only (your machine or a
 self-hosted Agent Server, including Docker); OpenHands Cloud runs only Claude
@@ -117,6 +118,23 @@ under a login — for Gemini it rides the ACP `gateway` param. It's an advanced
 override, not needed for normal use.
 
 ## Onboarding an ACP agent
+
+### Local Agent discovery and installation
+
+On a local Agent Server, Settings → Agent profiles now scans the Agent Server
+host for the supported OpenCode, Pi, and Hermes ACP launchers. The scan is performed by
+fixed, read-only commands through the typed `BashClient`; the browser never
+executes commands on the user's machine directly. If a launcher is missing,
+the panel offers a fixed-version `npx --prefer-offline` installation. After a
+successful installation, Canvas creates the corresponding ACP Agent Profile
+(`opencode`, `pi`, or a custom Hermes profile) so it is ready to select from
+the agent picker. Hermes is installed through `uvx` with its ACP extra because
+it is a Python agent rather than an npm CLI.
+
+The install action runs where the selected Agent Server runs. A remote Canvas
+therefore installs on the remote Agent Server host, while the local Web and
+Electron modes install on the user's own machine. Pi credentials and OpenCode
+login/API-key setup remain separate from installation.
 
 First-time users get a four-step onboarding modal. To onboard an ACP agent:
 

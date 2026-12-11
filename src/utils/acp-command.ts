@@ -123,6 +123,15 @@ export function parseCommand(value: string): string[] {
     }
 
     if (ch === "\\" && i + 1 < value.length) {
+      // A Windows drive-qualified path is an argv token, not a shell escape
+      // sequence. Agent Profiles persist absolute executable paths for managed
+      // ACP installs (for example `C:\\...\\hermes.exe`). Preserve its
+      // separators so Windows `CreateProcess` receives the real path.
+      if (/^[A-Za-z]:/.test(current)) {
+        current += ch;
+        i += 1;
+        continue;
+      }
       // Unquoted backslash escapes the next character (whitespace,
       // quote, glob char, anything). Useful for typing literal spaces
       // in a path or escaping a literal quote.

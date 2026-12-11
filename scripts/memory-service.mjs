@@ -73,6 +73,9 @@ export function resolveMemoryLaunch(config = {}, env = process.env) {
       config.stateDir ??
       join(rootDir, ".openhands-memory"),
   );
+  // The packaged desktop app copies the companion under `agent-memory/`,
+  // while the source checkout keeps it under `packages/agent-memory/`.
+  const packagedEntry = join(rootDir, "agent-memory", "src", "main.mjs");
   const workspaceEntry = join(
     rootDir,
     "packages",
@@ -83,7 +86,11 @@ export function resolveMemoryLaunch(config = {}, env = process.env) {
   const entryPath =
     env.OH_MEMORY_ENTRY ??
     config.entryPath ??
-    (existsSync(workspaceEntry) ? workspaceEntry : null);
+    (existsSync(packagedEntry)
+      ? packagedEntry
+      : existsSync(workspaceEntry)
+        ? workspaceEntry
+        : null);
   if (enabled && (!entryPath || !isAbsolute(entryPath)))
     throw new Error("Enabled memory service requires an absolute entryPath");
   return {
