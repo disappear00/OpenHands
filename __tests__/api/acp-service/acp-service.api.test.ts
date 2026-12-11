@@ -200,3 +200,38 @@ describe("AcpService.discoverModels", () => {
     });
   });
 });
+
+describe("AcpService.scanLocalAgents", () => {
+  it("uses the absolute global OpenCode shim for imported profiles", async () => {
+    executeCommand.mockImplementation(async (command: string) => {
+      if (command === "opencode --version") {
+        return bashOutput({ stdout: "2.4.5\n" });
+      }
+      if (command.includes("where.exe")) {
+        return bashOutput({
+          stdout: JSON.stringify({
+            command: "cmd.exe",
+            args: ["/d", "/s", "/c", '"D:\\NODEJS\\opencode.cmd" acp'],
+          }),
+        });
+      }
+      if (command.includes("agents")) {
+        return bashOutput({ exit_code: 1 });
+      }
+      return bashOutput({ exit_code: 1 });
+    });
+
+    const agents = await AcpService.scanLocalAgents();
+    const opencode = agents.find((agent) => agent.providerKey === "opencode");
+
+    expect(opencode).toMatchObject({
+      installed: true,
+      managed: false,
+      command: "cmd.exe",
+      args: ["/d", "/s", "/c", '"D:\\NODEJS\\opencode.cmd" acp'],
+    });
+    expect(
+      executeCommand.mock.calls.map(([command]) => command),
+    ).toContainEqual(expect.stringContaining("where.exe"));
+  });
+});

@@ -100,7 +100,13 @@ function globalProfileProbeCommand(
   providerKey: LocalAcpAgentStatus["providerKey"],
 ): string {
   const scripts: Record<LocalAcpAgentStatus["providerKey"], string> = {
-    opencode: `console.log(JSON.stringify({command:'opencode',args:['acp']}))`,
+    // The Agent Server later launches this argv directly with
+    // ``create_subprocess_exec``.  Returning the shell alias ``opencode`` is
+    // unsafe here: the server process may have a different PATH from the
+    // interactive terminal that performed discovery. Resolve the global
+    // installation to an absolute Windows entry point and use cmd.exe for
+    // .cmd shims, which CreateProcess cannot execute directly.
+    opencode: `const cp=require('child_process');const lookup=process.platform==='win32'?'where.exe':'which';const r=cp.spawnSync(lookup,['opencode'],{encoding:'utf8'});if(r.status!==0)process.exit(1);const candidates=(r.stdout||'').split(/\\r?\\n/).map(v=>v.trim()).filter(Boolean);const executable=candidates.find(v=>/\\.(cmd|exe)$/i.test(v))||candidates[0];if(!executable)process.exit(1);if(process.platform==='win32'&&/\\.(cmd|bat)$/i.test(executable)){const escaped=executable.replace(/"/g,'""');console.log(JSON.stringify({command:process.env.ComSpec||'cmd.exe',args:['/d','/s','/c','"'+escaped+'" acp']}))}else{console.log(JSON.stringify({command:executable,args:['acp']}))}`,
     pi: `const path=require('path'),fs=require('fs'),node=process.execPath,npx=path.join(path.dirname(node),'node_modules','npm','bin','npx-cli.js');if(!fs.existsSync(npx))process.exit(1);console.log(JSON.stringify({command:node,args:[npx,'-y','--prefer-offline','--package=pi-acp@0.0.33','--package=@earendil-works/pi-coding-agent@0.83.0','pi-acp']}))`,
     hermes: `console.log(JSON.stringify({command:'hermes',args:['acp']}))`,
   };
