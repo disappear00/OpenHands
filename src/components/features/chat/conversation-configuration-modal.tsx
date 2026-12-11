@@ -408,9 +408,8 @@ export function ConversationConfigurationModal({
   onClose,
 }: ConversationConfigurationModalProps) {
   const { t } = useTranslation("openhands");
-  const { backend, orgId } = useActiveBackend();
-  const supportsConnections =
-    backend.kind === "local" || (false && !!orgId);
+  const { backend } = useActiveBackend();
+  const supportsConnections = backend.kind === "local";
   const { data: settings } = useSettings();
   const { data: agentSchema } = useAgentSettingsSchema(
     settings?.agent_settings_schema,
@@ -736,13 +735,6 @@ export function ConversationConfigurationModal({
   const attachSelected = async (refs: string[]) => {
     const mcpConfig = settings?.mcp_config as MCPConfig | undefined;
     for (const ref of refs) {
-      if (false) {
-        if (!(await applyMcpServers({}, [ref], { mcpServerNames: [ref] }))) {
-          break;
-        }
-        continue;
-      }
-
       const mcpServers = selectConversationMcpServers(mcpConfig, [ref]);
       if (Object.keys(mcpServers).length === 0) {
         setResult({ type: "error" });
