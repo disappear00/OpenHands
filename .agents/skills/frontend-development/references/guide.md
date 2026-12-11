@@ -124,6 +124,18 @@ listeners and portal ownership unchanged.
   The shared renderer and user-turn detector exclude care envelopes, retaining
   raw events for runtime/history and rendering the actual assistant reply.
   Normal user messages merely discussing the envelope must remain visible.
+- Micho's editable persona and system supplement live only in its Agent Profile,
+  not Memory settings or localStorage. Read full profile details before showing
+  the editor; failed reads must not fall back to defaults. Keep drafts through
+  background refreshes and failed saves. Restore-default only edits the draft.
+  Re-read the profile and merge only these two fields before whole-profile save,
+  preserving model/tools/refs and rejecting a changed profile identity or backend.
+  Saving neither activates the profile nor changes permissions or binding; the
+  published API applies profile changes to newly created conversations, not an
+  existing conversation's agent. Local-only editing must not target a Cloud
+  selection or another backend. Care-task version 2 follows the current agent's
+  persona without adding a fixed gentle/restrained style; keep version 1 and
+  unmarked legacy prompt recognition for already-persisted history.
 
 `src/utils/form-control-classes.ts` uses named shell and transform recipes.
 Keep each transition's property list, timing fallback, duration fallback and

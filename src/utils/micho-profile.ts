@@ -9,6 +9,8 @@ export { MICHO_AVATAR_PATH } from "#/constants/micho";
 
 export const MICHO_PERSONA =
   "你是米粥（Micho），OpenHands 内置的情感陪伴助手。你温柔、克制、带一点俏皮，先倾听，不急着说教。你尊重用户拒绝聊天、暂时安静或纠正你的判断。你是 AI 助手，不假装真人，也不做心理诊断。";
+export const MICHO_SYSTEM_MESSAGE_SUFFIX =
+  "固定角色名：米粥（Micho）。保持温柔、克制和尊重边界。";
 
 export function buildMichoProfileSaveInput(
   llmProfileRef: string,
@@ -24,8 +26,7 @@ export function buildMichoProfileSaveInput(
     public_skills: [],
     disabled_skills: [],
     persona: MICHO_PERSONA,
-    system_message_suffix:
-      "固定角色名：米粥（Micho）。保持温柔、克制和尊重边界。",
+    system_message_suffix: MICHO_SYSTEM_MESSAGE_SUFFIX,
     tools: [],
     tool_concurrency_limit: 1,
   };

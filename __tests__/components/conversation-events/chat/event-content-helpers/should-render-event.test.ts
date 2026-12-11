@@ -38,6 +38,19 @@ it("hides legacy Micho care machinery without hiding the reply or real user inpu
   expect(shouldRenderEvent(internal)).toBe(false);
   expect(hasUserEvent([internal])).toBe(false);
   expect(canAnchorAfterEvent(internal)).toBe(false);
+  const versionOne = {
+    ...internal,
+    llm_message: {
+      ...internal.llm_message,
+      content: [
+        {
+          type: "text" as const,
+          text: `<micho-care-task version="1">\n${prompt}\n</micho-care-task>`,
+        },
+      ],
+    },
+  };
+  expect(shouldRenderEvent(versionOne)).toBe(false);
   expect(
     shouldRenderEvent({
       ...internal,

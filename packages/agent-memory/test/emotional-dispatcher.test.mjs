@@ -42,6 +42,7 @@ test("dispatcher sends one quoted user message and recovery does not duplicate a
   assert.match(calls[0][1].content[0].text, /<quoted-user-message>/u);
   assert.match(calls[0][1].content[0].text, /这次结果让我很挫败/u);
   assert.equal(isMichoCarePrompt(calls[0][1].content[0].text), true);
+  assert.doesNotMatch(calls[0][1].content[0].text, /温柔|克制/u);
   assert.equal(store.listCareIntents()[0].status, "dispatched");
   assert.equal((await dispatcher.processOne()).status, "idle");
   assert.equal(calls.length, 1);

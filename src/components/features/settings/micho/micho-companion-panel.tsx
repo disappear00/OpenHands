@@ -11,6 +11,8 @@ import { useMichoProfile } from "#/hooks/query/use-micho-profile";
 import { useEnsureMichoProfile } from "#/hooks/mutation/use-ensure-micho-profile";
 import { MICHO_AVATAR_PATH } from "#/constants/micho";
 import { MichoRulesForm } from "./micho-rules-form";
+import { MichoPersonaSettings } from "./micho-persona-settings";
+import { useActiveBackend } from "#/contexts/active-backend-context";
 
 function Toggle({
   checked,
@@ -59,7 +61,8 @@ export function MichoCompanionPanel() {
   const intents = useMemoryCareIntents();
   const update = useUpdateMemoryCompanionSettings();
   const feedback = useMemoryCareFeedback();
-  const profile = useMichoProfile();
+  const { backend } = useActiveBackend();
+  const profile = useMichoProfile({ enabled: backend.kind === "local" });
   const ensureProfile = useEnsureMichoProfile();
   const value = settings.data;
 
@@ -123,6 +126,12 @@ export function MichoCompanionPanel() {
       <p className="mt-4 text-xs text-acp-settings-muted">
         {t(I18nKey.MEMORY$MICHO_PRIVACY)}
       </p>
+      {(profile.data?.id || backend.kind !== "local") && (
+        <MichoPersonaSettings
+          key={backend.id}
+          profileId={profile.data?.id ?? undefined}
+        />
+      )}
       {value && (
         <MichoRulesForm
           settings={value}
@@ -147,7 +156,7 @@ export function MichoCompanionPanel() {
           <button
             type="button"
             className="rounded-md border border-border-input px-3 py-2 text-sm hover:bg-tertiary"
-            disabled={ensureProfile.isPending}
+            disabled={ensureProfile.isPending || backend.kind !== "local"}
             onClick={() => ensureProfile.mutate()}
           >
             {t(I18nKey.MEMORY$MICHO_PROFILE_SETUP)}

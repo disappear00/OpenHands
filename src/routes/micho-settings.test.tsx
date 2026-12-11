@@ -2,7 +2,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import type {
+  AgentProfile,
+  AgentProfileSaveInput,
+} from "@openhands/typescript-client";
+import { MICHO_PERSONA } from "#/utils/micho-profile";
 import type { CompanionSettings } from "@openhands/agent-memory";
 import { server } from "#/mocks/node";
 import {
@@ -11,10 +16,13 @@ import {
 } from "#/api/memory-service/memory-service.api";
 import { I18nKey } from "#/i18n/declaration";
 import MichoSettings from "./micho-settings";
-
-vi.mock("#/api/agent-profiles-service/agent-profiles-service.api", () => ({
-  default: { listProfiles: async () => ({ profiles: [] }) },
-}));
+import { ActiveBackendProvider } from "#/contexts/active-backend-context";
+import {
+  getActiveSelection,
+  getRegisteredBackends,
+  setActiveSelection,
+  setRegisteredBackends,
+} from "#/api/backend-registry/active-store";
 
 function renderSettings() {
   return render(
@@ -29,6 +37,11 @@ function renderSettings() {
 }
 
 function installMemoryFixture() {
+  server.use(
+    http.get("*/api/agent-profiles", () =>
+      HttpResponse.json({ profiles: [], active_agent_profile_id: null }),
+    ),
+  );
   sessionStorage.setItem(MEMORY_ADMIN_TOKEN_KEY, "synthetic-admin-token");
   let settings: CompanionSettings = {
     analysisEnabled: false,
@@ -64,8 +77,254 @@ function installMemoryFixture() {
   return { writes };
 }
 
+function installPersonaFixture() {
+  const memory = installMemoryFixture();
+  let profile = {
+    id: "synthetic-micho",
+    name: "micho",
+    revision: 1,
+    schema_version: 1,
+    agent_kind: "openhands",
+    agent: "CodeActAgent",
+    llm_profile_ref: "existing-llm",
+    persona: "Existing custom persona",
+    system_message_suffix: "Existing suffix",
+    tools: [],
+    mcp_server_refs: ["existing-mcp"],
+    secret_refs: [],
+    integration_refs: [],
+    public_skills: [],
+    disabled_skills: ["existing-skill"],
+    tool_concurrency_limit: 2,
+    condenser: null,
+    verification: {
+      critic_enabled: false,
+      critic_mode: "off",
+      enable_iterative_refinement: false,
+      critic_threshold: 0.5,
+      max_refinement_iterations: 3,
+      critic_server_url: null,
+      critic_model_name: null,
+    },
+  } as AgentProfile;
+  let failRead = false;
+  let failSave = false;
+  let reads = 0;
+  const saves: AgentProfileSaveInput[] = [];
+  server.use(
+    http.get("*/api/agent-profiles", () =>
+      HttpResponse.json({
+        profiles: [
+          {
+            id: profile.id,
+            name: profile.name,
+            agent_kind: profile.agent_kind,
+            revision: profile.revision,
+            llm_profile_ref: "existing-llm",
+            mcp_server_refs: ["existing-mcp"],
+          },
+        ],
+        active_agent_profile_id: "unrelated-active-profile",
+      }),
+    ),
+    http.get("*/api/agent-profiles/micho", () => {
+      reads += 1;
+      return failRead
+        ? HttpResponse.json({}, { status: 503 })
+        : HttpResponse.json({ profile });
+    }),
+    http.post("*/api/agent-profiles/micho", async ({ request }) => {
+      const input = (await request.json()) as AgentProfileSaveInput;
+      saves.push(input);
+      if (failSave) return HttpResponse.json({}, { status: 503 });
+      profile = {
+        ...input,
+        id: profile.id,
+        name: profile.name,
+        revision: profile.revision + 1,
+        schema_version: 1,
+      } as AgentProfile;
+      return HttpResponse.json({
+        id: profile.id,
+        name: profile.name,
+        revision: profile.revision,
+        message: "saved",
+      });
+    }),
+  );
+  return {
+    ...memory,
+    saves,
+    setFailRead: (value: boolean) => {
+      failRead = value;
+    },
+    setFailSave: (value: boolean) => {
+      failSave = value;
+    },
+    changeModel: () => {
+      profile = {
+        ...profile,
+        llm_profile_ref: "externally-updated-llm",
+      } as AgentProfile;
+    },
+    replaceProfile: () => {
+      profile = { ...profile, id: "replacement-micho" };
+    },
+    get reads() {
+      return reads;
+    },
+  };
+}
+
 describe("Micho settings page", () => {
   afterEach(() => sessionStorage.removeItem(MEMORY_ADMIN_TOKEN_KEY));
+
+  it("edits the stored persona without changing permissions or other profile configuration", async () => {
+    const f = installPersonaFixture();
+    const { unmount } = renderSettings();
+    const persona = await screen.findByRole("textbox", {
+      name: "MICHO$PERSONA_PROMPT",
+    });
+    const suffix = screen.getByRole("textbox", {
+      name: "MICHO$PERSONA_SUFFIX",
+    });
+    expect(persona).toHaveValue("Existing custom persona");
+    fireEvent.change(persona, { target: { value: "Be playful and concise." } });
+    fireEvent.change(suffix, { target: { value: "Prefer short replies." } });
+    f.changeModel();
+    await userEvent.click(
+      screen.getByRole("button", { name: "MICHO$SAVE_PERSONA" }),
+    );
+    await screen.findByText("MICHO$PERSONA_SAVED");
+    expect(f.saves).toHaveLength(1);
+    expect(f.saves[0]).toMatchObject({
+      persona: "Be playful and concise.",
+      system_message_suffix: "Prefer short replies.",
+      llm_profile_ref: "externally-updated-llm",
+      tools: [],
+      mcp_server_refs: ["existing-mcp"],
+      disabled_skills: ["existing-skill"],
+      tool_concurrency_limit: 2,
+    });
+    expect(f.saves[0]).not.toHaveProperty("id");
+    expect(f.saves[0]).not.toHaveProperty("revision");
+    expect(f.writes).toHaveLength(0);
+    unmount();
+    renderSettings();
+    expect(
+      await screen.findByRole("textbox", { name: "MICHO$PERSONA_PROMPT" }),
+    ).toHaveValue("Be playful and concise.");
+  });
+
+  it("retains failed persona edits, rejects blank personas, and resets only after explicit save", async () => {
+    const f = installPersonaFixture();
+    renderSettings();
+    const persona = await screen.findByRole("textbox", {
+      name: "MICHO$PERSONA_PROMPT",
+    });
+    fireEvent.change(persona, { target: { value: " " } });
+    expect(
+      screen.getByRole("button", { name: "MICHO$SAVE_PERSONA" }),
+    ).toBeDisabled();
+    fireEvent.change(persona, { target: { value: "A custom draft" } });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: I18nKey.MICHO$PERSONA_SUFFIX }),
+      { target: { value: "" } },
+    );
+    f.setFailSave(true);
+    await userEvent.click(
+      screen.getByRole("button", { name: "MICHO$SAVE_PERSONA" }),
+    );
+    await screen.findByText("MICHO$PERSONA_SAVE_FAILED");
+    expect(persona).toHaveValue("A custom draft");
+    f.setFailSave(false);
+    await userEvent.click(
+      screen.getByRole("button", { name: "MICHO$SAVE_PERSONA" }),
+    );
+    await screen.findByText("MICHO$PERSONA_SAVED");
+    expect(f.saves[1]).toMatchObject({ system_message_suffix: null });
+    await userEvent.click(
+      screen.getByRole("button", { name: "MICHO$RESET_PERSONA" }),
+    );
+    expect(persona).toHaveValue(MICHO_PERSONA);
+    expect(f.saves).toHaveLength(2);
+    await userEvent.click(
+      screen.getByRole("button", { name: "MICHO$SAVE_PERSONA" }),
+    );
+    await screen.findByText("MICHO$PERSONA_SAVED");
+    expect(f.saves[2]).toMatchObject({ persona: MICHO_PERSONA });
+  });
+
+  it("does not substitute defaults when the stored persona cannot be read", async () => {
+    const f = installPersonaFixture();
+    f.setFailRead(true);
+    renderSettings();
+    await screen.findByText("MICHO$PERSONA_LOAD_FAILED");
+    expect(
+      screen.queryByRole("textbox", { name: "MICHO$PERSONA_PROMPT" }),
+    ).not.toBeInTheDocument();
+    f.setFailRead(false);
+    await userEvent.click(
+      screen.getByRole("button", { name: "MICHO$RETRY_PERSONA" }),
+    );
+    expect(
+      await screen.findByRole("textbox", { name: "MICHO$PERSONA_PROMPT" }),
+    ).toHaveValue("Existing custom persona");
+    expect(f.saves).toHaveLength(0);
+  });
+
+  it("does not overwrite a profile that was replaced while the form was open", async () => {
+    const f = installPersonaFixture();
+    renderSettings();
+    const persona = await screen.findByRole("textbox", {
+      name: I18nKey.MICHO$PERSONA_PROMPT,
+    });
+    fireEvent.change(persona, {
+      target: { value: "A draft for the original profile" },
+    });
+    f.replaceProfile();
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.MICHO$SAVE_PERSONA }),
+    );
+    await screen.findByText(I18nKey.MICHO$PERSONA_SAVE_FAILED);
+    expect(persona).toHaveValue("A draft for the original profile");
+    expect(f.saves).toHaveLength(0);
+  });
+
+  it("does not offer persona writes to the fallback local server when Cloud is selected", async () => {
+    const backends = getRegisteredBackends();
+    const selection = getActiveSelection();
+    const f = installPersonaFixture();
+    try {
+      setRegisteredBackends([
+        ...backends,
+        {
+          id: "synthetic-cloud",
+          name: "Cloud",
+          kind: "cloud",
+          host: "https://synthetic.invalid",
+          apiKey: "synthetic-key",
+        },
+      ]);
+      setActiveSelection({ backendId: "synthetic-cloud", orgId: null });
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ActiveBackendProvider>
+            <MichoSettings />
+          </ActiveBackendProvider>
+        </QueryClientProvider>,
+      );
+      await screen.findByText(I18nKey.MICHO$PERSONA_LOCAL_ONLY);
+      expect(
+        screen.queryByRole("textbox", { name: I18nKey.MICHO$PERSONA_PROMPT }),
+      ).not.toBeInTheDocument();
+      expect(f.reads).toBe(0);
+      expect(f.saves).toHaveLength(0);
+    } finally {
+      setRegisteredBackends(backends);
+      setActiveSelection(selection);
+    }
+  });
 
   it("keeps analysis and proactive contact opt-in on the dedicated settings page", async () => {
     const user = userEvent.setup();
