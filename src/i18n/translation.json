@@ -47195,5 +47195,23 @@
     "uk": "Переглянути події",
     "ca": "Explora els esdeveniments",
     "id": "Jelajahi peristiwa"
+  },
+  "SETTINGS$ACP_AGENT_OPEN_TERMINAL": {
+    "en": "Open local terminal",
+    "ja": "ローカルターミナルを開く",
+    "zh-CN": "打开本地终端",
+    "zh-TW": "開啟本機終端機",
+    "ko-KR": "로컬 터미널 열기",
+    "no": "Åpne lokal terminal",
+    "it": "Apri terminale locale",
+    "pt": "Abrir terminal local",
+    "es": "Abrir terminal local",
+    "ar": "فتح الطرفية المحلية",
+    "fr": "Ouvrir le terminal local",
+    "tr": "Yerel terminali aç",
+    "de": "Lokales Terminal öffnen",
+    "uk": "Відкрити локальний термінал",
+    "ca": "Obre el terminal local",
+    "id": "Buka terminal lokal"
   }
 }

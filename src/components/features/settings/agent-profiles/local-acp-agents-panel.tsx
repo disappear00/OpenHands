@@ -4,6 +4,7 @@ import {
   Download,
   FileInput,
   LoaderCircle,
+  Terminal,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { HttpError } from "@openhands/typescript-client";
@@ -30,6 +31,7 @@ import {
 } from "#/utils/custom-toast-handlers";
 import { cn } from "#/utils/utils";
 import { formatCommand } from "#/utils/acp-command";
+import { getManagedAgentBridge, isDesktopShell } from "#/utils/desktop-shell";
 
 export function LocalAcpAgentsPanel() {
   const { t } = useTranslation("openhands");
@@ -145,6 +147,16 @@ export function LocalAcpAgentsPanel() {
     }
   };
 
+  const handleOpenTerminal = async (agent: LocalAcpAgentStatus) => {
+    try {
+      await getManagedAgentBridge()?.openManagedAgentTerminal?.(
+        agent.providerKey,
+      );
+    } catch (error) {
+      displayErrorToast(error instanceof Error ? error.message : null);
+    }
+  };
+
   return (
     <section
       data-testid="local-acp-agents-panel"
@@ -246,6 +258,18 @@ export function LocalAcpAgentsPanel() {
                       ? t(I18nKey.SETTINGS$ACP_AGENT_IMPORTED)
                       : t(I18nKey.SETTINGS$ACP_AGENT_IMPORT)}
                   </BrandButton>
+                  {isDesktopShell() && managed ? (
+                    <BrandButton
+                      type="button"
+                      variant="secondary"
+                      testId={`open-terminal-local-acp-agent-${agent.providerKey}`}
+                      isDisabled={!available}
+                      onClick={() => void handleOpenTerminal(agent)}
+                    >
+                      <Terminal className="size-4" aria-hidden />
+                      {t(I18nKey.SETTINGS$ACP_AGENT_OPEN_TERMINAL)}
+                    </BrandButton>
+                  ) : null}
                 </div>
               </div>
             );

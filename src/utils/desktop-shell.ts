@@ -10,6 +10,7 @@ interface DesktopShellBridge {
   platform?: string;
   isFullScreen?: () => boolean;
   onFullScreenChange?: (cb: (isFullScreen: boolean) => void) => () => void;
+  openManagedAgentTerminal?: (providerKey: string) => Promise<boolean>;
 }
 
 declare global {
@@ -25,6 +26,10 @@ function getDesktopShell(): DesktopShellBridge | undefined {
 /** True inside the Electron desktop app, on any platform. */
 export function isDesktopShell(): boolean {
   return getDesktopShell() !== undefined;
+}
+
+export function getManagedAgentBridge() {
+  return getDesktopShell();
 }
 
 /**

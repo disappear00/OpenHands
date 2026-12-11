@@ -49,12 +49,15 @@ import {
   safeStorage,
   shell,
 } from "electron";
-import { chmodSync, existsSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
-import { isExternalBrowsableUrl, isLoopbackAppUrl } from "./lib/window-url-policy.mjs";
+import {
+  isExternalBrowsableUrl,
+  isLoopbackAppUrl,
+} from "./lib/window-url-policy.mjs";
 import { resolveBundledRuntimeDir } from "./lib/bundled-runtime-dir.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -588,6 +591,103 @@ ipcMain.on("window:full-screen:get", (event) => {
   event.returnValue = win !== null && !win.isDestroyed() && win.isFullScreen();
 });
 
+const MANAGED_AGENT_KEYS = new Set(["opencode", "pi", "hermes"]);
+
+function resolveManagedAgentExecutable(providerKey) {
+  if (!MANAGED_AGENT_KEYS.has(providerKey)) {
+    throw new Error("Unsupported managed agent");
+  }
+  const root = join(
+    app.getPath("home"),
+    ".openhands",
+    "agent-canvas",
+    "agents",
+    providerKey,
+  );
+  if (providerKey === "hermes") {
+    return {
+      executable: join(
+        root,
+        ".venv",
+        process.platform === "win32" ? "Scripts" : "bin",
+        process.platform === "win32" ? "hermes.exe" : "hermes",
+      ),
+      args: [],
+      cwd: root,
+    };
+  }
+  const packageName =
+    providerKey === "pi" ? "@earendil-works/pi-coding-agent" : "opencode-ai";
+  const packageDir = join(root, "node_modules", packageName);
+  const manifest = JSON.parse(
+    readFileSync(join(packageDir, "package.json"), "utf8"),
+  );
+  const binName = providerKey === "pi" ? "pi" : "opencode";
+  const bin =
+    typeof manifest.bin === "string" ? manifest.bin : manifest.bin?.[binName];
+  if (typeof bin !== "string") {
+    throw new Error("Managed agent entrypoint is missing");
+  }
+  return {
+    executable: process.env.OH_CANVAS_NODE_EXECUTABLE || process.execPath,
+    args: [join(packageDir, bin)],
+    cwd: root,
+  };
+}
+
+function spawnDetachedTerminal(command, args, cwd) {
+  const child = spawn(command, args, {
+    cwd,
+    detached: true,
+    stdio: "ignore",
+    windowsHide: false,
+    shell: false,
+  });
+  child.on("error", () => {});
+  child.unref();
+}
+
+ipcMain.handle("managed-agent:open-terminal", (event, providerKey) => {
+  if (
+    !mainWin ||
+    mainWin.isDestroyed() ||
+    event.sender !== mainWin.webContents
+  ) {
+    throw new Error("Unauthorized managed agent request");
+  }
+  const launch = resolveManagedAgentExecutable(providerKey);
+  if (!existsSync(launch.executable)) {
+    throw new Error("Managed agent is not installed");
+  }
+  if (process.platform === "win32") {
+    const command = `& '${launch.executable.replaceAll("'", "''")}' ${launch.args
+      .map((arg) => `'${arg.replaceAll("'", "''")}'`)
+      .join(" ")}`;
+    spawnDetachedTerminal(
+      "powershell.exe",
+      ["-NoLogo", "-NoExit", "-Command", command],
+      launch.cwd,
+    );
+  } else if (process.platform === "darwin") {
+    const command = [launch.executable, ...launch.args]
+      .join(" ")
+      .replaceAll("\\", "\\\\")
+      .replaceAll('"', '\\"');
+    spawnDetachedTerminal(
+      "osascript",
+      ["-e", `tell application "Terminal" to do script "${command}"`],
+      launch.cwd,
+    );
+  } else {
+    spawnDetachedTerminal(
+      "x-terminal-emulator",
+      ["-e", launch.executable, ...launch.args],
+      launch.cwd,
+    );
+  }
+  return true;
+});
+
 // ── Backend stack ─────────────────────────────────────────────────────────────
 
 /**
@@ -701,7 +801,7 @@ async function startStack() {
     throw new Error(
       "The agent server did not finish starting in time. " +
         "On first launch this can take several minutes while uvx downloads " +
-         "Python and the local agent server from PyPI. " +
+        "Python and the local agent server from PyPI. " +
         "Check your internet connection and try again.",
     );
   }
@@ -738,10 +838,7 @@ function failStartup(err) {
   const errorTail = recentServiceErrors.length
     ? `\n\nRecent service errors:\n${recentServiceErrors.join("\n")}`
     : "";
-  dialog.showErrorBox(
-    "Micho failed to start",
-    summary + errorTail,
-  );
+  dialog.showErrorBox("Micho failed to start", summary + errorTail);
   app.quit();
 }
 

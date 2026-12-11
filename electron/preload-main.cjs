@@ -35,4 +35,6 @@ contextBridge.exposeInMainWorld("desktopShell", {
     listeners.add(cb);
     return () => listeners.delete(cb);
   },
+  openManagedAgentTerminal: (providerKey) =>
+    ipcRenderer.invoke("managed-agent:open-terminal", providerKey),
 });
