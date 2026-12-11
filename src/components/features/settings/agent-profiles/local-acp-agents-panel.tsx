@@ -6,7 +6,6 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
 import { HttpError } from "@openhands/typescript-client";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -31,8 +30,6 @@ import {
 } from "#/utils/custom-toast-handlers";
 import { cn } from "#/utils/utils";
 import { formatCommand } from "#/utils/acp-command";
-import { isDesktopShell } from "#/utils/desktop-shell";
-import { ManagedAgentTerminal } from "./managed-agent-terminal";
 
 export function LocalAcpAgentsPanel() {
   const { t } = useTranslation("openhands");
@@ -41,8 +38,6 @@ export function LocalAcpAgentsPanel() {
   const { backend, orgId } = useActiveBackend();
   const install = useInstallLocalAcpAgent();
   const queryClient = useQueryClient();
-  const [terminalAgent, setTerminalAgent] =
-    useState<LocalAcpAgentStatus | null>(null);
   const acpProfileNames =
     profiles.data?.profiles
       .filter((profile) => profile.agent_kind === "acp")
@@ -251,30 +246,12 @@ export function LocalAcpAgentsPanel() {
                       ? t(I18nKey.SETTINGS$ACP_AGENT_IMPORTED)
                       : t(I18nKey.SETTINGS$ACP_AGENT_IMPORT)}
                   </BrandButton>
-                  {isDesktopShell() && managed ? (
-                    <BrandButton
-                      type="button"
-                      variant="secondary"
-                      testId={`terminal-local-acp-agent-${agent.providerKey}`}
-                      isDisabled={!available}
-                      onClick={() => setTerminalAgent(agent)}
-                    >
-                      {t(I18nKey.SETTINGS$ACP_AGENT_CONFIGURE_TERMINAL)}
-                    </BrandButton>
-                  ) : null}
                 </div>
               </div>
             );
           })}
         </div>
       )}
-      {terminalAgent ? (
-        <ManagedAgentTerminal
-          providerKey={terminalAgent.providerKey}
-          agentName={terminalAgent.name}
-          onClose={() => setTerminalAgent(null)}
-        />
-      ) : null}
     </section>
   );
 }
