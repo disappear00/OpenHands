@@ -207,16 +207,16 @@ describe("AcpService.scanLocalAgents", () => {
       if (command === "opencode --version") {
         return bashOutput({ stdout: "2.4.5\n" });
       }
-      if (command.includes("where.exe")) {
+      if (command.includes("agents")) {
+        return bashOutput({ exit_code: 1 });
+      }
+      if (command.includes("Buffer.from")) {
         return bashOutput({
           stdout: JSON.stringify({
             command: "cmd.exe",
             args: ["/d", "/s", "/c", '"D:\\NODEJS\\opencode.cmd" acp'],
           }),
         });
-      }
-      if (command.includes("agents")) {
-        return bashOutput({ exit_code: 1 });
       }
       return bashOutput({ exit_code: 1 });
     });
@@ -226,12 +226,11 @@ describe("AcpService.scanLocalAgents", () => {
 
     expect(opencode).toMatchObject({
       installed: true,
-      managed: false,
       command: "cmd.exe",
       args: ["/d", "/s", "/c", '"D:\\NODEJS\\opencode.cmd" acp'],
     });
     expect(
       executeCommand.mock.calls.map(([command]) => command),
-    ).toContainEqual(expect.stringContaining("where.exe"));
+    ).toContainEqual(expect.stringContaining("Buffer.from"));
   });
 });

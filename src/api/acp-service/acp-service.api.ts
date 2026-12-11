@@ -110,7 +110,10 @@ function globalProfileProbeCommand(
     pi: `const path=require('path'),fs=require('fs'),node=process.execPath,npx=path.join(path.dirname(node),'node_modules','npm','bin','npx-cli.js');if(!fs.existsSync(npx))process.exit(1);console.log(JSON.stringify({command:node,args:[npx,'-y','--prefer-offline','--package=pi-acp@0.0.33','--package=@earendil-works/pi-coding-agent@0.83.0','pi-acp']}))`,
     hermes: `console.log(JSON.stringify({command:'hermes',args:['acp']}))`,
   };
-  return `node -e "${scripts[providerKey]}"`;
+  // The script contains quotes and Windows paths. Encode it before passing it
+  // through the Agent Server shell; otherwise PowerShell/cmd splits the
+  // ``node -e`` payload and the global command probe silently fails.
+  return `node -e "eval(Buffer.from('${btoa(scripts[providerKey])}','base64').toString())"`;
 }
 
 interface AcpAuthProbe {
