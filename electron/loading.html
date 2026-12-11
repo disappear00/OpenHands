@@ -3,23 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OpenHands Agent Canvas</title>
+  <title>Micho</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    /* Agent Canvas design tokens. The splash renders before the frontend is
+    /* Micho design tokens. The splash renders before the frontend is
        served, so it cannot import the app's CSS — these values mirror the
        static baseline in src/tailwind.css / src/index.css. Keep in sync. */
     :root {
-      --oh-background: #0b0e14; /* cool-grey-950 */
-      --oh-foreground: #eef2f7; /* cool-grey-100 */
-      --oh-muted: #a3b0c4; /* cool-grey-400 */
-      --oh-text-dim: #7e8a9e; /* cool-grey-500 */
-      --oh-text-subtle: #626d82; /* cool-grey-600 */
-      --oh-border: #4b5468; /* cool-grey-700 */
-      --oh-border-subtle: #383f50; /* cool-grey-800 */
-      --oh-surface-deep: #05070a; /* cool-grey-975 */
-      --oh-color-danger: #e76a5e;
+      --oh-background: #fffdfc;
+      --oh-foreground: #25242a;
+      --oh-color-logo: #5b5668;
+      --oh-muted: #6f6b73;
+      --oh-text-dim: #817c84;
+      --oh-text-subtle: #77727b;
+      --oh-border: #6f6b73;
+      --oh-border-subtle: #c2bcc2;
+      --oh-surface-deep: #eeeae8;
+      --oh-color-danger: #c12a1c;
     }
 
     html, body {
@@ -32,6 +33,7 @@
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
       color: var(--oh-foreground);
+      color-scheme: light;
       user-select: none;
       -webkit-app-region: drag;
       overflow: hidden;
@@ -69,7 +71,7 @@
       font-weight: 600;
       letter-spacing: -0.3px;
       margin-bottom: 8px;
-      color: var(--oh-foreground);
+      color: var(--oh-color-logo);
     }
 
     .tagline {
@@ -83,7 +85,7 @@
     .spinner {
       width: 25px;
       height: 25px;
-      color: #fff;
+      color: var(--oh-color-logo);
       animation: spin 1s linear infinite;
       margin-bottom: 14px;
     }
@@ -146,7 +148,7 @@
     }
     .ghost-button:hover {
       color: var(--oh-foreground);
-      background: rgba(255, 255, 255, 0.06);
+      background: rgba(37, 36, 42, 0.08);
     }
 
     /* ── Startup-log console ─────────────────────────────────────────────
@@ -232,8 +234,8 @@
 <body>
   <div class="container">
     <img class="logo" src="build-resources/icon.png" alt="" draggable="false" />
-    <h1>OpenHands Agent Canvas</h1>
-    <p class="tagline">AI coding agent interface</p>
+    <h1>Micho</h1>
+    <p class="tagline">Take your time. Micho is here.</p>
     <svg class="spinner" viewBox="0 0 66 66" fill="none" aria-hidden="true"
       xmlns="http://www.w3.org/2000/svg">
       <path d="M63 33C63 16.4315 49.5685 3 33 3C16.4315 3 3 16.4315 3 33C3 49.5685 16.4315 63 33 63"
@@ -241,7 +243,7 @@
     </svg>
     <p id="status" class="status">Starting services<span class="dots"></span></p>
     <p class="hint">
-      First launch downloads Python + the OpenHands agent server.<br />
+      First launch downloads Python and the local agent service.<br />
       This can take a few minutes on a fresh machine.
     </p>
     <div class="actions">
