@@ -1,5 +1,6 @@
 import React from "react";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -18,6 +19,16 @@ import {
 } from "#/types/agent-server/core";
 import { ExecuteBashAction } from "#/types/agent-server/core/base/action";
 import { StreamingDeltaEvent } from "#/types/agent-server/core/events/streaming-delta-event";
+import { http, HttpResponse } from "msw";
+import { server } from "#/mocks/node";
+import { getActiveBackend } from "#/api/backend-registry/active-store";
+import {
+  MEMORY_ADMIN_TOKEN_KEY,
+  MEMORY_SERVICE_ENDPOINT,
+  MEMORY_INSTANCE_ID,
+} from "#/api/memory-service/memory-service.api";
+import { MEMORY_QUERY_KEYS } from "#/hooks/query/query-keys";
+import { MichoConversationContext } from "#/components/features/micho/micho-conversation-context";
 
 const CONVERSATION_ID = "test-conversation-id";
 
@@ -113,6 +124,143 @@ describe("Messages model entries", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    sessionStorage.removeItem(MEMORY_ADMIN_TOKEN_KEY);
+  });
+
+  it("anchors an independent Micho supplement below the main answer, but excludes direct Micho and shared views", async () => {
+    sessionStorage.setItem(MEMORY_ADMIN_TOKEN_KEY, "synthetic-memory-token");
+    const backendId = getActiveBackend().backend.id;
+    const endpoint = `${new URL(MEMORY_SERVICE_ENDPOINT).origin}/api/agent-memory/v1`;
+    const ref = {
+      sourceId: "source",
+      sessionId: CONVERSATION_ID,
+      segmentId: "live",
+      messageId: "answer",
+      revision: "r1",
+    };
+    server.use(
+      http.get(`${endpoint}/healthz`, () =>
+        HttpResponse.json({ protocolVersion: 1 }),
+      ),
+      http.get(`${endpoint}/companion/session`, () =>
+        HttpResponse.json({
+          conversationId: "micho-chat",
+          profileId: "micho-profile",
+          backendId,
+          updatedAt: new Date().toISOString(),
+        }),
+      ),
+      http.get(`${endpoint}/companion/settings`, () =>
+        HttpResponse.json({
+          analysisEnabled: true,
+          proactiveContactEnabled: true,
+          modelAnalysisEnabled: true,
+          inlineCompanionEnabled: true,
+          cooldownMs: 0,
+          dailyLimit: 3,
+          observationTtlMs: 86400000,
+          quietHours: null,
+          michoSourceIds: [],
+        }),
+      ),
+      http.get(`${endpoint}/sources`, () =>
+        HttpResponse.json([
+          {
+            config: {
+              id: "source",
+              kind: "agent_server",
+              enabled: true,
+              agentIdentity: {
+                id: "agent",
+                name: "General",
+                version: null,
+                protocolVersion: 1,
+              },
+            },
+            status: { sourceId: "source", state: "ready" },
+          },
+        ]),
+      ),
+      http.post(`${endpoint}/companion/responses/search`, () =>
+        HttpResponse.json([
+          {
+            id: "supplement",
+            userRef: { ...ref, messageId: "question" },
+            answerRef: ref,
+            sourceAgentMessageId: "answer",
+            backendId,
+            status: "generated",
+            response: "Leave room to rest tonight.",
+            createdAt: new Date().toISOString(),
+          },
+        ]),
+      ),
+    );
+    const original = createUserMessageEvent("answer");
+    const answer = {
+      ...original,
+      source: "agent",
+      llm_message: {
+        ...original.llm_message,
+        role: "assistant",
+        content: [{ type: "text", text: "Prepare your interview materials." }],
+      },
+    } as OpenHandsEvent;
+    const props = { messages: [answer], allEvents: [answer] };
+    let client: QueryClient;
+    function Consumer({ readOnly = false }: { readOnly?: boolean }) {
+      const queryClient = useQueryClient();
+      React.useEffect(() => {
+        client = queryClient;
+      }, [queryClient]);
+      return <Messages {...props} readOnly={readOnly} />;
+    }
+    const { rerender } = renderWithProviders(<Consumer />);
+    const supplement = await screen.findByText("Leave room to rest tonight.");
+    const main = screen.getByText("Prepare your interview materials.");
+    expect(
+      main.compareDocumentPosition(supplement) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "MICHO$OPEN_CHAT" }),
+    ).toHaveAttribute("href", "/conversations/micho-chat");
+    act(() =>
+      client.setQueryData(
+        MEMORY_QUERY_KEYS.companionSettings(MEMORY_INSTANCE_ID),
+        (settings: Record<string, unknown>) => ({
+          ...settings,
+          proactiveContactEnabled: false,
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Leave room to rest tonight."),
+      ).not.toBeInTheDocument(),
+    );
+    act(() =>
+      client.setQueryData(
+        MEMORY_QUERY_KEYS.companionSettings(MEMORY_INSTANCE_ID),
+        (settings: Record<string, unknown>) => ({
+          ...settings,
+          proactiveContactEnabled: true,
+        }),
+      ),
+    );
+    await screen.findByText("Leave room to rest tonight.");
+    rerender(<Consumer readOnly />);
+    expect(
+      screen.queryByText("Leave room to rest tonight."),
+    ).not.toBeInTheDocument();
+    rerender(
+      <MichoConversationContext.Provider value>
+        <Consumer />
+      </MichoConversationContext.Provider>,
+    );
+    expect(
+      screen.queryByText("Leave room to rest tonight."),
+    ).not.toBeInTheDocument();
   });
 
   it("renders model entries anchored to non-last events inside grouped runs", () => {

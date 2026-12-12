@@ -62,6 +62,16 @@ CREATE TABLE IF NOT EXISTS memory_meta (key TEXT PRIMARY KEY,value TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY,proposal_key TEXT UNIQUE,data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS proposal_tombstones (identity TEXT PRIMARY KEY);
 `;
+const COMPANION_SCHEMA = `
+CREATE TABLE IF NOT EXISTS companion_events (
+  id TEXT PRIMARY KEY, source_id TEXT NOT NULL, session_id TEXT NOT NULL,
+  user_message_id TEXT NOT NULL, answer_message_id TEXT NOT NULL,
+  status TEXT NOT NULL, created_at TEXT NOT NULL, data TEXT NOT NULL,
+  UNIQUE(source_id,session_id,answer_message_id),
+  FOREIGN KEY(source_id,session_id) REFERENCES conversations(source_id,session_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS companion_events_session ON companion_events(source_id,session_id,created_at);
+`;
 
 const SCHEMA = `
 CREATE TABLE sources (id TEXT PRIMARY KEY, connection_id TEXT NOT NULL UNIQUE, data TEXT NOT NULL);
@@ -105,7 +115,8 @@ ${LEASE_SCHEMA}
 ${MEMORY_SCHEMA}
 ${MESSAGE_CHANGE_SCHEMA}
 ${EMOTION_SCHEMA}
-PRAGMA user_version=5;
+${COMPANION_SCHEMA}
+PRAGMA user_version=6;
 `;
 
 /** One connection owns the store and holds an exclusive instance lease. */
@@ -117,7 +128,7 @@ export function openMemoryStore({ databasePath }) {
   try {
     db = new DatabaseSync(databasePath, { timeout: 100 });
     const version = db.prepare("PRAGMA user_version").get().user_version;
-    if (version > 5) throw new MemoryError("UNSUPPORTED_SOURCE");
+    if (version > 6) throw new MemoryError("UNSUPPORTED_SOURCE");
     db.exec(
       "PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA journal_mode=WAL; PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;",
     );
@@ -136,6 +147,8 @@ export function openMemoryStore({ databasePath }) {
         );
       else db.exec(`${EMOTION_SCHEMA} PRAGMA user_version=5;`);
     }
+    if (version > 0 && version < 6)
+      db.exec(`${COMPANION_SCHEMA} PRAGMA user_version=6;`);
     db.exec("COMMIT");
     db.prepare(
       "INSERT OR IGNORE INTO memory_meta(key,value) VALUES('proposal-secret',?)",
@@ -338,6 +351,7 @@ export function openMemoryStore({ databasePath }) {
           "historyKind",
           "ingestionMode",
           "completion",
+          "turnComplete",
         ])
           item[field] = raw[field];
         item.ingestionMode = item.ingestionMode ?? "unknown";
@@ -364,6 +378,36 @@ export function openMemoryStore({ databasePath }) {
         if (seen) {
           if (current?.revision === item.revision && current.text !== item.text)
             throw new MemoryError("CONFLICT");
+          // An ACP/MessageEvent can be collected while the agent is still
+          // running, then become the final answer without a new text revision.
+          // Keep its original live/backfill provenance; only promote completion.
+          if (
+            current?.revision === item.revision &&
+            item.turnComplete === true &&
+            parse(current).turnComplete !== true
+          ) {
+            const completed = {
+              ...parse(current),
+              turnComplete: true,
+              completion: "complete",
+            };
+            statement("UPDATE messages SET data=? WHERE row_id=?").run(
+              JSON.stringify(completed),
+              current.row_id,
+            );
+            statement(
+              "INSERT OR IGNORE INTO message_changes(source_id,session_id,segment_id,message_id,revision,change_kind,ingestion_mode,completion,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+            ).run(
+              ...ids,
+              item.revision,
+              "completed",
+              completed.ingestionMode,
+              "complete",
+              item.capturedAt,
+            );
+            result.updated++;
+            continue;
+          }
           result.skipped++;
           continue;
         }
@@ -371,6 +415,17 @@ export function openMemoryStore({ databasePath }) {
         if (current) {
           invalidateEvidence(item);
           invalidateEmotionEvidence(item);
+          for (const row of statement(
+            "SELECT id,data FROM companion_events WHERE source_id=? AND session_id=? AND (user_message_id=? OR answer_message_id=?)",
+          ).all(sourceId, item.sessionId, item.messageId, item.messageId)) {
+            const event = parse(row);
+            event.status = "retracted";
+            event.response = null;
+            event.reason = "evidence_changed";
+            statement(
+              "UPDATE companion_events SET status='retracted',data=? WHERE id=?",
+            ).run(JSON.stringify(event), row.id);
+          }
           rowId = current.row_id;
           statement(
             "UPDATE messages SET revision=?,text=?,data=? WHERE row_id=?",
@@ -1149,11 +1204,10 @@ export function openMemoryStore({ databasePath }) {
   function setCompanionSettings(value) {
     if (!companionSettingsValid(value, { partial: true, allowUnknown: false }))
       throw new MemoryError("VALIDATION");
-    const normalized = normalizeCompanionSettings(
-      value.keywordRules === undefined
-        ? { ...value, keywordRules: getCompanionSettings()?.keywordRules }
-        : value,
-    );
+    const normalized = normalizeCompanionSettings({
+      ...getCompanionSettings(),
+      ...value,
+    });
     statement(
       "INSERT INTO companion_meta(key,value) VALUES('settings',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
     ).run(JSON.stringify(normalized));
@@ -1184,6 +1238,15 @@ export function openMemoryStore({ databasePath }) {
       backendId: value.backendId,
       updatedAt: new Date(value.updatedAt).toISOString(),
     };
+    const existing = getMichoSession();
+    if (
+      existing &&
+      (existing.conversationId !== binding.conversationId ||
+        existing.profileId !== binding.profileId ||
+        (existing.backendId !== null &&
+          existing.backendId !== binding.backendId))
+    )
+      throw new MemoryError("CONFLICT");
     statement(
       "INSERT INTO companion_meta(key,value) VALUES('micho-session',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
     ).run(JSON.stringify(binding));
@@ -1195,6 +1258,139 @@ export function openMemoryStore({ databasePath }) {
       "SELECT value FROM companion_meta WHERE key='micho-session'",
     ).get();
     return row ? JSON.parse(row.value) : null;
+  }
+
+  function clearMichoSession(expectedConversationId, backendId) {
+    if (!id(expectedConversationId) || !(backendId === null || id(backendId)))
+      throw new MemoryError("VALIDATION");
+    const existing = getMichoSession();
+    if (
+      existing &&
+      (existing.conversationId !== expectedConversationId ||
+        existing.backendId !== backendId)
+    )
+      throw new MemoryError("CONFLICT");
+    statement("DELETE FROM companion_meta WHERE key='micho-session'").run();
+  }
+
+  /** Companion records are projections, never messages in either agent's transcript. */
+  function saveCompanionEvent(value) {
+    const userRef = storedRef(value.userRef);
+    const answerRef = storedRef(value.answerRef);
+    if (
+      !id(value.id) ||
+      !["generated", "suppressed", "retracted"].includes(value.status) ||
+      !id(value.reason) ||
+      !Number.isFinite(Date.parse(value.createdAt)) ||
+      !getMessage(userRef) ||
+      !getMessage(answerRef) ||
+      userRef.sourceId !== answerRef.sourceId ||
+      userRef.sessionId !== answerRef.sessionId ||
+      (value.response !== null &&
+        (typeof value.response !== "string" || value.response.length > 2000))
+    )
+      throw new MemoryError("VALIDATION");
+    statement(
+      "INSERT OR IGNORE INTO companion_events(id,source_id,session_id,user_message_id,answer_message_id,status,created_at,data) VALUES(?,?,?,?,?,?,?,?)",
+    ).run(
+      value.id,
+      answerRef.sourceId,
+      answerRef.sessionId,
+      userRef.messageId,
+      answerRef.messageId,
+      value.status,
+      value.createdAt,
+      JSON.stringify({ ...value, userRef, answerRef }),
+    );
+    return getCompanionEvent(answerRef);
+  }
+
+  function getCompanionEvent(ref) {
+    return parse(
+      statement(
+        "SELECT data FROM companion_events WHERE source_id=? AND session_id=? AND answer_message_id=?",
+      ).get(ref.sourceId, ref.sessionId, ref.messageId),
+    );
+  }
+
+  function listCompanionEvents({
+    sourceId,
+    sessionId,
+    limit = 100,
+    from,
+    to,
+    query,
+  } = {}) {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000)
+      throw new MemoryError("VALIDATION");
+    const clauses = [],
+      args = [];
+    for (const bound of [from, to])
+      if (bound !== undefined && !Number.isFinite(Date.parse(bound)))
+        throw new MemoryError("VALIDATION");
+    for (const [column, value] of [
+      ["source_id", sourceId],
+      ["session_id", sessionId],
+      ["created_at", from],
+    ]) {
+      if (value !== undefined) {
+        clauses.push(`${column}${column === "created_at" ? ">=" : "="}?`);
+        args.push(
+          column === "created_at" ? new Date(value).toISOString() : value,
+        );
+      }
+    }
+    if (to !== undefined) {
+      clauses.push("created_at<?");
+      args.push(new Date(to).toISOString());
+    }
+    if (from && to && Date.parse(from) >= Date.parse(to))
+      throw new MemoryError("VALIDATION");
+    if (query !== undefined) {
+      if (typeof query !== "string" || query.length > 1000)
+        throw new MemoryError("VALIDATION");
+      if (query) {
+        clauses.push(
+          "instr(lower(coalesce(json_extract(data,'$.response'),'')),lower(?))>0",
+        );
+        args.push(query);
+      }
+    }
+    return statement(
+      `SELECT data FROM companion_events ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""} ORDER BY created_at DESC,rowid DESC LIMIT ?`,
+    )
+      .all(...args, limit)
+      .map(parse);
+  }
+
+  function listCompanionResponses(input) {
+    return listCompanionEvents(input).filter(
+      (event) =>
+        event.status === "generated" &&
+        event.response &&
+        getMessage(event.userRef) &&
+        getMessage(event.answerRef),
+    );
+  }
+
+  function provideCompanionFeedback(eventId, feedback) {
+    if (!["helpful", "not_now", "incorrect", "dismissed"].includes(feedback))
+      throw new MemoryError("VALIDATION");
+    const event = parse(
+      statement("SELECT data FROM companion_events WHERE id=?").get(eventId),
+    );
+    if (!event) throw new MemoryError("CONFLICT");
+    if (event.feedback && event.feedback !== feedback)
+      throw new MemoryError("CONFLICT");
+    event.feedback = feedback;
+    event.feedbackAt ??= new Date().toISOString();
+    if (feedback !== "helpful") event.status = "suppressed";
+    statement("UPDATE companion_events SET status=?,data=? WHERE id=?").run(
+      event.status,
+      JSON.stringify(event),
+      eventId,
+    );
+    return event;
   }
 
   function registerCaptureLease(input) {
@@ -1646,6 +1842,12 @@ export function openMemoryStore({ databasePath }) {
     getCompanionSettings,
     setMichoSession,
     getMichoSession,
+    clearMichoSession,
+    saveCompanionEvent,
+    getCompanionEvent,
+    listCompanionEvents,
+    listCompanionResponses,
+    provideCompanionFeedback,
     registerCaptureLease,
     proposeMemory,
     createManualMemory,

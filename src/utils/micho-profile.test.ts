@@ -13,10 +13,16 @@ describe("Micho profile definition", () => {
     expect(profile).toMatchObject({
       agent_kind: "openhands",
       llm_profile_ref: "local-llm",
-      mcp_server_refs: [],
+      mcp_server_refs: ["agent-memory"],
       secret_refs: [],
       tools: [],
       persona: MICHO_PERSONA,
+      condenser: {
+        enabled: true,
+        max_size: 80,
+        max_tokens: 12000,
+        keep_first: 0,
+      },
     });
   });
 
@@ -44,5 +50,13 @@ describe("Micho profile definition", () => {
 
   it("rejects a profile without an LLM reference", () => {
     expect(() => buildMichoProfileSaveInput(" ")).toThrow();
+  });
+  it("retains identity after rename instead of choosing a namesake", () => {
+    const profiles = [
+      { id: "bound", name: "my companion" },
+      { id: "new", name: "micho" },
+    ] as AgentProfileSummary[];
+    expect(findMichoProfile(profiles, "bound")?.name).toBe("my companion");
+    expect(findMichoProfile(profiles, "deleted")).toBeNull();
   });
 });

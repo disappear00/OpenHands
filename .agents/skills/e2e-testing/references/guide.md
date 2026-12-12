@@ -1,5 +1,10 @@
 ## Live End-to-End Test Framework
 
+- Micho's isolated full-stack check is `npm run test:e2e:micho` (`playwright.micho.config.ts`, `tests/e2e/live/micho-companion.spec.ts`). It reuses the production static launcher, Memory, published clients, CodeActAgent and a real LLM. It uses private temporary HOME/state/workspace, ports 24200–24204 (override `MICHO_LIVE_PORT`) and no host stack. Credentials are read only by the test (`MICHO_LIVE_LLM_KEY` or `DEEPSEEK_API_KEY`); the launcher drops unrelated model credentials. Model/base URL overrides are `MICHO_LIVE_MODEL`/`MICHO_LIVE_LLM_URL`. `CONTROL_OPENHANDS_BROWSER` can select an installed Chromium; `MICHO_LIVE_RECORD_VIDEO=on` requires Playwright's ffmpeg. Trace is off; screenshots contain only synthetic QA text. Worker config reloads must preserve the parent run's key/directory rather than minting another identity. The original `test:e2e:live` minimal-stack suite remains unchanged.
+- An authorized existing model can be supplied through `MICHO_LIVE_PROFILE_FILE`, an owner-only private JSON file containing its LLM configuration; never print or commit it. Remove temporary credential copies after testing. Static live tests must set `AGENT_CANVAS_DISABLE_TELEMETRY=1` and assert the injected runtime hard-disable: setting `VITE_DO_NOT_TRACK` only when launching cannot change a prebuilt bundle. Keep the zero-PostHog guard. Internal model-failure diagnostics log only stages, status codes and validation field names/types, never raw HTTP bodies or credentials.
+- `npm run test:e2e:micho:condensation` uses a separate configuration and output directory (`test-results-micho-condensation/`) so threshold fixtures have fresh state and do not erase the companion smoke's artifacts. `micho-condensation.spec.ts` verifies the real preset's event-count and token thresholds separately. Synthetic history is appended via the published client's **message payload** (`role`/`content`, not nested `llm_message`); the server assigns event IDs. Read all event pages and verify every complete input before running the real agent. Its loopback observer forwards genuine Azure responses, including Responses SSE, unchanged and retains only whitelisted counts/IDs/token usage. It never supplies scripted responses. Check raw originals through canonical event GETs after condensation. SDK 1.66 Windows atomic-replace failures during fixture preparation are accepted only when a canonical read proves the exact message was already committed; never resend the POST or hide missing history. Record such partial writes in evidence. The successful acceptance run had zero partial writes.
+- The observer requires a random per-run forwarding credential, rejects unauthenticated callers, and keeps the real provider key only in the trusted test process. Save threshold evidence and request metrics as whitelisted JSON files under the test's output directory, then attach by path; body-only attachments are not durable files with the list reporter. A subsequent authenticated rerun recorded one verified partial write, so do not generalize the earlier clean run into a Windows write-safety guarantee.
+
 - The live QA path is intentionally separate from ordinary mocked Playwright coverage. If ordinary browser tests are added, keep them outside `tests/e2e/live/` so `playwright.config.ts` can run them while ignoring `**/live/**`; live LLM-backed tests must never run as part of `npm run test:e2e`.
 - Live tests live under `tests/e2e/live/` and are run only through `npm run test:e2e:live`, which uses `playwright.live.config.ts`. Keep the spec names descriptive; the primary conversation smoke test is `tests/e2e/live/real-agent-server-conversation.spec.ts`.
 - `npm run test:e2e:live` loads `.env` through Node's `--env-file-if-exists` flag and invokes `tests/e2e/live/scripts/run-live-e2e.mjs`. The runner validates the required local environment, explains missing credentials/prerequisites, and then runs `playwright test --config=playwright.live.config.ts`. Use `npm run test:e2e:live -- --check` to validate local setup without running the test, and pass Playwright flags after `--` (for example `npm run test:e2e:live -- --headed`).
@@ -83,23 +88,30 @@
 When an E2E test fails in CI, use this workflow to diagnose the root cause efficiently:
 
 ### 1. Read the workflow summary first
+
 The mock-LLM E2E workflows write a structured report to the GitHub Actions workflow summary with a test results table, pass/fail status, and collapsible failure details including the Playwright error message. **Start here** — the error message usually reveals whether the failure is a locator mismatch, a timeout, or a missing element.
 
 ### 2. Download CI artifacts
+
 Every failing test run uploads artifacts (`mock-llm-e2e-results` for npm, `mock-llm-docker-e2e-results` for Docker). Download them with:
+
 ```bash
 gh run download <run_id> --repo OpenHands/OpenHands --name mock-llm-e2e-results --dir /tmp/artifacts
 ```
+
 Artifacts contain:
+
 - `test-results-mock-llm/` — per-test directories with `test-failed-N.png` (screenshot at failure) and `error-context.md` (Playwright page snapshot as YAML accessibility tree + test source with the failing line marked)
 - `playwright-report-mock-llm/` — full HTML report (`npx playwright show-report /tmp/artifacts/playwright-report-mock-llm`)
 
 ### 3. Inspect the error-context.md page snapshot
+
 The `error-context.md` file contains a YAML accessibility tree of the entire page at the moment of failure. This is the single most useful artifact — it shows exactly what DOM elements exist, which tabs are selected, what text is in inputs, and whether a component rendered at all. Search for the element your test expects (e.g. `llm-provider-input`) to see if it's present or absent, and check surrounding context (tab selection state, form view mode, etc.) to understand why.
 
 ### 4. Common failure patterns
 
 **"element(s) not found"** — The locator matched zero elements. The component either:
+
 - Didn't render (conditional rendering path not taken — check the page snapshot for what DID render)
 - Has a different `name`/`data-testid` than expected
 - Is behind a lazy-load boundary that hasn't resolved
@@ -111,6 +123,7 @@ The `error-context.md` file contains a YAML accessibility tree of the entire pag
 **Playwright route interception vs real server** — In mock-LLM tests, routes registered with `page.route()` intercept at the browser level before requests reach the real agent-server. However, `page.route()` must be set up BEFORE `page.goto()`. The `showOnboarding` helper handles this correctly (routes are registered before navigation). Non-GET methods should use `route.fallback()` to pass through to the real server.
 
 ### 5. Running locally
+
 ```bash
 npm run test:e2e:mock-llm                    # full suite
 npm run test:e2e:mock-llm -- --headed        # watch in browser

@@ -5,10 +5,13 @@ import { I18nKey } from "#/i18n/declaration";
 import { MemoryHistory } from "./memory-history";
 import { useMemorySearch } from "#/hooks/query/use-memory-search";
 import { useMemoryFilters } from "#/hooks/query/use-memory-filters";
-import { bootstrapManagedMemorySession } from "#/api/memory-service/memory-service.api";
+import {
+  bootstrapManagedMemorySession,
+  getManagedMemoryAdminToken,
+} from "#/api/memory-service/memory-service.api";
 
 export function MemoryPage() {
-  bootstrapManagedMemorySession(import.meta.env.VITE_MEMORY_ADMIN_TOKEN);
+  bootstrapManagedMemorySession(getManagedMemoryAdminToken());
   const { t } = i18n;
   const status = useMemoryStatus();
   const filterOptions = useMemoryFilters();

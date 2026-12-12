@@ -14,6 +14,7 @@ import {
 } from "#/utils/settings-value-pickers";
 import { getMcpServerEnabled, parseMcpConfig } from "#/utils/mcp-config";
 import { buildMemoryMcpConfig } from "#/utils/memory-mcp-config";
+import { getManagedMemoryRuntimeConfig } from "#/api/memory-service/memory-service.api";
 
 export const getErrorStatus = (error: unknown): number | undefined => {
   if (typeof error === "object" && error !== null && "status" in error) {
@@ -130,10 +131,19 @@ export const getSettingsQueryFn = async (
   const settings = normalizeSettingsResponse(
     await SettingsService.getSettings(),
   );
-  const command = import.meta.env.VITE_MEMORY_MCP_COMMAND;
-  const entry = import.meta.env.VITE_MEMORY_MCP_ENTRY;
-  const discoveryFile = import.meta.env.VITE_MEMORY_MCP_DISCOVERY_FILE;
-  const credentialFile = import.meta.env.VITE_MEMORY_MCP_CREDENTIAL_FILE;
+  const runtimeMemory = getManagedMemoryRuntimeConfig();
+  const command =
+    runtimeMemory?.VITE_MEMORY_MCP_COMMAND ??
+    import.meta.env.VITE_MEMORY_MCP_COMMAND;
+  const entry =
+    runtimeMemory?.VITE_MEMORY_MCP_ENTRY ??
+    import.meta.env.VITE_MEMORY_MCP_ENTRY;
+  const discoveryFile =
+    runtimeMemory?.VITE_MEMORY_MCP_DISCOVERY_FILE ??
+    import.meta.env.VITE_MEMORY_MCP_DISCOVERY_FILE;
+  const credentialFile =
+    runtimeMemory?.VITE_MEMORY_MCP_CREDENTIAL_FILE ??
+    import.meta.env.VITE_MEMORY_MCP_CREDENTIAL_FILE;
   const existingMemory = settings.mcp_config?.["agent-memory"];
   const managedArgs = [
     entry,

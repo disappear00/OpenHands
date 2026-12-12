@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { server } from "#/mocks/node";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { assertAgentServerVersionIsSupported } from "#/api/agent-server-compatibility";
 import {
   OPENAI_SUBSCRIPTION_DEVICE_POLL_PATH,
   OPENAI_SUBSCRIPTION_DEVICE_START_PATH,
@@ -29,6 +30,8 @@ beforeEach(async () => {
 describe("mock agent-server discovery", () => {
   it("publishes server metadata and the legacy model catalog", async () => {
     const serverInfo = await fetchJson<{
+      uptime: number;
+      idle_time: number;
       version: string;
       usable_tools: string[];
       agents: string[];
@@ -36,8 +39,8 @@ describe("mock agent-server discovery", () => {
       models: string[];
       security_analyzers: string[];
     }>("/server_info");
+    expect(() => assertAgentServerVersionIsSupported(serverInfo)).not.toThrow();
     expect(serverInfo).toMatchObject({
-      version: "1.63.1",
       usable_tools: [
         "terminal",
         "file_editor",

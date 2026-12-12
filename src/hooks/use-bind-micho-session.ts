@@ -5,6 +5,7 @@ import { useSetMemoryMichoSession } from "#/hooks/mutation/use-memory-micho-sess
 import { useMichoProfile } from "#/hooks/query/use-micho-profile";
 import { MEMORY_ADMIN_TOKEN_KEY } from "#/api/memory-service/memory-service.api";
 import type { MichoSessionBinding } from "@openhands/agent-memory";
+import { useMemoryMichoSession } from "#/hooks/query/use-memory-companion";
 
 /** Binds only a real, already-created Micho conversation; never binds task-* IDs. */
 export function getMichoSessionBinding(
@@ -35,6 +36,7 @@ export function useBindMichoSession(
       : sessionStorage.getItem(MEMORY_ADMIN_TOKEN_KEY);
   const profile = useMichoProfile({ enabled: Boolean(memoryToken) });
   const bind = useSetMemoryMichoSession();
+  const currentBinding = useMemoryMichoSession();
   const boundKey = useRef<string | null>(null);
   const attemptKey = useRef<string | null>(null);
 
@@ -45,7 +47,15 @@ export function useBindMichoSession(
       profile.data?.id,
       backend.id,
     );
-    if (!token || !binding) {
+    if (
+      !token ||
+      !binding ||
+      backend.kind !== "local" ||
+      !currentBinding.isSuccess ||
+      (currentBinding.data &&
+        (currentBinding.data.conversationId !== binding.conversationId ||
+          currentBinding.data.backendId !== binding.backendId))
+    ) {
       return;
     }
     const key = `${binding.backendId}:${binding.conversationId}:${binding.profileId}`;
@@ -64,5 +74,14 @@ export function useBindMichoSession(
         if (boundKey.current !== key) attemptKey.current = null;
       },
     });
-  }, [backend.id, bind, conversation, memoryToken, profile.data?.id]);
+  }, [
+    backend.id,
+    backend.kind,
+    bind,
+    conversation,
+    currentBinding.data,
+    currentBinding.isSuccess,
+    memoryToken,
+    profile.data?.id,
+  ]);
 }

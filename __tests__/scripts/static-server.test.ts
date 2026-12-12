@@ -4,13 +4,7 @@ import {
   type IncomingMessage,
   type Server,
 } from "node:http";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { WebSocket, WebSocketServer } from "ws";
@@ -375,6 +369,47 @@ describe("static-server.mjs", () => {
   });
 
   describe("runtime services info exposure", () => {
+    it("injects managed Memory only for authenticated local HTML and prevents caching or script escape", async () => {
+      const buildDir = mkdtempSync(path.join(tmpdir(), "agent-canvas-build-"));
+      tempDirs.push(buildDir);
+      writeFileSync(
+        path.join(buildDir, "index.html"),
+        "<html><head></head><body>app</body></html>",
+      );
+      const config = {
+        port: 0,
+        host: "127.0.0.1",
+        dir: buildDir,
+        routes: {},
+        memoryRuntimeConfig: JSON.stringify({
+          VITE_MEMORY_ADMIN_TOKEN: "synthetic</script>token",
+        }),
+      };
+      const local = await startStaticServer({
+        ...config,
+        sessionApiKey: "local-key",
+      });
+      servers.push(local);
+      const address = local.address();
+      if (!address || typeof address === "string")
+        throw new Error("No listener");
+      const response = await fetch(`http://127.0.0.1:${address.port}/`);
+      const html = await response.text();
+      expect(html).toContain("__AGENT_CANVAS_MEMORY_RUNTIME_CONFIG__");
+      expect(html).not.toContain("synthetic</script>token");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      const publicServer = await startStaticServer({
+        ...config,
+        authRequired: true,
+      });
+      servers.push(publicServer);
+      const publicAddress = publicServer.address();
+      if (!publicAddress || typeof publicAddress === "string")
+        throw new Error("No listener");
+      expect(
+        await (await fetch(`http://127.0.0.1:${publicAddress.port}/`)).text(),
+      ).not.toContain("__AGENT_CANVAS_MEMORY_RUNTIME_CONFIG__");
+    });
     async function startServerWithRuntimeInfo(
       dir: string,
       runtimeServicesInfo: string,

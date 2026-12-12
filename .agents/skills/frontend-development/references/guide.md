@@ -92,7 +92,6 @@ Public skills are loaded from the `@openhands/extensions` npm package at build t
 
 Bundled catalog skills use the persisted `enabled_skills` allow-list defaulted from `DEFAULT_ENABLED_SKILL_NAMES`. User and project skills remain enabled unless listed in `disabled_skills`. Keep this logic centralized in `src/utils/skill-enablement.ts`. The Agent Server no longer clones the extensions repository or uses `EXTENSIONS_REF` for public skills.
 
-
 ## Model picker scrolling
 
 The shared settings dropdown and provider/model selectors apply the same
@@ -107,6 +106,11 @@ listeners and portal ownership unchanged.
 ## Shared motion recipes
 
 ### Micho proactive care presentation
+
+- The Memory binding owns one persistent direct Micho chat. A second profile conversation must not replace it on navigation; deletion releases only the matching backend/conversation binding. Profile lookup follows the bound stable ID after rename and must not substitute a same-name replacement for a missing bound profile.
+- Inline companion notes are Memory-owned projections anchored to the completed main answer, never SDK messages or extra turns in either transcript. Render them after the source event in both plain and virtual lists; exclude shared/read-only and direct Micho views. Disabling consent, switching backend, errors, or revoking evidence must not leave cached notes visible. Keep `readOnly` in the Messages memo comparator.
+- Enabling Micho reuses `agent_context.load_memory`; disabling Micho must not turn off this platform-wide setting used by other agents. New direct chats use the existing bounded SDK summarizing condenser. Model analysis/contact/inline notes are separate opt-ins.
+- Static and Electron frontend builds receive managed Memory bootstrap through the launcher's authenticated HTML injection, just as Vite receives its environment values. Never bake Memory tokens into static assets or expose bootstrap on public/Cloud-locked HTML.
 
 - `micho-read-store.ts` is the sole durable owner of read intent IDs, scoped by
   bound conversation. The shared sidebar hook acknowledges dispatched IDs only
@@ -276,6 +280,8 @@ The file-drop illustration uses `file-drop-image` and `file-drop-arrow` utilitie
 
 ## No Magic Strings
 
+Mock server discovery uses the released Agent Server version from `config/defaults.json`. When raising the compatibility floor, keep successful-backend fixtures compatible while retaining explicit old-version rejection tests. Verify that the public compatibility guard accepts MSW's `/server_info` result rather than snapshotting an obsolete version literal.
+
 Avoid inline string literals when they represent reusable user-facing copy or shared program identifiers. The `i18next/no-literal-string` rule is set to `"error"` for configured JSX text and attributes, and targeted `no-restricted-syntax` rules enforce shared translation and query-key patterns. Do not claim broader lint enforcement than `eslint.config.js` provides.
 
 ### Rule 1 — User-facing strings go through i18n
@@ -342,7 +348,6 @@ if (backend.kind === "clould") { … }
 - Generated files (`src/i18n/declaration.ts`, `public/locales/<lang>/openhands.json`) are produced by `npm run make-i18n`; do not hand-edit, do not lint-target.
 
 When adding code that needs a new string, decide up front which rule it falls under: if a user reads it → Rule 1; if the program reads it → Rule 2; if it tags a union → Rule 3. Do not commit code that fails any of these rules just because the linter happens not to catch it.
-
 
 - Vite dev mode can black-screen on first load with `504 Outdated Optimize Dep` if core client-entry deps are not prebundled; keep `react`, `react/jsx-runtime`, `react-dom/client`, and `react-router/dom` in `optimizeDeps.include`.
 - Vercel deployment note: React Router builds for this repo must keep `build/client` intact on actual Vercel builds and include `presets: [vercelPreset()]` from `@vercel/react-router/vite`; flattening `build/client` during a Vercel build produces deployments with empty outputs (`routes: null`, no static files) and a production 404.
@@ -418,8 +423,6 @@ When adding code that needs a new string, decide up front which rule it falls un
   - Conditional UI is `React.lazy`'d to keep eager graphs small. Current examples include `AlertBanner` and `CommandMenu` in `root-layout.tsx`, `SettingsModal` in the sidebar, and backend/onboarding modals in `root.tsx`. Tests that assert on these mounted nodes may need `await screen.findByTestId(...)` / `waitFor(...)` instead of synchronous `getByTestId(...)`.
   - The terminal tab (`components/features/terminal/terminal.tsx`) is `React.lazy`'d in `conversation-tab-content.tsx` alongside the other tabs, so xterm + addon-fit + xterm.css don't enter the conversation route's eager graph (they ship as a separate `terminal-*.js` chunk now).
   - `components/conversation-events/chat/` and `components/features/command-menu/` deliberately have no barrel `index.ts`. Import deep paths (`./messages`, `./event-message-components/<name>`, `./event-content-helpers/should-render-event`, `command-menu/command-menu`) so Vite dev doesn't fan out a barrel.
-
-
 
 - ESLint config (flat, ESLint 9): the project uses `eslint.config.js` (not `.eslintrc`) and runs on `eslint@9.x`, not 10. The constraint pinning us below 10 is `eslint-plugin-react@7.37.x`, which still calls `context.getFilename()` at rule-load time — that API was removed in ESLint 10 and `@eslint/compat`'s `fixupPluginRules` does NOT shim it. Don't try to bump eslint past 9 until eslint-plugin-react ships a v10-compatible release. Import rules come from `eslint-plugin-import-x` (the maintained fork of `eslint-plugin-import`) but are registered under both `import-x/` and `import/` prefixes via `plugins: { import: importXPlugin, ... }` so existing `// eslint-disable-next-line import/...` directives keep working. `linterOptions.reportUnusedDisableDirectives` is set to `"warn"` (not "off") so stale airbnb-era disable comments still surface in lint output without failing CI. The TS-overrides block has an `ignores: ["src/hooks/query/query-keys.ts"]` so the `no-restricted-syntax` rule banning raw `["settings", ...]` query keys doesn't fire on the file that defines the helpers themselves. No `.npmrc` / `legacy-peer-deps` flag is needed — all our plugins declare ESLint 9 peer compatibility.
 

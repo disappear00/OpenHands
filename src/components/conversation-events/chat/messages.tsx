@@ -1,4 +1,7 @@
 import { useSessionActivities } from "#/hooks/use-session-activities";
+import { useMichoSupplements } from "#/hooks/query/use-micho-supplements";
+import { MichoSupplement } from "#/components/features/micho/micho-supplement";
+import { useMichoConversationPresentation } from "#/components/features/micho/micho-conversation-context";
 import { useSessionActivityStore } from "#/stores/session-activity-store";
 import { parseDateAsUTC } from "#/utils/format-time-delta";
 import { SessionActivityDetails } from "./event-message-components/session-activity";
@@ -214,6 +217,26 @@ export const Messages: React.FC<MessagesProps> = React.memo(
     ref,
   }) => {
     const { conversationId } = useOptionalConversationId();
+    const isMicho = useMichoConversationPresentation();
+    const supplements = useMichoSupplements(
+      conversationId ?? undefined,
+      !readOnly && !isMicho,
+    );
+    const supplementByAnchor = React.useMemo(
+      () =>
+        new Map(
+          (!readOnly && !isMicho ? (supplements.data ?? []) : []).map(
+            (response) => [response.sourceAgentMessageId, response],
+          ),
+        ),
+      [isMicho, readOnly, supplements.data],
+    );
+    const maybeRenderSupplement = (eventId: string | undefined) => {
+      const response = eventId ? supplementByAnchor.get(eventId) : undefined;
+      return response ? (
+        <MichoSupplement key={response.id} response={response} />
+      ) : null;
+    };
     const { key: sessionKey, sessions } = useSessionActivities(conversationId);
     const visibleSessions = React.useMemo(
       () =>
@@ -519,6 +542,7 @@ export const Messages: React.FC<MessagesProps> = React.memo(
             {renderEventMessage(item.event, item.index, true)}
             {maybeRenderModelMessages(item.event.id)}
             {maybeRenderSecretRequest(item.event.id)}
+            {maybeRenderSupplement(item.event.id)}
           </React.Fragment>
         );
       }
@@ -603,6 +627,7 @@ export const Messages: React.FC<MessagesProps> = React.memo(
             <React.Fragment key={`model-${event.id}`}>
               {maybeRenderModelMessages(event.id)}
               {maybeRenderSecretRequest(event.id)}
+              {maybeRenderSupplement(event.id)}
             </React.Fragment>
           ))}
         </React.Fragment>
@@ -1296,6 +1321,7 @@ export const Messages: React.FC<MessagesProps> = React.memo(
     );
   },
   (prevProps, nextProps) =>
+    prevProps.readOnly === nextProps.readOnly &&
     prevProps.pendingMessages === nextProps.pendingMessages &&
     prevProps.pendingSessionId === nextProps.pendingSessionId &&
     prevProps.hasOlderEvents === nextProps.hasOlderEvents &&

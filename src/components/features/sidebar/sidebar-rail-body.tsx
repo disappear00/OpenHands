@@ -95,6 +95,7 @@ export function SidebarRailBody({
   showCollapsedExpandButton,
   isExtensionsActive,
   currentPath,
+  activeBackend,
   activeBackendHealth,
   collapsedBackendPopoverOpen,
   setCollapsedBackendPopoverOpen,
@@ -115,7 +116,12 @@ export function SidebarRailBody({
   // Setup and detail pages opened from a factory keep Factories selected.
   const inFactoryFlow = useFactoryContext() !== null && isFactoriesSupported;
   const michoSession = useMemoryMichoSession();
-  const michoUnread = useMichoUnread(michoSession.data?.conversationId);
+  const michoConversationId =
+    activeBackend.kind === "local" &&
+    michoSession.data?.backendId === activeBackend.id
+      ? michoSession.data.conversationId
+      : undefined;
+  const michoUnread = useMichoUnread(michoConversationId);
 
   const buildPinAction = (path: string, testId: string) => {
     const pinned = isPinnedRoute(path);
@@ -158,8 +164,8 @@ export function SidebarRailBody({
               to={
                 collapsed
                   ? "/conversations"
-                  : michoSession.data?.conversationId
-                    ? `/conversations/${michoSession.data.conversationId}`
+                  : michoConversationId
+                    ? `/conversations/${michoConversationId}`
                     : MICHO_SETTINGS_PATH
               }
               ariaLabel={collapsed ? undefined : t(I18nKey.MEMORY$MICHO_TITLE)}

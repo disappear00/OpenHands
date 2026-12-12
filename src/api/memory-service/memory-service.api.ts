@@ -6,8 +6,39 @@ import {
 
 export const MEMORY_ADMIN_TOKEN_KEY = "openhands-memory-admin-token";
 export const MEMORY_INSTANCE_ID = "local";
+
+/** Static/Electron use the same launcher-owned values as Vite, before modules load. */
+export function getManagedMemoryRuntimeConfig(): Record<string, string> | null {
+  const raw =
+    typeof window === "undefined"
+      ? undefined
+      : (window as Window & { __AGENT_CANVAS_MEMORY_RUNTIME_CONFIG__?: string })
+          .__AGENT_CANVAS_MEMORY_RUNTIME_CONFIG__;
+  if (!raw) return null;
+  try {
+    const config: unknown = JSON.parse(raw);
+    return config &&
+      typeof config === "object" &&
+      !Array.isArray(config) &&
+      Object.values(config).every((value) => typeof value === "string")
+      ? (config as Record<string, string>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getManagedMemoryAdminToken(): string | undefined {
+  return (
+    getManagedMemoryRuntimeConfig()?.VITE_MEMORY_ADMIN_TOKEN ??
+    import.meta.env.VITE_MEMORY_ADMIN_TOKEN
+  );
+}
+
 export const MEMORY_SERVICE_ENDPOINT =
-  import.meta.env.VITE_MEMORY_ENDPOINT ?? "http://127.0.0.1:18002";
+  getManagedMemoryRuntimeConfig()?.VITE_MEMORY_ENDPOINT ??
+  import.meta.env.VITE_MEMORY_ENDPOINT ??
+  "http://127.0.0.1:18002";
 
 type MemorySessionStorage = Pick<Storage, "getItem" | "setItem">;
 

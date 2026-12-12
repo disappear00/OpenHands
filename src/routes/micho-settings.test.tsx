@@ -73,6 +73,7 @@ function installMemoryFixture() {
     }),
     http.get(`${endpoint}/companion/observations`, () => HttpResponse.json([])),
     http.get(`${endpoint}/companion/intents`, () => HttpResponse.json([])),
+    http.get(`${endpoint}/companion/session`, () => HttpResponse.json(null)),
   );
   return { writes };
 }
@@ -178,6 +179,48 @@ function installPersonaFixture() {
 
 describe("Micho settings page", () => {
   afterEach(() => sessionStorage.removeItem(MEMORY_ADMIN_TOKEN_KEY));
+
+  it("enabling Micho reuses platform memory and persists contextual analysis and inline consent separately", async () => {
+    const f = installMemoryFixture();
+    const platformWrites: unknown[] = [];
+    server.use(
+      http.patch("*/api/settings", async ({ request }) => {
+        platformWrites.push(await request.json());
+        return HttpResponse.json({ success: true });
+      }),
+    );
+    renderSettings();
+    await userEvent.click(
+      await screen.findByRole("checkbox", { name: "MEMORY$MICHO_ANALYSIS" }),
+    );
+    await waitFor(() => expect(f.writes.at(-1)?.analysisEnabled).toBe(true));
+    expect(platformWrites[0]).toMatchObject({
+      agent_settings_diff: { agent_context: { load_memory: true } },
+    });
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "MICHO$MODEL_ANALYSIS" }),
+    );
+    await waitFor(() =>
+      expect(f.writes.at(-1)?.modelAnalysisEnabled).toBe(true),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "MICHO$INLINE_COMPANION" }),
+    ).toBeDisabled();
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "MEMORY$MICHO_PROACTIVE" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("checkbox", { name: "MICHO$INLINE_COMPANION" }),
+      ).toBeEnabled(),
+    );
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "MICHO$INLINE_COMPANION" }),
+    );
+    await waitFor(() =>
+      expect(f.writes.at(-1)?.inlineCompanionEnabled).toBe(true),
+    );
+  });
 
   it("edits the stored persona without changing permissions or other profile configuration", async () => {
     const f = installPersonaFixture();

@@ -1,3 +1,4 @@
+import { MICHO_EXECUTION_TAG } from "@openhands/agent-memory";
 import {
   type ACPEffortOption,
   type ACPModelInfo,
@@ -458,7 +459,11 @@ function readConversationSearchPage(response: unknown): AppConversationPage {
     const { reason } = rawItem;
     if (reason !== "metadata" && reason !== "state") continue;
     const item = requireDirectConversationInfo(rawItem);
-    if (existingIds.has(item.id) || item.tags?.[LOCAL_PLANNER_PARENT_TAG_KEY]) {
+    if (
+      existingIds.has(item.id) ||
+      item.tags?.[LOCAL_PLANNER_PARENT_TAG_KEY] ||
+      item.tags?.[MICHO_EXECUTION_TAG]
+    ) {
       continue;
     }
     existingIds.add(item.id);

@@ -24,6 +24,7 @@ import {
 } from "#/api/backend-registry/health-storage";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { ONBOARDING_COMPLETED_STORAGE_KEY } from "#/components/features/onboarding/use-onboarding-completion";
+import { MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION } from "#/api/agent-server-compatibility";
 
 const rootMocks = vi.hoisted(() => ({
   settings: {
@@ -169,13 +170,11 @@ const RouterStub = createRoutesStub([
     path: "/",
     children: [
       {
-        Component: () => <div data-testid="app-outlet">app outlet</div>,
+        Component: () => <div data-testid="app-outlet" />,
         path: "/",
       },
       {
-        Component: () => (
-          <div data-testid="conversation-outlet">conversation outlet</div>
-        ),
+        Component: () => <div data-testid="conversation-outlet" />,
         path: "/conversations/:conversationId",
       },
     ],
@@ -310,7 +309,11 @@ describe("App root agent-server availability guard", () => {
         }),
       ),
       http.get("*/server_info", () =>
-        HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.63.1" }),
+        HttpResponse.json({
+          uptime: 0,
+          idle_time: 0,
+          version: MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION,
+        }),
       ),
     );
 
@@ -490,7 +493,11 @@ describe("App root agent-server availability guard", () => {
       ),
       http.get("*/server_info", () =>
         agentServerUp
-          ? HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.63.1" })
+          ? HttpResponse.json({
+              uptime: 0,
+              idle_time: 0,
+              version: MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION,
+            })
           : HttpResponse.error(),
       ),
     );
@@ -548,7 +555,11 @@ describe("App root agent-server availability guard", () => {
   it("lets root-level onboarding navigate to the launched conversation before closing", async () => {
     server.use(
       http.get("*/server_info", () =>
-        HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.63.1" }),
+        HttpResponse.json({
+          uptime: 0,
+          idle_time: 0,
+          version: MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION,
+        }),
       ),
     );
 
@@ -734,7 +745,11 @@ describe("App root agent-server availability guard", () => {
         }),
       ),
       http.get("*/server_info", () =>
-        HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.63.1" }),
+        HttpResponse.json({
+          uptime: 0,
+          idle_time: 0,
+          version: MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION,
+        }),
       ),
     );
 

@@ -1,5 +1,6 @@
 import { inQuietHours, normalizeCompanionSettings } from "./companion.mjs";
 import { createMichoCarePrompt } from "./care-prompt.mjs";
+import { localDay } from "./temporal-context.mjs";
 
 /** Sends only queued, authorized care intents to the explicitly bound Micho conversation. */
 export function createCareDispatcher({
@@ -26,7 +27,8 @@ export function createCareDispatcher({
     const settings = normalizeCompanionSettings(store.getCompanionSettings());
     if (!settings.analysisEnabled || !settings.proactiveContactEnabled)
       return { status: "disabled" };
-    if (inQuietHours(current, settings.quietHours))
+    if (settings.inlineCompanionEnabled) return { status: "disabled" };
+    if (inQuietHours(current, settings.quietHours, settings.timeZone))
       return { status: "quiet_hours" };
     if (
       !store
@@ -42,10 +44,12 @@ export function createCareDispatcher({
       )
     )
       return { status: "cooldown" };
-    const today = new Date(current).toISOString().slice(0, 10);
+    const today = localDay(current, settings.timeZone);
     if (
-      dispatched.filter((intent) => intent.createdAt.slice(0, 10) === today)
-        .length >= settings.dailyLimit
+      dispatched.filter(
+        (intent) =>
+          localDay(Date.parse(intent.createdAt), settings.timeZone) === today,
+      ).length >= settings.dailyLimit
     )
       return { status: "daily_limit" };
     const [job] = store.claimCareIntents({

@@ -1,4 +1,5 @@
 import { companionSettingsValid } from "./emotional/settings.mjs";
+export { MICHO_EXECUTION_TAG } from "./companion-constants.mjs";
 export { DEFAULT_EMOTION_KEYWORDS } from "./emotional/settings.mjs";
 export {
   createMichoCarePrompt,
@@ -223,6 +224,37 @@ export async function pairMemoryService(options) {
 export function createMemoryClient(options) {
   const request = transport(options);
   return Object.freeze({
+    getMichoContext(input, options = {}) {
+      if (!object(input) || !id(input.sourceId) || !id(input.sessionId))
+        throw new MemoryError("VALIDATION");
+      return request(
+        "/companion/context",
+        input,
+        (value) =>
+          object(value) &&
+          object(value.temporal) &&
+          Array.isArray(value.memories) &&
+          Array.isArray(value.companionHistory) &&
+          Array.isArray(value.emotionTrend) &&
+          typeof value.truncated === "boolean",
+        "POST",
+        options.signal,
+      );
+    },
+    searchCompanionEvents(input, options = {}) {
+      if (!object(input) || !id(input.sourceId) || !id(input.sessionId))
+        throw new MemoryError("VALIDATION");
+      return request(
+        "/companion/events/search",
+        input,
+        (value) =>
+          object(value) &&
+          Array.isArray(value.items) &&
+          typeof value.truncated === "boolean",
+        "POST",
+        options.signal,
+      );
+    },
     async searchConversations(input, options = {}) {
       if (
         !object(input) ||
@@ -335,10 +367,36 @@ const michoSessionValid = (value) =>
     id(value.profileId) &&
     (value.backendId === null || id(value.backendId)) &&
     string(value.updatedAt));
+const companionResponseValid = (value) =>
+  object(value) &&
+  id(value.id) &&
+  refValid(value.userRef) &&
+  refValid(value.answerRef) &&
+  id(value.sourceAgentMessageId) &&
+  (value.backendId === null || id(value.backendId)) &&
+  ["generated", "suppressed", "retracted"].includes(value.status) &&
+  (value.response === null || string(value.response)) &&
+  string(value.createdAt);
 export function createMemoryAdminClient(options) {
   const request = transport(options);
   return Object.freeze({
     ...createMemoryClient(options),
+    listCompanionResponses(input) {
+      if (!object(input) || !id(input.sourceId) || !id(input.sessionId))
+        throw new MemoryError("VALIDATION");
+      return request(
+        "/companion/responses/search",
+        input,
+        (value) => Array.isArray(value) && value.every(companionResponseValid),
+      );
+    },
+    provideCompanionFeedback(id, feedback) {
+      return request(
+        "/companion/responses/feedback",
+        { id, feedback },
+        companionResponseValid,
+      );
+    },
     listConversationFilters: () =>
       request("/conversations/filters", undefined, conversationFiltersValid),
     listSources: () =>
@@ -429,6 +487,16 @@ export function createMemoryAdminClient(options) {
     },
     getMichoSession: () =>
       request("/companion/session", undefined, michoSessionValid),
+    clearMichoSession(conversationId, backendId) {
+      if (!id(conversationId) || !(backendId === null || id(backendId)))
+        throw new MemoryError("VALIDATION");
+      return request(
+        "/companion/session",
+        { conversationId, backendId },
+        empty,
+        "DELETE",
+      ).then(() => undefined);
+    },
     setMichoSession(input) {
       if (!michoSessionValid(input) || input === null)
         throw new MemoryError("VALIDATION");

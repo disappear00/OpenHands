@@ -13,11 +13,11 @@ import { buildCollectorSource } from "../src/main.mjs";
 const entry = fileURLToPath(new URL("../src/main.mjs", import.meta.url));
 const run = promisify(execFile);
 
-async function start(f) {
+async function start(f, extraArgs = []) {
   const stateDir = join(f.directory, "cli-state");
   const child = spawn(
     process.execPath,
-    [entry, "--state-dir", stateDir, "--port", "0"],
+    [entry, "--state-dir", stateDir, "--port", "0", ...extraArgs],
     { stdio: ["ignore", "pipe", "pipe", "ipc"] },
   );
   let output = "";
@@ -65,6 +65,53 @@ test("CLI service exits on parent IPC disconnect without leaving its listener al
   await child.stop();
   assert.equal((await child.exited)[0], 0);
   await assert.rejects(fetch(`${child.ready.url}/api/agent-memory/v1/healthz`));
+});
+
+test("managed collector restart preserves explicitly paused source and selected session grants", async (t) => {
+  const f = await memoryFixture(t);
+  const args = [
+    "--agent-server-url",
+    "http://127.0.0.1:29999",
+    "--agent-server-key",
+    "synthetic",
+    "--agent-root",
+    "/approved",
+  ];
+  const first = await start(f, args);
+  const code = (await readFile(first.ready.pairCodePath, "utf8")).trim();
+  const paired = await (
+    await fetch(`${first.ready.url}/api/agent-memory/v1/pair`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code }),
+    })
+  ).json();
+  const headers = {
+    "content-type": "application/json",
+    authorization: `Bearer ${paired.token}`,
+  };
+  const saved = await fetch(
+    `${first.ready.url}/api/agent-memory/v1/sources/local-agent-server`,
+    {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({
+        enabled: false,
+        approvedSessions: { mode: "selected", sessionIds: ["keep"] },
+      }),
+    },
+  );
+  assert.equal(saved.status, 200);
+  await first.stop();
+  const second = await start(f, args);
+  const sources = await (
+    await fetch(`${second.ready.url}/api/agent-memory/v1/sources`, { headers })
+  ).json();
+  assert.equal(sources[0].config.enabled, false);
+  assert.deepEqual(sources[0].config.approvedSessions, {
+    mode: "selected",
+    sessionIds: ["keep"],
+  });
 });
 
 test("CLI refuses to adopt a nonempty unowned state directory", async (t) => {

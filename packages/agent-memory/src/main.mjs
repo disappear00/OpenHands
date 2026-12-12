@@ -20,6 +20,17 @@ import { startCollectors } from "./connectors/scheduler.mjs";
 import { createEmotionWorker } from "./emotional/companion.mjs";
 import { createCareDispatcher } from "./emotional/dispatcher.mjs";
 import { validEventTimeZone } from "./connectors/event-time.mjs";
+import {
+  ConversationClient,
+  AgentProfilesClient,
+  ProfilesClient,
+} from "@openhands/typescript-client/clients";
+import { createMichoModelAnalyzer } from "./emotional/model-analyzer.mjs";
+import {
+  createInlineCompanionWorker,
+  getMichoContext,
+} from "./emotional/inline-companion.mjs";
+import { authorizeConversation } from "./search.mjs";
 
 function options(argv) {
   const result = { port: 0, allowedOrigins: [], reset: false };
@@ -135,6 +146,8 @@ export async function main(argv = process.argv.slice(2)) {
   let readerCredential;
   let emotionTimer;
   let emotionStopped = false;
+  let emotionRun;
+  const emotionAbort = new AbortController();
   try {
     // Acquire the store instance lease before touching authentication state.
     const auth = createMemoryAuth({
@@ -149,14 +162,18 @@ export async function main(argv = process.argv.slice(2)) {
       return;
     }
     let collector;
-    const emotionWorker = createEmotionWorker({ store });
+    let emotionWorker = createEmotionWorker({ store });
     let careDispatcher;
     const scheduleEmotionWork = () => {
       if (emotionStopped) return;
       emotionTimer = setTimeout(async () => {
         try {
-          await emotionWorker.processOne();
-          await careDispatcher?.processOne();
+          emotionRun = (async () => {
+            await emotionWorker.processOne();
+            if (!store.getCompanionSettings()?.inlineCompanionEnabled)
+              await careDispatcher?.processOne();
+          })();
+          await emotionRun;
         } catch {
           /* leases make failures retryable */
         }
@@ -165,7 +182,7 @@ export async function main(argv = process.argv.slice(2)) {
     };
     scheduleEmotionWork();
     if (config.agentServerUrl && config.agentServerKey) {
-      const source = buildCollectorSource({
+      const launchSource = buildCollectorSource({
         id: config.sourceId,
         agentServerUrl: config.agentServerUrl,
         allowedProjects: config.allowedProjects,
@@ -173,8 +190,70 @@ export async function main(argv = process.argv.slice(2)) {
         approvedRoots: config.approvedRoots,
         eventTimeZone: config.eventTimeZone,
       });
+      const previousSource = store.getSource(launchSource.id);
+      const source =
+        previousSource?.connectionId === launchSource.connectionId
+          ? { ...launchSource, ...previousSource }
+          : launchSource;
       store.setSource(source);
       readerCredential = auth.issueManagedReader(source.id);
+      const accessProvider = () => auth.authenticate(readerCredential.token);
+      const model = createMichoModelAnalyzer({
+        store,
+        onFailure: (failure) =>
+          console.error(
+            JSON.stringify({ type: "micho-model-error", ...failure }),
+          ),
+        authorizeInput: (input) => {
+          const settings = store.getCompanionSettings();
+          if (!settings?.analysisEnabled || !settings?.modelAnalysisEnabled)
+            throw new MemoryError("FORBIDDEN");
+          const user = input.user ?? input.message;
+          authorizeConversation(
+            store,
+            accessProvider(),
+            user.sourceId,
+            user.sessionId,
+          );
+          if (!store.getMessage(user)) throw new MemoryError("CONFLICT");
+        },
+        client: new ConversationClient({
+          host: config.agentServerUrl,
+          apiKey: config.agentServerKey,
+          timeout: 30000,
+        }),
+        profiles: new AgentProfilesClient({
+          host: config.agentServerUrl,
+          apiKey: config.agentServerKey,
+          timeout: 10000,
+        }),
+        llmProfiles: new ProfilesClient({
+          host: config.agentServerUrl,
+          apiKey: config.agentServerKey,
+          timeout: 10000,
+        }),
+        signal: emotionAbort.signal,
+      });
+      const inline = createInlineCompanionWorker({
+        store,
+        analyze: model.analyze,
+        accessProvider,
+      });
+      emotionWorker = createEmotionWorker({
+        store,
+        leaseMs: 180000,
+        processTurn: inline.processTurn,
+        analyzer: async (input) => {
+          if (!store.getCompanionSettings()?.modelAnalysisEnabled)
+            return model.analyzeWithFallback(input);
+          const context = getMichoContext(
+            store,
+            { sourceId: input.ref.sourceId, sessionId: input.ref.sessionId },
+            accessProvider(),
+          );
+          return model.analyzeWithFallback({ ...input, context });
+        },
+      });
       const agentClient = createAgentServerClient({
         host: config.agentServerUrl,
         apiKey: config.agentServerKey,
@@ -219,6 +298,8 @@ export async function main(argv = process.argv.slice(2)) {
       await collector?.stop();
       emotionStopped = true;
       clearTimeout(emotionTimer);
+      emotionAbort.abort();
+      await emotionRun?.catch(() => {});
       await api.close();
       store.close();
       process.exit(0);
@@ -231,6 +312,8 @@ export async function main(argv = process.argv.slice(2)) {
       close: async () => {
         emotionStopped = true;
         clearTimeout(emotionTimer);
+        emotionAbort.abort();
+        await emotionRun?.catch(() => {});
         await collector?.stop();
         await api.close();
         store.close();
@@ -239,6 +322,8 @@ export async function main(argv = process.argv.slice(2)) {
   } catch (error) {
     emotionStopped = true;
     clearTimeout(emotionTimer);
+    emotionAbort.abort();
+    await emotionRun?.catch(() => {});
     store.close();
     throw error;
   }

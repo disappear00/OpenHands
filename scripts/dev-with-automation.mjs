@@ -1594,7 +1594,12 @@ function buildViteFrontendEnv(config) {
     VITE_BIND_HOST: config.bindHost,
     VITE_MEMORY_ENABLED: config.memoryLaunch?.enabled ? "true" : "false",
   };
-  if (config.memoryReady?.adminToken) {
+  if (
+    config.memoryReady?.adminToken &&
+    config.launchAgentServer &&
+    !config.isPublic &&
+    isLoopbackBind(config.bindHost)
+  ) {
     viteEnv.VITE_MEMORY_ADMIN_TOKEN = config.memoryReady.adminToken;
   }
   if (config.memoryReady?.readerCredentialFile) {
@@ -2250,6 +2255,12 @@ function startStaticFrontend(config, staticDir, { onUnexpectedExit } = {}) {
       // Clear an inherited key in public or frontend-only mode.
       env: {
         SESSION_API_KEY: keyPolicy.sessionApiKey || "",
+        OH_CANVAS_MEMORY_RUNTIME_CONFIG:
+          keyPolicy.sessionApiKey &&
+          isLoopbackBind(config.bindHost) &&
+          config.memoryReady?.ready
+            ? JSON.stringify(buildViteFrontendEnv(config))
+            : "",
       },
       onUnexpectedExit,
     },

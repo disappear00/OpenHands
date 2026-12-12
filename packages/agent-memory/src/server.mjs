@@ -8,6 +8,11 @@ import {
 } from "./emotional/companion.mjs";
 import { companionSettingsValid } from "./emotional/settings.mjs";
 import { validEventTimeZone } from "./connectors/event-time.mjs";
+import {
+  getMichoContext,
+  searchCompanionEvents,
+} from "./emotional/inline-companion.mjs";
+import { authorizeConversation } from "./search.mjs";
 
 const PREFIX = "/api/agent-memory/v1";
 const MAX_BODY = 1024 * 1024;
@@ -89,11 +94,7 @@ function requireAdmin(access) {
 function companionSettings(value, previous) {
   if (!companionSettingsValid(value, { partial: true, allowUnknown: false }))
     throw new MemoryError("VALIDATION", 422);
-  return normalizeCompanionSettings(
-    value.keywordRules === undefined
-      ? { ...value, keywordRules: previous?.keywordRules }
-      : value,
-  );
+  return normalizeCompanionSettings({ ...previous, ...value });
 }
 
 function sourceSession(store, access, sourceId, sessionId) {
@@ -189,7 +190,7 @@ function checkIngest(store, access, data) {
           "branchId",
           "historyKind",
         ],
-        ["ingestionMode", "completion"],
+        ["ingestionMode", "completion", "turnComplete"],
       ) &&
       origin(v) &&
       [v.segmentId, v.messageId, v.revision].every(id) &&
@@ -206,7 +207,8 @@ function checkIngest(store, access, data) {
           v.ingestionMode,
         )) &&
       (v.completion === undefined ||
-        ["complete", "incomplete", "unknown"].includes(v.completion)),
+        ["complete", "incomplete", "unknown"].includes(v.completion)) &&
+      (v.turnComplete === undefined || typeof v.turnComplete === "boolean"),
     captureReports: (v) =>
       shape(v, [
         "id",
@@ -497,6 +499,65 @@ export async function startMemoryServer({
         );
       if (req.method === "POST" && route === "/conversations/excerpt")
         return json(res, 200, getExcerpt(store, await body(req), access));
+      if (req.method === "POST" && route === "/companion/context")
+        return json(
+          res,
+          200,
+          getMichoContext(store, await body(req), access, now()),
+        );
+      if (req.method === "POST" && route === "/companion/events/search")
+        return json(
+          res,
+          200,
+          searchCompanionEvents(store, await body(req), access),
+        );
+      if (req.method === "POST" && route === "/companion/responses/search") {
+        requireAdmin(access);
+        const input = await body(req);
+        if (!id(input?.sourceId) || !id(input?.sessionId))
+          throw new MemoryError("VALIDATION");
+        authorizeConversation(store, access, input.sourceId, input.sessionId);
+        const settings = normalizeCompanionSettings(
+          store.getCompanionSettings(),
+        );
+        const source = store.getSource(input.sourceId);
+        const conversation = store.getConversation(
+          input.sourceId,
+          input.sessionId,
+        );
+        const permitted =
+          source?.enabled &&
+          selected(source.approvedSessions, input.sessionId) &&
+          (conversation?.scopeMapping === "project"
+            ? source.allowedProjects.includes(conversation.projectId)
+            : conversation?.scopeMapping === "personal"
+              ? source.allowPersonal
+              : true);
+        return json(
+          res,
+          200,
+          settings.analysisEnabled &&
+            settings.modelAnalysisEnabled &&
+            settings.inlineCompanionEnabled &&
+            settings.proactiveContactEnabled &&
+            permitted
+            ? store.listCompanionResponses({
+                sourceId: input.sourceId,
+                sessionId: input.sessionId,
+              })
+            : [],
+        );
+      }
+      if (req.method === "POST" && route === "/companion/responses/feedback") {
+        requireAdmin(access);
+        const input = await body(req);
+        if (!id(input?.id)) throw new MemoryError("VALIDATION");
+        return json(
+          res,
+          200,
+          store.provideCompanionFeedback(input.id, input.feedback),
+        );
+      }
       if (req.method === "GET" && route === "/conversations/filters") {
         requireAdmin(access);
         return json(res, 200, store.listConversationFilters(access));
@@ -526,6 +587,11 @@ export async function startMemoryServer({
           return json(res, 200, store.getMichoSession());
         if (req.method === "PUT")
           return json(res, 200, store.setMichoSession(await body(req)));
+        if (req.method === "DELETE") {
+          const input = await body(req);
+          store.clearMichoSession(input?.conversationId, input?.backendId);
+          return json(res, 204);
+        }
       }
       if (route === "/companion/observations" && req.method === "GET") {
         requireAdmin(access);

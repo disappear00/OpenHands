@@ -96,7 +96,7 @@ export type IngestResult = {
 export type MessageChange = {
   id: number;
   ref: SourceRef;
-  changeKind: "inserted" | "updated" | "deleted";
+  changeKind: "inserted" | "updated" | "deleted" | "completed";
   ingestionMode: IngestionMode;
   completion: MessageCompletion;
   createdAt: string;
@@ -112,6 +112,10 @@ export const DEFAULT_EMOTION_KEYWORDS: Readonly<{
   highIntensity: readonly string[];
 }>;
 export type CompanionSettings = {
+  inlineCompanionEnabled?: boolean;
+  modelAnalysisEnabled?: boolean;
+  timeZone?: string;
+  importantDates?: Array<{ id: string; label: string; monthDay: string }>;
   analysisEnabled: boolean;
   proactiveContactEnabled: boolean;
   cooldownMs: number;
@@ -221,6 +225,14 @@ export type Access = {
   allowUnmapped?: boolean;
 };
 export type MemoryClient = {
+  getMichoContext(
+    input: MichoContextInput,
+    options?: { signal?: AbortSignal },
+  ): Promise<MichoContext>;
+  searchCompanionEvents(
+    input: MichoContextInput,
+    options?: { signal?: AbortSignal },
+  ): Promise<{ items: CompanionHistoryItem[]; truncated: boolean }>;
   searchConversations(
     input: SearchInput,
     options?: { signal?: AbortSignal },
@@ -232,6 +244,14 @@ export type MemoryClient = {
 };
 export type SourceView = { config: SourceConfig; status: SourceStatus };
 export type MemoryAdminClient = MemoryClient & {
+  listCompanionResponses(input: {
+    sourceId: string;
+    sessionId: string;
+  }): Promise<CompanionResponse[]>;
+  provideCompanionFeedback(
+    id: string,
+    feedback: CareFeedback,
+  ): Promise<CompanionResponse>;
   listConversationFilters(): Promise<ConversationFilters>;
   listSources(): Promise<SourceView[]>;
   setSource(input: SourceConfig): Promise<SourceView>;
@@ -249,6 +269,10 @@ export type MemoryAdminClient = MemoryClient & {
     expectedStatus?: CareIntent["status"],
   ): Promise<CareIntent>;
   getMichoSession(): Promise<MichoSessionBinding | null>;
+  clearMichoSession(
+    conversationId: string,
+    backendId: string | null,
+  ): Promise<void>;
   setMichoSession(binding: MichoSessionBinding): Promise<MichoSessionBinding>;
 };
 export type MemoryErrorCode =
@@ -278,3 +302,65 @@ export function pairMemoryService(options: {
   code: string;
   timeoutMs?: number;
 }): Promise<{ token: string; tokenId: string; credentialFile: string }>;
+
+export const MICHO_EXECUTION_TAG: string;
+export type MichoContextInput = {
+  sourceId: string;
+  sessionId: string;
+  query?: string;
+  limit?: number;
+  from?: string;
+  to?: string;
+};
+export type CompanionHistoryItem = {
+  id: string;
+  answerRef: SourceRef;
+  content: string;
+  feedback: CareFeedback | null;
+  createdAt: string;
+};
+export type MichoContext = {
+  relationship: {
+    lastDirectInteractionAt: string | null;
+    preferences: Array<{ id: string; text: string }>;
+    feedback: Record<CareFeedback, number>;
+    inferredCloseness: null;
+  };
+  temporal: {
+    timeZone: string;
+    localDate: string;
+    localTime: string;
+    isWeekend: boolean;
+    calendarHints: string[];
+    importantDates: Array<{ id: string; label: string; monthDay: string }>;
+  };
+  memories: Array<{
+    id: string;
+    text: string;
+    category: string;
+    sourceRefs: SourceRef[];
+    updatedAt: string;
+  }>;
+  companionHistory: CompanionHistoryItem[];
+  emotionTrend: Array<{
+    signal: string;
+    intensity: string;
+    createdAt: string;
+    weight: number;
+  }>;
+  truncated: boolean;
+};
+export type CompanionResponse = {
+  id: string;
+  userRef: SourceRef;
+  answerRef: SourceRef;
+  sourceAgentMessageId: string;
+  backendId: string | null;
+  michoProfileId: string;
+  status: "generated" | "suppressed" | "retracted";
+  response: string | null;
+  reason: string;
+  createdAt: string;
+  policyVersion: string;
+  feedback?: CareFeedback;
+};

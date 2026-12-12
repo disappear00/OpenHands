@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { __resetActiveStoreForTests } from "#/api/backend-registry/active-store";
+import { MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION } from "#/api/agent-server-compatibility";
 import {
   ActiveBackendProvider,
   useActiveBackendContext,
@@ -77,7 +78,9 @@ function TestSeed({
 beforeEach(() => {
   window.localStorage.clear();
   getServerInfoMock.mockReset();
-  getServerInfoMock.mockResolvedValue({ version: "1.63.1" });
+  getServerInfoMock.mockResolvedValue({
+    version: MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION,
+  });
   __resetActiveStoreForTests();
 });
 

@@ -38,6 +38,7 @@ import {
   applySessionKeyPolicy,
   DEFAULT_BIND_HOST,
   isForeignLoopbackRequest,
+  isLoopbackBind,
 } from "./bind-host.mjs";
 import {
   createProxyHandlers,
@@ -105,6 +106,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
     vscodeBasePath: null,
     // Also settable via the --disable-telemetry flag below.
     disableTelemetry: isEnvFlagEnabled(env.AGENT_CANVAS_DISABLE_TELEMETRY),
+    memoryRuntimeConfig: env.OH_CANVAS_MEMORY_RUNTIME_CONFIG || null,
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -151,7 +153,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
         break;
       case "--vscode-base-path": {
         const prefix = argv[++i];
-        if (!prefix || !prefix.startsWith("/")) {
+        if (!prefix?.startsWith("/")) {
           throw new Error(
             `--vscode-base-path value must start with '/': ${prefix ?? "(empty)"}`,
           );
@@ -171,7 +173,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
         break;
       case "--reject-prefix": {
         const prefix = argv[++i];
-        if (!prefix || !prefix.startsWith("/")) {
+        if (!prefix?.startsWith("/")) {
           throw new Error(
             `--reject-prefix value must start with '/': ${prefix ?? "(empty)"}`,
           );
@@ -181,7 +183,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
       }
       case "--no-referrer-prefix": {
         const prefix = argv[++i];
-        if (!prefix || !prefix.startsWith("/")) {
+        if (!prefix?.startsWith("/")) {
           throw new Error(
             `--no-referrer-prefix value must start with '/': ${prefix ?? "(empty)"}`,
           );
@@ -193,6 +195,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
       case "--help":
         showHelp();
         process.exit(0);
+        break;
       default:
         throw new Error(`Unknown flag: ${flag}`);
     }
@@ -386,6 +389,7 @@ function makeConfigInjectionScript(
   basePath,
   vscodeBasePath,
   disableTelemetry,
+  memoryRuntimeConfig,
 ) {
   const parts = [];
 
@@ -444,6 +448,11 @@ function makeConfigInjectionScript(
   if (disableTelemetry) {
     parts.push(`window.__AGENT_CANVAS_DO_NOT_TRACK__=true;`);
   }
+  if (memoryRuntimeConfig && sessionApiKey && !authRequired && !lockToCloud) {
+    parts.push(
+      `window.__AGENT_CANVAS_MEMORY_RUNTIME_CONFIG__=${serializeForInlineScript(memoryRuntimeConfig)};`,
+    );
+  }
 
   if (parts.length === 0) return "";
 
@@ -466,6 +475,7 @@ async function serveInjectedIndexHtml(
     basePath,
     vscodeBasePath,
     disableTelemetry,
+    memoryRuntimeConfig,
   } = {},
 ) {
   let content;
@@ -483,6 +493,7 @@ async function serveInjectedIndexHtml(
     basePath,
     vscodeBasePath,
     disableTelemetry,
+    memoryRuntimeConfig,
   );
   // Inject right before </head> so the key is available before any app code runs.
   // replace() targets the first (and only) </head> in well-formed HTML.
@@ -533,6 +544,7 @@ function needsRuntimeInjection(injectionOpts) {
     injectionOpts.lockToCloud ||
     injectionOpts.vscodeBasePath ||
     injectionOpts.disableTelemetry ||
+    injectionOpts.memoryRuntimeConfig ||
     (injectionOpts.basePath && injectionOpts.basePath !== "/"),
   );
 }
@@ -688,6 +700,10 @@ export function startStaticServer(config) {
     basePath: normalizeBasePath(config.basePath),
     vscodeBasePath: config.vscodeBasePath || null,
     disableTelemetry: config.disableTelemetry || false,
+    memoryRuntimeConfig:
+      policy.sessionApiKey && isLoopbackBind(host) && !config.lockToCloud
+        ? config.memoryRuntimeConfig || null
+        : null,
   };
   const basePath = injectionOpts.basePath;
   const rejectPrefixes = config.rejectPrefixes ?? [];

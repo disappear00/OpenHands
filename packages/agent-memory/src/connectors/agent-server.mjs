@@ -3,6 +3,7 @@ import {
   AgentProfilesClient,
 } from "@openhands/typescript-client/clients";
 import { MemoryError } from "../client.mjs";
+import { MICHO_EXECUTION_TAG } from "../companion-constants.mjs";
 import { isWithinApprovedRoot } from "../path-authorization.mjs";
 import {
   parseEventTimestamp,
@@ -175,6 +176,7 @@ export async function syncAgentServer({
         }),
       );
       for (const info of catalog.items) {
+        if (info.tags?.[MICHO_EXECUTION_TAG]) continue;
         if (!pathId(info?.id)) throw new MemoryError("UNSUPPORTED_SOURCE");
         if (conversationsSeen.has(info.id)) continue;
         conversationsSeen.add(info.id);
@@ -345,6 +347,13 @@ export async function syncAgentServer({
             ) || String(a.id).localeCompare(String(b.id)),
         );
         const originals = new Map();
+        const finalMessageId = ["finished", "idle"].includes(
+          info.execution_status,
+        )
+          ? events
+              .filter((event) => visibleMessage(event)?.role === "assistant")
+              .at(-1)?.id
+          : undefined;
         function project(event, revision = event.id, editedText) {
           if (!id(event.id)) throw new MemoryError("UNSUPPORTED_SOURCE");
           const llm = visibleMessage(event);
@@ -386,6 +395,9 @@ export async function syncAgentServer({
             historyKind: "live",
             ingestionMode: mode,
             completion: "complete",
+            turnComplete:
+              event.action?.kind === "FinishAction" ||
+              event.id === finalMessageId,
           });
         }
         for (const event of events) {

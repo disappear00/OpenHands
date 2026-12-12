@@ -129,5 +129,30 @@ export function createMemoryMcpServer({ client }) {
     ref,
     (input, extra) => client.getExcerpt(input, { signal: extra.signal }),
   );
+  const companion = z
+    .object({
+      sourceId: id,
+      sessionId: id,
+      query: z.string().max(1000).optional(),
+      limit: z.number().int().min(1).max(10).optional(),
+      from: z.string().datetime({ offset: true }).optional(),
+      to: z.string().datetime({ offset: true }).optional(),
+    })
+    .strict();
+  tool(
+    "micho_get_relevant_context",
+    "Read a bounded overview of confirmed long-term memory, recent companion feedback, emotional trends and local date context. Use an authorized source/session reference from history search. Calendar hints are not assumed preferences; emotional signals are not diagnoses." +
+      warning,
+    companion,
+    (input, extra) => client.getMichoContext(input, { signal: extra.signal }),
+  );
+  tool(
+    "micho_search_companion_events",
+    "Search Micho's supplements and feedback from other Agent conversations. These records are separate from the direct Micho chat. Query rather than assuming old supplements remain in context." +
+      warning,
+    companion,
+    (input, extra) =>
+      client.searchCompanionEvents(input, { signal: extra.signal }),
+  );
   return server;
 }

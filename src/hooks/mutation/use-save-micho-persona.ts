@@ -3,7 +3,6 @@ import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-se
 import { getActiveBackend } from "#/api/backend-registry/active-store";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { AGENT_PROFILES_QUERY_KEYS } from "#/hooks/query/query-keys";
-import { MICHO_PROFILE_NAME } from "#/utils/micho-profile";
 import { mergeAgentProfileSaveInput } from "#/components/features/settings/agent-profiles/merge-agent-profile-save-input";
 
 export interface MichoPersonaDraft {
@@ -36,15 +35,18 @@ export function useSaveMichoPersona() {
     }: MichoPersonaDraft & { profileId: string }) => {
       if (!persona.trim()) throw new Error("Micho persona must not be empty.");
       assertBackend();
+      const catalog = await AgentProfilesService.listProfiles();
+      assertBackend();
+      const name = catalog.profiles.find((item) => item.id === profileId)?.name;
+      if (!name) throw new Error("Micho profile identity changed.");
       // Save is a whole-profile overwrite: re-read first to preserve unrelated edits.
-      const { profile } =
-        await AgentProfilesService.getProfile(MICHO_PROFILE_NAME);
+      const { profile } = await AgentProfilesService.getProfile(name);
       assertBackend();
       if (profile.id !== profileId || profile.agent_kind !== "openhands") {
         throw new Error("Micho profile identity changed.");
       }
       return AgentProfilesService.saveProfile(
-        MICHO_PROFILE_NAME,
+        name,
         mergeAgentProfileSaveInput(profile, {
           agent_kind: "openhands",
           persona,

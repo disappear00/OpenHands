@@ -6,6 +6,7 @@ import {
   type EmotionKeywordRules,
 } from "@openhands/agent-memory";
 import { I18nKey } from "#/i18n/declaration";
+import { randomUUID } from "#/utils/random-uuid";
 
 const KEYWORD_FIELDS = [
   { key: "distress", label: I18nKey.MICHO$DISTRESS_KEYWORDS },
@@ -42,6 +43,10 @@ function draftFromSettings(settings: CompanionSettings) {
     quietEnabled: settings.quietHours !== null,
     quietStart: settings.quietHours?.start.padStart(5, "0") ?? "22:00",
     quietEnd: settings.quietHours?.end.padStart(5, "0") ?? "08:00",
+    timeZone: settings.timeZone ?? "UTC",
+    importantDates: (settings.importantDates ?? [])
+      .map((entry) => `${entry.monthDay} ${entry.label}`)
+      .join("\n"),
   };
 }
 
@@ -88,6 +93,39 @@ export function MichoRulesForm({
       positive: parseKeywords(draft.positive),
       highIntensity: parseKeywords(draft.highIntensity),
     };
+    let importantDates: NonNullable<CompanionSettings["importantDates"]>;
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: draft.timeZone });
+      importantDates = draft.importantDates
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const match = /^(\d{2}-\d{2})\s+(.+)$/.exec(line);
+          if (
+            !match ||
+            match[2].length > 128 ||
+            !Number.isFinite(Date.parse(`2000-${match[1]}T00:00:00Z`)) ||
+            new Date(`2000-${match[1]}T00:00:00Z`)
+              .toISOString()
+              .slice(5, 10) !== match[1]
+          )
+            throw new Error("Invalid important date.");
+          const previous = settings.importantDates?.find(
+            (entry) => entry.monthDay === match[1] && entry.label === match[2],
+          );
+          return {
+            id: previous?.id ?? randomUUID(),
+            monthDay: match[1],
+            label: match[2],
+          };
+        });
+      if (importantDates.length > 50)
+        throw new Error("Too many important dates.");
+    } catch {
+      setNotice("invalid");
+      return;
+    }
     if (
       Object.values(keywordRules).some(
         (terms) =>
@@ -110,6 +148,8 @@ export function MichoRulesForm({
       // Read the latest permissions rather than the form's initial snapshot.
       const saved = await onSave({
         ...settings,
+        timeZone: draft.timeZone,
+        importantDates,
         keywordRules,
         cooldownMs: Number(draft.cooldownMinutes) * 60000,
         dailyLimit: Number(draft.dailyLimit),
@@ -138,6 +178,24 @@ export function MichoRulesForm({
         {t(I18nKey.MICHO$RULES_DESCRIPTION)}
       </p>
       <fieldset disabled={isSaving} className="space-y-4">
+        <label className="flex flex-col gap-2 text-sm">
+          <span>{t(I18nKey.AUTOMATIONS$TIMEZONE)}</span>
+          <input
+            required
+            className={INPUT_CLASS}
+            value={draft.timeZone}
+            onChange={(event) => change("timeZone", event.target.value)}
+          />
+        </label>
+        <label className="flex flex-col gap-2 text-sm">
+          <span>{t(I18nKey.MICHO$IMPORTANT_DATES)}</span>
+          <textarea
+            rows={3}
+            className={INPUT_CLASS}
+            value={draft.importantDates}
+            onChange={(event) => change("importantDates", event.target.value)}
+          />
+        </label>
         <div className="grid gap-3 md:grid-cols-3">
           {KEYWORD_FIELDS.map(({ key, label }) => (
             <label key={key} className="flex min-w-0 flex-col gap-2 text-sm">

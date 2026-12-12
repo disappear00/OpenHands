@@ -75,6 +75,8 @@ test("stdio consumers discover identical generic tools and historical instructio
       "memory_get_excerpt",
       "memory_recent_conversations",
       "memory_search_conversations",
+      "micho_get_relevant_context",
+      "micho_search_companion_events",
     ]);
     const result = await client.callTool({
       name: "memory_search_conversations",
@@ -95,7 +97,7 @@ test("offline companion still permits tool discovery and is never started by the
   const f = await fixture(t);
   await f.api.close();
   const { client } = await connect(f);
-  assert.equal((await client.listTools()).tools.length, 3);
+  assert.equal((await client.listTools()).tools.length, 5);
   const result = await client.callTool({
     name: "memory_search_conversations",
     arguments: { query: "", sort: "recent" },
@@ -103,6 +105,39 @@ test("offline companion still permits tool discovery and is never started by the
   assert.equal(result.isError, true);
   assert.equal(result.structuredContent.error.code, "UNAVAILABLE");
   await assert.rejects(fetch(`${f.api.url}/api/agent-memory/v1/healthz`));
+});
+
+test("Micho's bounded context MCP reads confirmed memory and denies other sessions using the same reader grants", async (t) => {
+  const f = await fixture(t);
+  f.store.createManualMemory(
+    {
+      scope: { kind: "project", projectId: "project-a" },
+      category: "preference",
+      text: "先倾听，不急着给建议",
+    },
+    f.owner,
+  );
+  const { client } = await connect(f);
+  const context = await client.callTool({
+    name: "micho_get_relevant_context",
+    arguments: { sourceId: "source-a", sessionId: "session-a" },
+  });
+  assert.equal(context.isError, false);
+  assert.equal(
+    context.structuredContent.memories[0].text,
+    "先倾听，不急着给建议",
+  );
+  assert.ok(JSON.stringify(context).length <= 12000);
+  const denied = await client.callTool({
+    name: "micho_get_relevant_context",
+    arguments: { sourceId: "source-a", sessionId: "other-session" },
+  });
+  assert.equal(denied.structuredContent.error.code, "FORBIDDEN");
+  const history = await client.callTool({
+    name: "micho_search_companion_events",
+    arguments: { sourceId: "source-a", sessionId: "session-a" },
+  });
+  assert.deepEqual(history.structuredContent.items, []);
 });
 
 test("MCP refuses an admin credential file instead of granting agents administrative read scope", async (t) => {

@@ -90,6 +90,69 @@ async function tokenFor(f, role = "reader") {
   return result.data;
 }
 
+test("inline notes require current consent and source authority, and feedback hides a published note", async (t) => {
+  const f = await fixture(t);
+  f.store.setSource(sampleSource());
+  const batch = sampleBatch({ messageId: "question" });
+  batch.messages.push({
+    ...batch.messages[0],
+    messageId: "answer",
+    role: "assistant",
+  });
+  f.store.ingest("source-a", batch);
+  f.store.setCompanionSettings({
+    analysisEnabled: true,
+    modelAnalysisEnabled: true,
+    proactiveContactEnabled: true,
+    inlineCompanionEnabled: true,
+  });
+  f.store.saveCompanionEvent({
+    id: "note",
+    userRef: batch.messages[0],
+    answerRef: batch.messages[1],
+    sourceAgentMessageId: "answer",
+    backendId: "local",
+    status: "generated",
+    reason: "companion_opportunity",
+    response: "Leave room to rest.",
+    createdAt: "2026-12-08T12:00:00Z",
+  });
+  const input = { sourceId: "source-a", sessionId: "session-a" };
+  const read = () =>
+    f.call("/companion/responses/search", { token: f.admin, body: input });
+  assert.equal((await read()).data[0].response, "Leave room to rest.");
+  const reader = await tokenFor(f);
+  assert.equal(
+    (
+      await f.call("/companion/responses/search", {
+        token: reader.token,
+        body: input,
+      })
+    ).status,
+    403,
+  );
+  for (const consent of [
+    "analysisEnabled",
+    "modelAnalysisEnabled",
+    "proactiveContactEnabled",
+    "inlineCompanionEnabled",
+  ]) {
+    f.store.setCompanionSettings({ [consent]: false });
+    assert.deepEqual((await read()).data, []);
+    f.store.setCompanionSettings({ [consent]: true });
+  }
+  f.store.setSource({ ...sampleSource(), enabled: false });
+  assert.deepEqual((await read()).data, []);
+  f.store.setSource(sampleSource());
+  const feedback = await f.call("/companion/responses/feedback", {
+    token: f.admin,
+    body: { id: "note", feedback: "not_now" },
+  });
+  assert.equal(feedback.status, 200);
+  assert.equal(feedback.data.feedback, "not_now");
+  assert.deepEqual((await read()).data, []);
+});
+
 test("pairing is one-use and expiration requires a fresh out-of-band code", async (t) => {
   const f = await fixture(t);
   assert.equal((await f.call("/pair", { body: { code: f.code } })).status, 401);
@@ -454,7 +517,7 @@ test("care feedback is admin-only and returns a conflict for stale expected stat
   assert.equal(changed.data.status, "cancelled");
 });
 
-test("Micho session binding is admin-only and replaces the prior binding atomically", async (t) => {
+test("Micho session binding is admin-only, preserves direct chat and requires explicit compare-and-clear before replacement", async (t) => {
   const f = await fixture(t);
   f.store.setSource(sampleSource());
   assert.equal(
@@ -480,6 +543,43 @@ test("Micho session binding is admin-only and replaces the prior binding atomica
   assert.deepEqual(
     (await f.call("/companion/session", { token: f.admin })).data,
     { ...binding, updatedAt: "2026-12-11T12:00:00.000Z" },
+  );
+  assert.equal(
+    (
+      await f.call("/companion/session", {
+        token: f.admin,
+        method: "PUT",
+        body: { ...binding, conversationId: "another-chat" },
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (
+      await f.call("/companion/session", {
+        token: f.admin,
+        method: "DELETE",
+        body: { conversationId: "wrong", backendId: binding.backendId },
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (
+      await f.call("/companion/session", {
+        token: f.admin,
+        method: "DELETE",
+        body: {
+          conversationId: binding.conversationId,
+          backendId: binding.backendId,
+        },
+      })
+    ).status,
+    204,
+  );
+  assert.equal(
+    (await f.call("/companion/session", { token: f.admin })).data,
+    null,
   );
   const reader = await tokenFor(f);
   assert.equal(

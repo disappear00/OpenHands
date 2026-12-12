@@ -33,6 +33,10 @@ export const DEFAULT_COMPANION_SETTINGS = Object.freeze({
   quietHours: null,
   michoSourceIds: Object.freeze([]),
   keywordRules: DEFAULT_EMOTION_KEYWORDS,
+  inlineCompanionEnabled: false,
+  modelAnalysisEnabled: false,
+  timeZone: "UTC",
+  importantDates: Object.freeze([]),
 });
 
 export function keywordRulesValid(value) {
@@ -65,6 +69,39 @@ const quietHoursValid = (value) =>
         /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(value[key]),
     ));
 const fields = {
+  inlineCompanionEnabled: (value) => typeof value === "boolean",
+  modelAnalysisEnabled: (value) => typeof value === "boolean",
+  timeZone: (value) => {
+    if (typeof value !== "string" || value.length > 128) return false;
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: value });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  importantDates: (value) =>
+    Array.isArray(value) &&
+    value.length <= 50 &&
+    value.every(
+      (entry) =>
+        object(entry) &&
+        Object.keys(entry).every((key) =>
+          ["id", "label", "monthDay"].includes(key),
+        ) &&
+        typeof entry.id === "string" &&
+        entry.id.length > 0 &&
+        entry.id.length <= 128 &&
+        typeof entry.label === "string" &&
+        entry.label.trim().length > 0 &&
+        entry.label.length <= 128 &&
+        typeof entry.monthDay === "string" &&
+        /^\d{2}-\d{2}$/.test(entry.monthDay) &&
+        Number.isFinite(Date.parse(`2000-${entry.monthDay}T00:00:00Z`)) &&
+        new Date(`2000-${entry.monthDay}T00:00:00Z`)
+          .toISOString()
+          .slice(5, 10) === entry.monthDay,
+    ),
   analysisEnabled: (value) => typeof value === "boolean",
   proactiveContactEnabled: (value) => typeof value === "boolean",
   cooldownMs: (value) => duration(value, 0, 7 * 24 * 60 * 60 * 1000),
@@ -93,7 +130,14 @@ export function companionSettingsValid(
   return Object.entries(fields).every(([key, valid]) =>
     Object.hasOwn(value, key)
       ? valid(value[key])
-      : partial || key === "keywordRules",
+      : partial ||
+        [
+          "keywordRules",
+          "inlineCompanionEnabled",
+          "modelAnalysisEnabled",
+          "timeZone",
+          "importantDates",
+        ].includes(key),
   );
 }
 
@@ -120,6 +164,12 @@ export function normalizeKeywordRules(value) {
 export function normalizeCompanionSettings(value) {
   const settings = { ...DEFAULT_COMPANION_SETTINGS, ...(value ?? {}) };
   return {
+    inlineCompanionEnabled: settings.inlineCompanionEnabled === true,
+    modelAnalysisEnabled: settings.modelAnalysisEnabled === true,
+    timeZone: fields.timeZone(settings.timeZone) ? settings.timeZone : "UTC",
+    importantDates: fields.importantDates(settings.importantDates)
+      ? structuredClone(settings.importantDates)
+      : [],
     analysisEnabled: settings.analysisEnabled === true,
     proactiveContactEnabled: settings.proactiveContactEnabled === true,
     cooldownMs: fields.cooldownMs(settings.cooldownMs)

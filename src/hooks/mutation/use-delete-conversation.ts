@@ -6,6 +6,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import type { ConversationDeletionScope } from "#/api/conversation-service/agent-server-conversation-service.api";
 import { clearConversationLocalStorage } from "#/utils/conversation-local-storage";
+import {
+  getMemoryServiceClient,
+  MEMORY_ADMIN_TOKEN_KEY,
+  MEMORY_INSTANCE_ID,
+} from "#/api/memory-service/memory-service.api";
+import { MEMORY_QUERY_KEYS } from "#/hooks/query/query-keys";
 
 export const useDeleteConversation = () => {
   const queryClient = useQueryClient();
@@ -24,6 +30,30 @@ export const useDeleteConversation = () => {
         scope,
         ...(variables.broken ? [{ broken: true }] : []),
       );
+      if (
+        scope.backend.kind === "local" &&
+        sessionStorage.getItem(MEMORY_ADMIN_TOKEN_KEY)
+      ) {
+        try {
+          const memory = getMemoryServiceClient();
+          const binding = await memory.getMichoSession();
+          if (
+            binding?.conversationId === variables.conversationId &&
+            binding.backendId === scope.backend.id
+          ) {
+            await memory.clearMichoSession(
+              binding.conversationId,
+              binding.backendId,
+            );
+            queryClient.setQueryData(
+              MEMORY_QUERY_KEYS.michoSession(MEMORY_INSTANCE_ID),
+              null,
+            );
+          }
+        } catch {
+          /* A Memory outage must not turn an already completed deletion into a failed delete. */
+        }
+      }
       useSessionActivityStore
         .getState()
         .remove(

@@ -4,6 +4,7 @@ import {
   DEFAULT_EMOTION_KEYWORDS,
   normalizeCompanionSettings,
 } from "./settings.mjs";
+import { buildTemporalContext, localDay } from "./temporal-context.mjs";
 export {
   DEFAULT_COMPANION_SETTINGS,
   normalizeCompanionSettings,
@@ -73,13 +74,15 @@ function clockMinutes(value) {
   return hour < 24 && minute < 60 ? hour * 60 + minute : null;
 }
 
-export function inQuietHours(now, quietHours) {
+export function inQuietHours(now, quietHours, timeZone = "UTC") {
   if (!quietHours) return false;
   const start = clockMinutes(quietHours.start);
   const end = clockMinutes(quietHours.end);
   if (start === null || end === null || !Number.isFinite(now)) return false;
-  const current =
-    new Date(now).getUTCHours() * 60 + new Date(now).getUTCMinutes();
+  const [hour, minute] = buildTemporalContext(now, { timeZone })
+    .localTime.split(":")
+    .map(Number);
+  const current = hour * 60 + minute;
   return start === end
     ? true
     : start < end
@@ -126,10 +129,8 @@ export function buildEmotionObservation({
   };
 }
 
-function sameDayUtc(value, now) {
-  const left = new Date(value);
-  const right = new Date(now);
-  return left.toISOString().slice(0, 10) === right.toISOString().slice(0, 10);
+function sameDayUtc(value, now, timeZone) {
+  return localDay(Date.parse(value), timeZone) === localDay(now, timeZone);
 }
 
 export function evaluateCareIntent({
@@ -149,7 +150,7 @@ export function evaluateCareIntent({
     return { create: false, reason: "not_about_user" };
   if (normalized.michoSourceIds.includes(observation.ref.sourceId))
     return { create: false, reason: "micho_source" };
-  if (inQuietHours(now, normalized.quietHours))
+  if (inQuietHours(now, normalized.quietHours, normalized.timeZone))
     return { create: false, reason: "quiet_hours" };
   if (
     existingIntents.some(
@@ -171,7 +172,7 @@ export function evaluateCareIntent({
   const today = existingIntents.filter(
     (intent) =>
       !["cancelled", "failed"].includes(intent.status) &&
-      sameDayUtc(intent.createdAt, now),
+      sameDayUtc(intent.createdAt, now, normalized.timeZone),
   );
   if (today.length >= normalized.dailyLimit)
     return { create: false, reason: "daily_limit" };
@@ -189,6 +190,7 @@ export function createEmotionWorker({
   now = () => Date.now(),
   consumerId = "micho-emotion-v1",
   leaseMs = 15000,
+  processTurn,
 }) {
   if (
     !store ||
@@ -210,6 +212,19 @@ export function createEmotionWorker({
     if (!job) return { status: "idle" };
     try {
       const message = store.getMessage(job.change.ref);
+      if (processTurn && settings.inlineCompanionEnabled) {
+        const result = message
+          ? await processTurn(message)
+          : { status: "ignored", reason: "message_unavailable" };
+        store.finishMessageChange({
+          consumerId,
+          changeId: job.change.id,
+          leaseId: job.leaseId,
+          status: "done",
+          now: now(),
+        });
+        return result;
+      }
       const isMichoMessage =
         message?.sessionId === store.getMichoSession()?.conversationId;
       if (

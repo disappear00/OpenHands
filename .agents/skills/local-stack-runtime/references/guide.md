@@ -16,8 +16,9 @@ Supported deployment environment variables:
 
 GitHub automation includes `.github/workflows/ci.yml` for `npm ci`, `npm test`, and `npm run build`, plus `.github/dependabot.yml` with weekly npm and GitHub Actions updates gated by a seven-day cooldown.
 
-
 ## Runtime Services in Dev Stacks
+
+- Managed Memory uses the same frontend bootstrap values in Vite and static/Electron modes. Static children receive `OH_CANVAS_MEMORY_RUNTIME_CONFIG` only when the hosting key policy permits authenticated local HTML; the static server safely serializes it into `__AGENT_CANVAS_MEMORY_RUNTIME_CONFIG__` before frontend module evaluation. Public and Cloud-locked documents must not expose the Memory admin token. The injected document is `no-store`; normal assets contain no credential. Memory routes remain owned by the existing longest-prefix proxy and loopback service.
 
 - A locally launched Agent Server may publish offset-less event timestamps in
   its host's wall clock. The launcher passes that known IANA zone to the managed
@@ -101,7 +102,6 @@ you are running inside of — NOT the automation backend.
 </RUNTIME_SERVICES>
 ```
 
-
 - README expectation: keep the first section as a concrete, chronological from-scratch quickstart for running this frontend against a real `openhands-agent-server` (clone, install prerequisites, optional `.env`, run `npm run dev`).
 - Windows-specific command syntax (PowerShell) lives in `README.windows.md`. When changing install / Docker sandbox instructions in `README.md`, update `README.windows.md` in the same PR to keep them in sync.
 - `scripts/dev-safe.mjs` uses `uvx` for temporary agent-server installation — no permanent `uv tool install` needed. Environment variables (highest precedence first):
@@ -132,7 +132,7 @@ you are running inside of — NOT the automation backend.
   - Security: the automation backend receives the same session key as the agent-server through `AUTOMATION_LOCAL_API_KEY`; the frontend does not bake a separate automation API key.
 - `scripts/ingress.mjs` is a standalone HTTP reverse proxy that can be used independently to route traffic to multiple backends based on URL path prefix.
 - `scripts/dev-safe.mjs` (now `npm run dev:minimal`) runs just agent-server + Vite without automation.
-- **Backend log level**: every Canvas launch path defaults the spawned backends to `WARNING` so a plain launch is readable — at `INFO` the automation service's `setup_all_loggers()` raises *every* registered logger, including `sqlalchemy.orm`, which emits hundreds of model-mapping lines before the service is reachable. The policy lives in `scripts/dev-safe.mjs` (`DEFAULT_BACKEND_LOG_LEVEL`, `backendLogLevel()`, `buildBackendLogEnv()`), which `dev-with-automation.mjs`, `dev-static.mjs`, and `docker/entrypoint.sh` all use; the same resolved level is passed to Uvicorn's `--log-level`, because that flag — not `LOG_LEVEL` — governs the startup banner and per-request access lines. Precedence: `--verbose` > an explicit `LOG_LEVEL` / `AUTOMATION_LOG_LEVEL` > the `WARNING` default. Standalone automation-service deployments keep their own `INFO` default; only what Canvas passes changes. `WARNING` rather than `ERROR` is deliberate — `ERROR` would also hide the workspace-retention warning.
+- **Backend log level**: every Canvas launch path defaults the spawned backends to `WARNING` so a plain launch is readable — at `INFO` the automation service's `setup_all_loggers()` raises _every_ registered logger, including `sqlalchemy.orm`, which emits hundreds of model-mapping lines before the service is reachable. The policy lives in `scripts/dev-safe.mjs` (`DEFAULT_BACKEND_LOG_LEVEL`, `backendLogLevel()`, `buildBackendLogEnv()`), which `dev-with-automation.mjs`, `dev-static.mjs`, and `docker/entrypoint.sh` all use; the same resolved level is passed to Uvicorn's `--log-level`, because that flag — not `LOG_LEVEL` — governs the startup banner and per-request access lines. Precedence: `--verbose` > an explicit `LOG_LEVEL` / `AUTOMATION_LOG_LEVEL` > the `WARNING` default. Standalone automation-service deployments keep their own `INFO` default; only what Canvas passes changes. `WARNING` rather than `ERROR` is deliberate — `ERROR` would also hide the workspace-retention warning.
   - The two sides accept different vocabularies, so the Uvicorn argument is narrowed by `uvicornLogLevel()` (and the shell's `uvicorn_log_level()` in the entrypoint) rather than forwarded verbatim. The app reads `LOG_LEVEL` through Python's logging module, which also understands `WARN`, `FATAL`, `NOTSET` and numeric levels; Uvicorn validates `--log-level` with a `click.Choice` over `critical | error | warning | info | debug | trace` and exits `2` on anything else, which would take the service — and the dev stack — down. Aliases map to their equivalents (`WARN` → `warning`, `FATAL` → `critical`), numbers map to the nearest name, and values with no Uvicorn equivalent (`NOTSET`, `0`, unrecognized strings) fall back to `info`, Uvicorn's own default. The env value keeps its raw form; only the CLI argument is narrowed.
 
 - **Centralized config**: `config/defaults.json` is the single source of truth for version pins (agent-server, automation, automation SDK), port defaults, persistence paths, and package names. All consumers read from this file:

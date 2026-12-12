@@ -16,6 +16,7 @@ import { ServerClient } from "@openhands/typescript-client/clients";
 import { SKILLS_CATALOG } from "@openhands/extensions/skills";
 import { INTERACT_AGENT_SKILL } from "#/utils/interact-agent-skill";
 import { DEFAULT_SETTINGS } from "#/services/settings";
+import { MICHO_EXECUTION_TAG } from "@openhands/agent-memory";
 import { ExecutionStatus } from "#/types/agent-server/core";
 import {
   AgentKind,
@@ -531,7 +532,11 @@ export function toConversationPage(data: {
 }): AppConversationPage {
   return {
     items: data.items
-      .filter((item) => !item.tags?.[LOCAL_PLANNER_PARENT_TAG_KEY])
+      .filter(
+        (item) =>
+          !item.tags?.[LOCAL_PLANNER_PARENT_TAG_KEY] &&
+          !item.tags?.[MICHO_EXECUTION_TAG],
+      )
       .map(toAppConversation),
     next_page_id: data.next_page_id ?? null,
   };

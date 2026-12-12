@@ -3,14 +3,24 @@ import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-se
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { AGENT_PROFILES_QUERY_KEYS } from "#/hooks/query/query-keys";
 import { findMichoProfile, MICHO_PROFILE_NAME } from "#/utils/micho-profile";
+import { useMemoryMichoSession } from "./use-memory-companion";
 
 export function useMichoProfile(options: { enabled?: boolean } = {}) {
   const { backend, orgId } = useActiveBackend();
+  const binding = useMemoryMichoSession();
+  const stableId =
+    binding.data?.backendId === backend.id ? binding.data.profileId : null;
   return useQuery({
-    queryKey: [...AGENT_PROFILES_QUERY_KEYS.all, backend.id, orgId, "micho"],
+    queryKey: [
+      ...AGENT_PROFILES_QUERY_KEYS.all,
+      backend.id,
+      orgId,
+      "micho",
+      stableId,
+    ],
     queryFn: async () => {
       const result = await AgentProfilesService.listProfiles();
-      return findMichoProfile(result.profiles);
+      return findMichoProfile(result.profiles, stableId);
     },
     enabled: options.enabled ?? true,
     retry: false,
@@ -20,17 +30,15 @@ export function useMichoProfile(options: { enabled?: boolean } = {}) {
 
 export function useMichoProfileDetail() {
   const { backend, orgId } = useActiveBackend();
+  const summary = useMichoProfile({ enabled: backend.kind === "local" });
+  const name = summary.data?.name ?? MICHO_PROFILE_NAME;
   return useQuery({
     queryKey: [
-      ...AGENT_PROFILES_QUERY_KEYS.detail(
-        backend.id,
-        orgId,
-        MICHO_PROFILE_NAME,
-      ),
+      ...AGENT_PROFILES_QUERY_KEYS.detail(backend.id, orgId, name),
       backend.connectionRevision ?? 0,
     ],
-    queryFn: () => AgentProfilesService.getProfile(MICHO_PROFILE_NAME),
-    enabled: backend.kind === "local",
+    queryFn: () => AgentProfilesService.getProfile(name),
+    enabled: backend.kind === "local" && summary.isSuccess && !!summary.data,
     retry: false,
     meta: { disableToast: true },
   });
