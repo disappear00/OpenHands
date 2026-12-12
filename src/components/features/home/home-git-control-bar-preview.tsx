@@ -1,6 +1,5 @@
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { BackendKind } from "#/api/backend-registry/types";
 import type { WorkspaceMode } from "#/api/conversation-metadata-store";
 import { I18nKey } from "#/i18n/declaration";
 import { GitControlBarRepoButton } from "#/components/features/chat/git-control-bar-repo-button";
@@ -17,7 +16,6 @@ interface HomeGitControlBarPreviewProps {
   provider?: Provider | null;
   workspaceMode: WorkspaceMode;
   workspaceModes: WorkspaceMode[];
-  backendKind: BackendKind;
   onRepoClick: () => void;
   onClear: () => void;
   onWorkspaceModeChange: (mode: WorkspaceMode) => void;
@@ -30,7 +28,6 @@ export function HomeGitControlBarPreview({
   provider,
   workspaceMode,
   workspaceModes,
-  backendKind,
   onRepoClick,
   onClear,
   onWorkspaceModeChange,
@@ -55,7 +52,6 @@ export function HomeGitControlBarPreview({
         <WorkspaceModeSelector
           value={workspaceMode}
           options={workspaceModes}
-          backendKind={backendKind}
           onChange={onWorkspaceModeChange}
         />
       ) : null}

@@ -110,7 +110,6 @@ export function mountThemeConsumerFixture(
       <WorkspaceModeSelector
         value="local_repo"
         options={getWorkspaceModeOptions(false, true)}
-        backendKind="local"
         onChange={() => {}}
       />
     </AgentServerUIProviders>,

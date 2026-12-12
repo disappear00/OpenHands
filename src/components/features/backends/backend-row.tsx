@@ -38,7 +38,7 @@ export function BackendRow({
     !isInvalidApiKey && health?.isConnected === false && health.lastError
       ? health.lastError
       : null;
-  const statusLabel = getBackendStatusLabel(t, backend, health);
+  const statusLabel = getBackendStatusLabel(t, health);
   const statusClassName =
     health?.isConnected === true
       ? "text-feedback-success"

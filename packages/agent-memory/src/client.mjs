@@ -1,6 +1,9 @@
 import { companionSettingsValid } from "./emotional/settings.mjs";
 export { DEFAULT_EMOTION_KEYWORDS } from "./emotional/settings.mjs";
-export { createMichoCarePrompt, isMichoCarePrompt } from "./emotional/care-prompt.mjs";
+export {
+  createMichoCarePrompt,
+  isMichoCarePrompt,
+} from "./emotional/care-prompt.mjs";
 
 const PREFIX = "/api/agent-memory/v1";
 const MAX_BYTES = 1024 * 1024;
@@ -22,20 +25,57 @@ export class MemoryError extends Error {
   }
 }
 
-const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const object = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
 const string = (value) => typeof value === "string";
 const id = (value) => string(value) && value.length > 0;
 const nullableString = (value) => value === null || string(value);
-const refValid = (value) => object(value) && ["sourceId", "sessionId", "segmentId", "messageId", "revision"].every((key) => id(value[key]));
-const identityValid = (value) => object(value) && id(value.id) && string(value.name) && nullableString(value.version) && (value.protocolVersion === null || Number.isInteger(value.protocolVersion));
-const hitValid = (value) => object(value) && refValid(value.ref) && identityValid(value.agentIdentity) && string(value.title) && nullableString(value.projectId) && nullableString(value.sourceTime) && string(value.capturedAt) && string(value.text) && ["active", "archived", "unknown"].includes(value.branchStatus) && typeof value.truncated === "boolean";
-const pageValid = (value) => object(value) && Array.isArray(value.hits) && value.hits.every(hitValid) && nullableString(value.nextCursor) && typeof value.truncated === "boolean";
-const excerptValid = (value) => object(value) && Array.isArray(value.messages) && value.messages.every(hitValid) && typeof value.truncated === "boolean";
+const refValid = (value) =>
+  object(value) &&
+  ["sourceId", "sessionId", "segmentId", "messageId", "revision"].every((key) =>
+    id(value[key]),
+  );
+const identityValid = (value) =>
+  object(value) &&
+  id(value.id) &&
+  string(value.name) &&
+  nullableString(value.version) &&
+  (value.protocolVersion === null || Number.isInteger(value.protocolVersion));
+const hitValid = (value) =>
+  object(value) &&
+  refValid(value.ref) &&
+  identityValid(value.agentIdentity) &&
+  string(value.title) &&
+  nullableString(value.projectId) &&
+  nullableString(value.sourceTime) &&
+  string(value.capturedAt) &&
+  string(value.text) &&
+  ["active", "archived", "unknown"].includes(value.branchStatus) &&
+  typeof value.truncated === "boolean";
+const pageValid = (value) =>
+  object(value) &&
+  Array.isArray(value.hits) &&
+  value.hits.every(hitValid) &&
+  nullableString(value.nextCursor) &&
+  typeof value.truncated === "boolean";
+const excerptValid = (value) =>
+  object(value) &&
+  Array.isArray(value.messages) &&
+  value.messages.every(hitValid) &&
+  typeof value.truncated === "boolean";
 
 function endpoint(baseUrl) {
   try {
     const url = new URL(baseUrl);
-    if (url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.username || url.password || url.search || url.hash || !["/", PREFIX, `${PREFIX}/`].includes(url.pathname)) {
+    if (
+      url.protocol !== "http:" ||
+      !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      !["/", PREFIX, `${PREFIX}/`].includes(url.pathname)
+    ) {
       throw new MemoryError("VALIDATION");
     }
     return `${url.origin}${PREFIX}`;
@@ -69,7 +109,8 @@ async function readJson(response) {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch (error) {
     if (error instanceof MemoryError) throw error;
-    if (error?.name === "AbortError" || error?.name === "TimeoutError") throw new MemoryError("UNAVAILABLE");
+    if (error?.name === "AbortError" || error?.name === "TimeoutError")
+      throw new MemoryError("UNAVAILABLE");
     throw new MemoryError("VALIDATION", response.status);
   } finally {
     reader.releaseLock();
@@ -88,16 +129,33 @@ function statusCode(status) {
 /** Local companion client. Never includes untrusted response bodies in errors. */
 function transport({ baseUrl, token, timeoutMs = 2000 }, anonymous = false) {
   const base = endpoint(baseUrl);
-  if ((!anonymous && (!id(token) || /[\r\n]/.test(token))) || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) throw new MemoryError("VALIDATION");
+  if (
+    (!anonymous && (!id(token) || /[\r\n]/.test(token))) ||
+    !Number.isInteger(timeoutMs) ||
+    timeoutMs < 1 ||
+    timeoutMs > 60000
+  )
+    throw new MemoryError("VALIDATION");
   let verified = false;
-  const headers = { "content-type": "application/json", ...(anonymous ? {} : { authorization: `Bearer ${token}` }) };
+  const headers = {
+    "content-type": "application/json",
+    ...(anonymous ? {} : { authorization: `Bearer ${token}` }),
+  };
 
-  async function exchange(path, body, signal, method = body === undefined ? "GET" : "POST") {
+  async function exchange(
+    path,
+    body,
+    signal,
+    method = body === undefined ? "GET" : "POST",
+  ) {
     let response;
     try {
       response = await fetch(`${base}${path}`, {
-        method, headers,
-        ...(body === undefined ? {} : { body }), signal, redirect: "error",
+        method,
+        headers,
+        ...(body === undefined ? {} : { body }),
+        signal,
+        redirect: "error",
       });
     } catch {
       throw new MemoryError("UNAVAILABLE");
@@ -109,20 +167,35 @@ function transport({ baseUrl, token, timeoutMs = 2000 }, anonymous = false) {
     return response.status === 204 ? null : readJson(response);
   }
 
-  async function request(path, body, valid, method = body === undefined ? "GET" : "POST", externalSignal) {
+  async function request(
+    path,
+    body,
+    valid,
+    method = body === undefined ? "GET" : "POST",
+    externalSignal,
+  ) {
     let encoded;
     try {
       encoded = JSON.stringify(body);
     } catch {
       throw new MemoryError("VALIDATION");
     }
-    if ((body !== undefined && encoded === undefined) || (encoded !== undefined && new TextEncoder().encode(encoded).byteLength > MAX_BYTES)) throw new MemoryError("VALIDATION");
+    if (
+      (body !== undefined && encoded === undefined) ||
+      (encoded !== undefined &&
+        new TextEncoder().encode(encoded).byteLength > MAX_BYTES)
+    )
+      throw new MemoryError("VALIDATION");
     const deadline = AbortSignal.timeout(timeoutMs);
-    const signal = externalSignal ? AbortSignal.any([deadline, externalSignal]) : deadline;
+    const signal = externalSignal
+      ? AbortSignal.any([deadline, externalSignal])
+      : deadline;
     if (!verified) {
       const info = await exchange("/healthz", undefined, signal);
-      if (!object(info) || !Number.isInteger(info.protocolVersion)) throw new MemoryError("VALIDATION");
-      if (info.protocolVersion !== 1) throw new MemoryError("UNSUPPORTED_SOURCE");
+      if (!object(info) || !Number.isInteger(info.protocolVersion))
+        throw new MemoryError("VALIDATION");
+      if (info.protocolVersion !== 1)
+        throw new MemoryError("UNSUPPORTED_SOURCE");
       verified = true;
     }
     const result = await exchange(path, encoded, signal, method);
@@ -134,69 +207,231 @@ function transport({ baseUrl, token, timeoutMs = 2000 }, anonymous = false) {
 }
 
 export async function pairMemoryService(options) {
-  if (!id(options?.code) || options.code.length > 512) throw new MemoryError("VALIDATION");
-  return transport(options, true)("/pair", { code: options.code }, (value) => object(value) && id(value.token) && id(value.tokenId) && id(value.credentialFile));
+  if (!id(options?.code) || options.code.length > 512)
+    throw new MemoryError("VALIDATION");
+  return transport(options, true)(
+    "/pair",
+    { code: options.code },
+    (value) =>
+      object(value) &&
+      id(value.token) &&
+      id(value.tokenId) &&
+      id(value.credentialFile),
+  );
 }
 
 export function createMemoryClient(options) {
   const request = transport(options);
   return Object.freeze({
     async searchConversations(input, options = {}) {
-      if (!object(input) || !string(input.query) || !["recent", "relevance"].includes(input.sort)) throw new MemoryError("VALIDATION");
-      for (const field of ["sourceId", "sessionId", "projectId", "agentIdentityId", "agentName"]) if (input[field] !== undefined && !id(input[field])) throw new MemoryError("VALIDATION");
-      return request("/conversations/search", input, pageValid, "POST", options.signal);
+      if (
+        !object(input) ||
+        !string(input.query) ||
+        !["recent", "relevance"].includes(input.sort)
+      )
+        throw new MemoryError("VALIDATION");
+      for (const field of [
+        "sourceId",
+        "sessionId",
+        "projectId",
+        "agentIdentityId",
+        "agentName",
+      ])
+        if (input[field] !== undefined && !id(input[field]))
+          throw new MemoryError("VALIDATION");
+      return request(
+        "/conversations/search",
+        input,
+        pageValid,
+        "POST",
+        options.signal,
+      );
     },
     async getExcerpt(ref, options = {}) {
       if (!refValid(ref)) throw new MemoryError("VALIDATION");
-      return request("/conversations/excerpt", ref, excerptValid, "POST", options.signal);
+      return request(
+        "/conversations/excerpt",
+        ref,
+        excerptValid,
+        "POST",
+        options.signal,
+      );
     },
   });
 }
 
-const sourceViewValid = (value) => object(value) && object(value.config) && id(value.config.id) && identityValid(value.config.agentIdentity) && typeof value.config.enabled === "boolean" && object(value.status) && value.status.sourceId === value.config.id && ["paused", "syncing", "ready", "unavailable", "unsupported", "capture_gap", "completeness_unknown"].includes(value.status.state);
-const conversationFiltersValid = (value) => object(value) && Array.isArray(value.agents) && value.agents.every((agent) => object(agent) && id(agent.id) && string(agent.name)) && Array.isArray(value.sessions) && value.sessions.every((session) => object(session) && id(session.sourceId) && id(session.id) && string(session.title) && id(session.agentId) && (session.projectId === null || id(session.projectId))) && Array.isArray(value.projects) && value.projects.every(id);
+const sourceViewValid = (value) =>
+  object(value) &&
+  object(value.config) &&
+  id(value.config.id) &&
+  identityValid(value.config.agentIdentity) &&
+  typeof value.config.enabled === "boolean" &&
+  object(value.status) &&
+  value.status.sourceId === value.config.id &&
+  [
+    "paused",
+    "syncing",
+    "ready",
+    "unavailable",
+    "unsupported",
+    "capture_gap",
+    "completeness_unknown",
+  ].includes(value.status.state);
+const conversationFiltersValid = (value) =>
+  object(value) &&
+  Array.isArray(value.agents) &&
+  value.agents.every(
+    (agent) => object(agent) && id(agent.id) && string(agent.name),
+  ) &&
+  Array.isArray(value.sessions) &&
+  value.sessions.every(
+    (session) =>
+      object(session) &&
+      id(session.sourceId) &&
+      id(session.id) &&
+      string(session.title) &&
+      id(session.agentId) &&
+      (session.projectId === null || id(session.projectId)),
+  ) &&
+  Array.isArray(value.projects) &&
+  value.projects.every(id);
 const empty = (value) => value === null;
-const observationValid = (value) => object(value) && id(value.id) && refValid(value.ref) && ["none", "distress", "positive"].includes(value.signal) && ["low", "medium", "high", "unknown"].includes(value.intensity) && ["low", "medium", "high", "unknown"].includes(value.confidence) && ["self", "other", "quoted", "unknown"].includes(value.target) && ["none", "check_in", "celebrate"].includes(value.suggestedAction) && id(value.analyzerVersion) && ["active", "expired", "retracted"].includes(value.status) && string(value.expiresAt) && string(value.createdAt);
-const intentValid = (value) => object(value) && id(value.id) && id(value.observationId) && refValid(value.ref) && id(value.reason) && ["queued", "processing", "dispatched", "cancelled", "failed"].includes(value.status) && string(value.createdAt) && Number.isFinite(value.notBefore) && (value.feedback === undefined || ["helpful", "not_now", "incorrect", "dismissed"].includes(value.feedback)) && (value.conversationId === undefined || id(value.conversationId)) && (value.dispatchedAt === undefined || (string(value.dispatchedAt) && Number.isFinite(Date.parse(value.dispatchedAt))));
-const michoSessionValid = (value) => value === null || (object(value) && id(value.conversationId) && id(value.profileId) && (value.backendId === null || id(value.backendId)) && string(value.updatedAt));
+const observationValid = (value) =>
+  object(value) &&
+  id(value.id) &&
+  refValid(value.ref) &&
+  ["none", "distress", "positive"].includes(value.signal) &&
+  ["low", "medium", "high", "unknown"].includes(value.intensity) &&
+  ["low", "medium", "high", "unknown"].includes(value.confidence) &&
+  ["self", "other", "quoted", "unknown"].includes(value.target) &&
+  ["none", "check_in", "celebrate"].includes(value.suggestedAction) &&
+  id(value.analyzerVersion) &&
+  ["active", "expired", "retracted"].includes(value.status) &&
+  string(value.expiresAt) &&
+  string(value.createdAt);
+const intentValid = (value) =>
+  object(value) &&
+  id(value.id) &&
+  id(value.observationId) &&
+  refValid(value.ref) &&
+  id(value.reason) &&
+  ["queued", "processing", "dispatched", "cancelled", "failed"].includes(
+    value.status,
+  ) &&
+  string(value.createdAt) &&
+  Number.isFinite(value.notBefore) &&
+  (value.feedback === undefined ||
+    ["helpful", "not_now", "incorrect", "dismissed"].includes(
+      value.feedback,
+    )) &&
+  (value.conversationId === undefined || id(value.conversationId)) &&
+  (value.dispatchedAt === undefined ||
+    (string(value.dispatchedAt) &&
+      Number.isFinite(Date.parse(value.dispatchedAt))));
+const michoSessionValid = (value) =>
+  value === null ||
+  (object(value) &&
+    id(value.conversationId) &&
+    id(value.profileId) &&
+    (value.backendId === null || id(value.backendId)) &&
+    string(value.updatedAt));
 export function createMemoryAdminClient(options) {
   const request = transport(options);
   return Object.freeze({
     ...createMemoryClient(options),
-    listConversationFilters: () => request("/conversations/filters", undefined, conversationFiltersValid),
-    listSources: () => request("/sources", undefined, (value) => Array.isArray(value) && value.every(sourceViewValid)),
+    listConversationFilters: () =>
+      request("/conversations/filters", undefined, conversationFiltersValid),
+    listSources: () =>
+      request(
+        "/sources",
+        undefined,
+        (value) => Array.isArray(value) && value.every(sourceViewValid),
+      ),
     setSource(input) {
       if (!object(input) || !id(input.id)) throw new MemoryError("VALIDATION");
       return request("/sources", input, sourceViewValid);
     },
     pauseSource(sourceId, paused) {
-      if (!id(sourceId) || typeof paused !== "boolean") throw new MemoryError("VALIDATION");
-      return request(`/sources/${encodeURIComponent(sourceId)}`, { enabled: !paused }, sourceViewValid, "PATCH");
+      if (!id(sourceId) || typeof paused !== "boolean")
+        throw new MemoryError("VALIDATION");
+      return request(
+        `/sources/${encodeURIComponent(sourceId)}`,
+        { enabled: !paused },
+        sourceViewValid,
+        "PATCH",
+      );
     },
     revokeToken(tokenId) {
       if (!id(tokenId)) throw new MemoryError("VALIDATION");
-      return request(`/tokens/${encodeURIComponent(tokenId)}`, undefined, empty, "DELETE").then(() => undefined);
+      return request(
+        `/tokens/${encodeURIComponent(tokenId)}`,
+        undefined,
+        empty,
+        "DELETE",
+      ).then(() => undefined);
     },
-    getCompanionSettings: () => request("/companion/settings", undefined, companionSettingsValid),
+    getCompanionSettings: () =>
+      request("/companion/settings", undefined, companionSettingsValid),
     setCompanionSettings(input) {
       if (!companionSettingsValid(input)) throw new MemoryError("VALIDATION");
-      return request("/companion/settings", input, companionSettingsValid, "PUT");
+      return request(
+        "/companion/settings",
+        input,
+        companionSettingsValid,
+        "PUT",
+      );
     },
     listEmotionObservations(status) {
-      if (status !== undefined && !["active", "expired", "retracted"].includes(status)) throw new MemoryError("VALIDATION");
-      return request(`/companion/observations${status ? `?status=${encodeURIComponent(status)}` : ""}`, undefined, (value) => Array.isArray(value) && value.every(observationValid));
+      if (
+        status !== undefined &&
+        !["active", "expired", "retracted"].includes(status)
+      )
+        throw new MemoryError("VALIDATION");
+      return request(
+        `/companion/observations${status ? `?status=${encodeURIComponent(status)}` : ""}`,
+        undefined,
+        (value) => Array.isArray(value) && value.every(observationValid),
+      );
     },
     listCareIntents(status) {
-      if (status !== undefined && !["queued", "processing", "dispatched", "cancelled", "failed"].includes(status)) throw new MemoryError("VALIDATION");
-      return request(`/companion/intents${status ? `?status=${encodeURIComponent(status)}` : ""}`, undefined, (value) => Array.isArray(value) && value.every(intentValid));
+      if (
+        status !== undefined &&
+        !["queued", "processing", "dispatched", "cancelled", "failed"].includes(
+          status,
+        )
+      )
+        throw new MemoryError("VALIDATION");
+      return request(
+        `/companion/intents${status ? `?status=${encodeURIComponent(status)}` : ""}`,
+        undefined,
+        (value) => Array.isArray(value) && value.every(intentValid),
+      );
     },
     provideCareFeedback(intentId, feedback, expectedStatus) {
-      if (!id(intentId) || !["helpful", "not_now", "incorrect", "dismissed"].includes(feedback) || (expectedStatus !== undefined && !["queued", "processing", "dispatched", "cancelled", "failed"].includes(expectedStatus))) throw new MemoryError("VALIDATION");
-      return request(`/companion/intents/${encodeURIComponent(intentId)}/feedback`, { feedback, ...(expectedStatus ? { expectedStatus } : {}) }, intentValid);
+      if (
+        !id(intentId) ||
+        !["helpful", "not_now", "incorrect", "dismissed"].includes(feedback) ||
+        (expectedStatus !== undefined &&
+          ![
+            "queued",
+            "processing",
+            "dispatched",
+            "cancelled",
+            "failed",
+          ].includes(expectedStatus))
+      )
+        throw new MemoryError("VALIDATION");
+      return request(
+        `/companion/intents/${encodeURIComponent(intentId)}/feedback`,
+        { feedback, ...(expectedStatus ? { expectedStatus } : {}) },
+        intentValid,
+      );
     },
-    getMichoSession: () => request("/companion/session", undefined, michoSessionValid),
+    getMichoSession: () =>
+      request("/companion/session", undefined, michoSessionValid),
     setMichoSession(input) {
-      if (!michoSessionValid(input) || input === null) throw new MemoryError("VALIDATION");
+      if (!michoSessionValid(input) || input === null)
+        throw new MemoryError("VALIDATION");
       return request("/companion/session", input, michoSessionValid, "PUT");
     },
   });

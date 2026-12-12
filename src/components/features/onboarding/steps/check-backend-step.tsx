@@ -2,7 +2,6 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, Loader2, AlertCircle } from "lucide-react";
 import { isNoBackend } from "#/api/backend-registry/active-store";
-import type { Backend } from "#/api/backend-registry/types";
 import {
   getAgentServerFormDefaults,
   isAuthRequired,
@@ -28,11 +27,9 @@ interface CheckBackendStepProps {
 }
 
 function ConnectionBanner({
-  backend,
   isConnected,
   lastError,
 }: {
-  backend: Backend;
   isConnected: boolean | null;
   lastError: string | null;
 }) {
@@ -61,7 +58,7 @@ function ConnectionBanner({
   }
 
   if (isConnected === false) {
-    const statusLabel = getBackendStatusLabel(t, backend, {
+    const statusLabel = getBackendStatusLabel(t, {
       isConnected,
       lastError,
     });
@@ -206,11 +203,7 @@ export function CheckBackendStep({ onBack, onNext }: CheckBackendStepProps) {
       </header>
 
       {treatAsNoBackend ? null : (
-        <ConnectionBanner
-          backend={backendForForm}
-          isConnected={isConnected}
-          lastError={lastError}
-        />
+        <ConnectionBanner isConnected={isConnected} lastError={lastError} />
       )}
 
       {isConnected === true ? (

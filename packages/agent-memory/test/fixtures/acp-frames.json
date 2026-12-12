@@ -45,7 +45,10 @@
       "sessionId": "shared-native-session",
       "update": {
         "sessionUpdate": "agent_thought_chunk",
-        "content": { "type": "text", "text": "Artificial hidden reasoning must not be collected." }
+        "content": {
+          "type": "text",
+          "text": "Artificial hidden reasoning must not be collected."
+        }
       }
     }
   },
@@ -53,12 +56,19 @@
     "jsonrpc": "2.0",
     "id": 7,
     "method": "fs/read_text_file",
-    "params": { "sessionId": "shared-native-session", "path": "D:/fixture/project/README.md" }
+    "params": {
+      "sessionId": "shared-native-session",
+      "path": "D:/fixture/project/README.md"
+    }
   },
   "cancel": {
     "jsonrpc": "2.0",
     "method": "session/cancel",
     "params": { "sessionId": "shared-native-session" }
   },
-  "promptResult": { "jsonrpc": "2.0", "id": 7, "result": { "stopReason": "end_turn" } }
+  "promptResult": {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "result": { "stopReason": "end_turn" }
+  }
 }

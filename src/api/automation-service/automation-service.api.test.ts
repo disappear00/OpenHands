@@ -11,7 +11,6 @@ import AutomationService from "./automation-service.api";
 
 const {
   localAxios,
-  callCloudProxy,
   clearPendingLocalTelemetryRevocation,
   getTelemetryConsent,
   getTelemetryDistinctId,
@@ -25,7 +24,6 @@ const {
     patch: vi.fn(),
     delete: vi.fn(),
   },
-  callCloudProxy: vi.fn(),
   clearPendingLocalTelemetryRevocation: vi.fn(),
   getTelemetryConsent: vi.fn(),
   getTelemetryDistinctId: vi.fn(),
@@ -37,10 +35,6 @@ vi.mock("axios", () => ({
     create: () => localAxios,
     post: vi.fn(),
   },
-}));
-
-vi.mock("#/api/cloud/proxy", () => ({
-  callCloudProxy,
 }));
 
 vi.mock("#/services/telemetry", () => ({

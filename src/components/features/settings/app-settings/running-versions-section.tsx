@@ -1,6 +1,5 @@
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useActiveBackend } from "#/contexts/active-backend-context";
 import { I18nKey } from "#/i18n/declaration";
 import {
   AGENT_CANVAS_CLIENT_VERSION,
@@ -28,7 +27,6 @@ function VersionRow({ name, version, notReported }: VersionRowProps) {
 
 export function RunningVersionsSection() {
   const { t } = useTranslation("openhands");
-  const { backend } = useActiveBackend();
   const {
     backendVersions,
     automationVersions,
@@ -54,10 +52,7 @@ export function RunningVersionsSection() {
       notReported,
     },
     {
-      name:
-        false
-          ? t(I18nKey.SETTINGS$RUNNING_VERSIONS_CLOUD_SERVICE)
-          : "openhands-agent-server",
+      name: "openhands-agent-server",
       version: backendVersions?.serviceVersion ?? null,
       notReported,
     },

@@ -5,6 +5,7 @@ import {
 } from "@openhands/agent-memory";
 
 export const MEMORY_ADMIN_TOKEN_KEY = "openhands-memory-admin-token";
+export const MEMORY_INSTANCE_ID = "local";
 export const MEMORY_SERVICE_ENDPOINT =
   import.meta.env.VITE_MEMORY_ENDPOINT ?? "http://127.0.0.1:18002";
 

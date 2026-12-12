@@ -2,35 +2,110 @@ import { inQuietHours, normalizeCompanionSettings } from "./companion.mjs";
 import { createMichoCarePrompt } from "./care-prompt.mjs";
 
 /** Sends only queued, authorized care intents to the explicitly bound Micho conversation. */
-export function createCareDispatcher({ store, client, now = () => Date.now(), consumerId = "micho-dispatch-v1", leaseMs = 15000 }) {
-  if (!store || typeof store.claimCareIntents !== "function" || !client || typeof client.sendEvent !== "function") throw new TypeError("Care dispatcher requires a store and conversation client");
+export function createCareDispatcher({
+  store,
+  client,
+  now = () => Date.now(),
+  consumerId = "micho-dispatch-v1",
+  leaseMs = 15000,
+}) {
+  if (
+    !store ||
+    typeof store.claimCareIntents !== "function" ||
+    !client ||
+    typeof client.sendEvent !== "function"
+  )
+    throw new TypeError(
+      "Care dispatcher requires a store and conversation client",
+    );
 
   async function processOne() {
     const binding = store.getMichoSession();
     if (!binding) return { status: "unbound" };
     const current = now();
     const settings = normalizeCompanionSettings(store.getCompanionSettings());
-    if (!settings.analysisEnabled || !settings.proactiveContactEnabled) return { status: "disabled" };
-    if (inQuietHours(current, settings.quietHours)) return { status: "quiet_hours" };
-    if (!store.listCareIntents().some((intent) => ["queued", "processing"].includes(intent.status))) return { status: "idle" };
+    if (!settings.analysisEnabled || !settings.proactiveContactEnabled)
+      return { status: "disabled" };
+    if (inQuietHours(current, settings.quietHours))
+      return { status: "quiet_hours" };
+    if (
+      !store
+        .listCareIntents()
+        .some((intent) => ["queued", "processing"].includes(intent.status))
+    )
+      return { status: "idle" };
     const dispatched = store.listCareIntents({ status: "dispatched" });
-    if (dispatched.some((intent) => current - Date.parse(intent.createdAt) < settings.cooldownMs)) return { status: "cooldown" };
+    if (
+      dispatched.some(
+        (intent) =>
+          current - Date.parse(intent.createdAt) < settings.cooldownMs,
+      )
+    )
+      return { status: "cooldown" };
     const today = new Date(current).toISOString().slice(0, 10);
-    if (dispatched.filter((intent) => intent.createdAt.slice(0, 10) === today).length >= settings.dailyLimit) return { status: "daily_limit" };
-    const [job] = store.claimCareIntents({ consumerId, now: now(), leaseMs, limit: 1 });
+    if (
+      dispatched.filter((intent) => intent.createdAt.slice(0, 10) === today)
+        .length >= settings.dailyLimit
+    )
+      return { status: "daily_limit" };
+    const [job] = store.claimCareIntents({
+      consumerId,
+      now: now(),
+      leaseMs,
+      limit: 1,
+    });
     if (!job) return { status: "idle" };
     try {
       const message = store.getMessage(job.intent.ref);
-      const observation = store.listEmotionObservations({ status: "active" }).find((item) => item.id === job.intent.observationId);
-      if (!message || message.role !== "user" || !observation || Date.parse(observation.expiresAt) <= current) {
-        store.finishCareIntent({ consumerId, intentId: job.intent.id, leaseId: job.leaseId, status: "cancelled", now: now() });
+      const observation = store
+        .listEmotionObservations({ status: "active" })
+        .find((item) => item.id === job.intent.observationId);
+      if (
+        !message ||
+        message.role !== "user" ||
+        !observation ||
+        Date.parse(observation.expiresAt) <= current
+      ) {
+        store.finishCareIntent({
+          consumerId,
+          intentId: job.intent.id,
+          leaseId: job.leaseId,
+          status: "cancelled",
+          now: now(),
+        });
         return { status: "cancelled", reason: "message_unavailable" };
       }
-      await client.sendEvent(binding.conversationId, { role: "user", content: [{ type: "text", text: createMichoCarePrompt(message.text) }] }, { run: true });
-      store.finishCareIntent({ consumerId, intentId: job.intent.id, leaseId: job.leaseId, status: "dispatched", conversationId: binding.conversationId, now: now() });
-      return { status: "dispatched", intentId: job.intent.id, conversationId: binding.conversationId };
+      await client.sendEvent(
+        binding.conversationId,
+        {
+          role: "user",
+          content: [
+            { type: "text", text: createMichoCarePrompt(message.text) },
+          ],
+        },
+        { run: true },
+      );
+      store.finishCareIntent({
+        consumerId,
+        intentId: job.intent.id,
+        leaseId: job.leaseId,
+        status: "dispatched",
+        conversationId: binding.conversationId,
+        now: now(),
+      });
+      return {
+        status: "dispatched",
+        intentId: job.intent.id,
+        conversationId: binding.conversationId,
+      };
     } catch (error) {
-      store.finishCareIntent({ consumerId, intentId: job.intent.id, leaseId: job.leaseId, status: "failed", now: now() });
+      store.finishCareIntent({
+        consumerId,
+        intentId: job.intent.id,
+        leaseId: job.leaseId,
+        status: "failed",
+        now: now(),
+      });
       throw error;
     }
   }

@@ -1,14 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { getMemoryServiceClient } from "#/api/memory-service/memory-service.api";
+import {
+  getMemoryServiceClient,
+  MEMORY_ADMIN_TOKEN_KEY,
+  MEMORY_INSTANCE_ID,
+} from "#/api/memory-service/memory-service.api";
 import { MEMORY_QUERY_KEYS } from "./query-keys";
 import type { CareIntent, EmotionObservation } from "@openhands/agent-memory";
-
-const MEMORY_INSTANCE_ID = "local";
 
 function memoryEnabled() {
   return (
     typeof sessionStorage !== "undefined" &&
-    Boolean(sessionStorage.getItem("openhands-memory-admin-token"))
+    Boolean(sessionStorage.getItem(MEMORY_ADMIN_TOKEN_KEY))
   );
 }
 

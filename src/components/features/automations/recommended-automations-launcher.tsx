@@ -19,7 +19,6 @@ import {
 } from "@openhands/extensions/integrations";
 import {
   findInstalledEntryMatch,
-  getInstallableMcpConnectionOption,
   getMarketplaceEntryById,
   isMcpInstallableEntry,
 } from "#/utils/mcp-marketplace-utils";
@@ -31,24 +30,20 @@ import {
 } from "#/manifests/automation-interface";
 import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
 import {
-  BUILT_IN_INTEGRATION_NAMES,
   getAutomationAvailability,
   getAutomationLaunchPrompt,
   getRequiredIntegrationIds,
-  getTemplateGitProviderIds,
 } from "#/utils/automation-catalog";
 import { isResponderAutomation } from "#/utils/responder-deployment";
 import { useAutomationHealth } from "#/hooks/query/use-automation-health";
 import { useAutomations } from "#/hooks/query/use-automations";
 import { useBuiltInIntegrationConnections } from "#/hooks/query/use-built-in-integration-connections";
-import { useSearchSecrets } from "#/hooks/query/use-get-secrets";
 import { useNativeGitIntegrations } from "#/hooks/query/use-native-git-integrations";
 import { cloudIntegrationsUrl } from "#/utils/cloud-integrations-url";
 import {
   BuiltInIntegrationChoiceModal,
   type BuiltInIntegrationState,
 } from "./built-in-integration-choice-modal";
-import { ProviderSetupNoticeModal } from "./provider-setup-notice-modal";
 import { RecommendedAutomationsRail } from "./recommended-automations-rail";
 import { RecommendedAutomationsSection } from "./recommended-automations-section";
 import { ResponderDeploymentModal } from "./responder-deployment-modal";
@@ -138,10 +133,6 @@ export function RecommendedAutomationsLauncher({
     integration: MarketplaceEntry;
     state: BuiltInIntegrationState;
   } | null>(null);
-  const [providerNotice, setProviderNotice] = useState<{
-    automation: RecommendedAutomation;
-    entries: MarketplaceEntry[];
-  } | null>(null);
   const [installQueue, setInstallQueue] = useState<MarketplaceEntry[]>([]);
   const completedInstallRef = useRef(false);
   const launchInFlightRef = useRef(false);
@@ -169,14 +160,6 @@ export function RecommendedAutomationsLauncher({
       slackEnabled: isSlackEnabled,
       jiraEnabled: isJiraEnabled,
     });
-  // A self-hosted instance that configures none of a template's git providers
-  // natively may still have one set up through an MCP server or a saved token
-  // secret; the secrets list says which.
-  const isSelfHostedCloud = false;
-  const { data: secrets, isLoading: isSecretsLoading } = useSearchSecrets({
-    enabled: isSelfHostedCloud,
-  });
-
   const installedMcpConfig = useMemo(
     () =>
       flattenMcpConfig(
@@ -328,28 +311,6 @@ export function RecommendedAutomationsLauncher({
     return getMarketplaceEntryById(entryId, MCP_MARKETPLACE) ?? null;
   };
 
-  // The git providers a template is about that this self-hosted instance has
-  // set up no way: not configured natively, no installed MCP server for them,
-  // and no saved token secret of the kind the MCP install creates.
-  const getUnconfiguredProviderEntries = (
-    automation: RecommendedAutomation,
-  ) => {
-    if (!isSelfHostedCloud) return [];
-    return getTemplateGitProviderIds(automation).flatMap((id) => {
-      if (getNativeIntegration(id)) return [];
-      const entry = getMarketplaceEntryById(id, MCP_MARKETPLACE);
-      if (!entry || findInstalledEntryMatch(entry, installedMcpConfig)) {
-        return [];
-      }
-      const secretName =
-        getInstallableMcpConnectionOption(entry)?.auth.credentialSecretName;
-      if (secretName && secrets.some((secret) => secret.name === secretName)) {
-        return [];
-      }
-      return [entry];
-    });
-  };
-
   const handleSelectAutomation = (automation: RecommendedAutomation) => {
     if (
       launchInFlightRef.current ||
@@ -357,8 +318,7 @@ export function RecommendedAutomationsLauncher({
       isCreatingConversation ||
       installQueue.length > 0 ||
       deploymentChoiceAutomation !== null ||
-      builtInChoice !== null ||
-      providerNotice !== null
+      builtInChoice !== null
     ) {
       return;
     }
@@ -387,37 +347,7 @@ export function RecommendedAutomationsLauncher({
       return;
     }
 
-    // The instance has a git provider this template is about set up no way:
-    // say so, and let Continue set up the provider's MCP server, whose token
-    // is saved as the secret the template reads.
-    const unconfiguredEntries = getUnconfiguredProviderEntries(automation);
-    if (unconfiguredEntries.length > 0) {
-      setProviderNotice({ automation, entries: unconfiguredEntries });
-      return;
-    }
-
     proceedWithLocalLaunch(automation);
-  };
-
-  const handleProviderNoticeContinue = () => {
-    const notice = providerNotice;
-    setProviderNotice(null);
-    if (!notice) return;
-
-    const queue = [
-      ...notice.entries.filter(isMcpInstallableEntry),
-      ...getMissingEntries(notice.automation),
-    ].filter(
-      (entry, index, entries) =>
-        entries.findIndex((other) => other.id === entry.id) === index,
-    );
-    if (queue.length === 0) {
-      launchAutomation(notice.automation);
-      return;
-    }
-
-    setPendingAutomation(notice.automation);
-    setInstallQueue(queue);
   };
 
   const handleBuiltInChoiceClose = () => {
@@ -502,10 +432,9 @@ export function RecommendedAutomationsLauncher({
 
   if (isRail && isAutomationsLoading) return null;
 
-  // connects natively; a card shown before that is known could be launched
-  // with the wrong install queue. On a self-hosted instance the saved secrets
-  // decide the same way whether a git provider counts as set up.
-  if (isNativeIntegrationsLoading || (isSelfHostedCloud && isSecretsLoading)) {
+  // A card shown before native integrations are known could be launched with
+  // the wrong install queue, so wait until that state has settled.
+  if (isNativeIntegrationsLoading) {
     return null;
   }
 
@@ -547,17 +476,6 @@ export function RecommendedAutomationsLauncher({
           onClose={cancelInstallFlow}
           onSuccess={handleInstallSuccess}
           mcpOnly
-        />
-      )}
-
-      {providerNotice && (
-        <ProviderSetupNoticeModal
-          automationName={providerNotice.automation.name}
-          providers={providerNotice.entries.map(
-            (entry) => BUILT_IN_INTEGRATION_NAMES[entry.id] ?? entry.name,
-          )}
-          onContinue={handleProviderNoticeContinue}
-          onCancel={() => setProviderNotice(null)}
         />
       )}
 

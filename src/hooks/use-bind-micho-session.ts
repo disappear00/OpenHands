@@ -3,6 +3,7 @@ import type { AppConversation } from "#/api/conversation-service/agent-server-co
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useSetMemoryMichoSession } from "#/hooks/mutation/use-memory-micho-session";
 import { useMichoProfile } from "#/hooks/query/use-micho-profile";
+import { MEMORY_ADMIN_TOKEN_KEY } from "#/api/memory-service/memory-service.api";
 import type { MichoSessionBinding } from "@openhands/agent-memory";
 
 /** Binds only a real, already-created Micho conversation; never binds task-* IDs. */
@@ -31,7 +32,7 @@ export function useBindMichoSession(
   const memoryToken =
     typeof sessionStorage === "undefined"
       ? null
-      : sessionStorage.getItem("openhands-memory-admin-token");
+      : sessionStorage.getItem(MEMORY_ADMIN_TOKEN_KEY);
   const profile = useMichoProfile({ enabled: Boolean(memoryToken) });
   const bind = useSetMemoryMichoSession();
   const boundKey = useRef<string | null>(null);

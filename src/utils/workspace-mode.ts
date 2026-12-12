@@ -1,4 +1,3 @@
-import type { BackendKind } from "#/api/backend-registry/types";
 import type { WorkspaceMode } from "#/api/conversation-metadata-store";
 import { I18nKey } from "#/i18n/declaration";
 
@@ -78,17 +77,12 @@ export function writeStoredLocalWorkspaceMode(mode: WorkspaceMode): void {
   }
 }
 
-export function getWorkspaceModeI18nKey(
-  mode: WorkspaceMode,
-  backendKind: BackendKind,
-): I18nKey {
+export function getWorkspaceModeI18nKey(mode: WorkspaceMode): I18nKey {
   if (mode === "new_worktree") {
     return I18nKey.COMMON$WORKSPACE_MODE_NEW_WORKTREE;
   }
   if (mode === "docker_container") {
     return I18nKey.COMMON$WORKSPACE_MODE_DOCKER_CONTAINER;
   }
-  return false
-    ? I18nKey.COMMON$WORKSPACE_MODE_CLOUD_REPO
-    : I18nKey.COMMON$WORKSPACE_MODE_LOCAL_REPO;
+  return I18nKey.COMMON$WORKSPACE_MODE_LOCAL_REPO;
 }

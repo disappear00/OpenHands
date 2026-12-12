@@ -19,7 +19,8 @@ interface NativeIntegrationPanelProps {
 }
 
 /**
- * happens on the instance's Settings > Integrations page (an OAuth flow the
+ * The connection flow happens on the instance's Settings > Integrations page
+ * (an OAuth flow the
  * canvas cannot host), so Install opens it in a new tab and Continue re-reads
  * the user's connected providers.
  */

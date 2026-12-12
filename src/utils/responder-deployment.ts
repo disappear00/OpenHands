@@ -22,8 +22,7 @@ export function isResponderAutomation(
   return ids.length > 0 && ids.every((id) => responderIds.includes(id));
 }
 
-/**
- */
+/** Available deployment targets for responder automations. */
 export type ResponderDeploymentTarget =
   "local" | "user-cloud" | "openhands-cloud";
 

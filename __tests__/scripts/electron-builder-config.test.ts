@@ -22,7 +22,7 @@ import config from "../../electron-builder.config.mjs";
 
 const afterPack = config.afterPack as (ctx: unknown) => Promise<void>;
 
-const PRODUCT_FILENAME = "OpenHands Agent Canvas";
+const PRODUCT_FILENAME = "Micho";
 
 function makeContext(platform: string, appOutDir: string) {
   return {
@@ -237,9 +237,8 @@ describe("extraResources mode switch", () => {
 //   electron/package.json productName       → app.name at runtime (macOS menu
 //     bar, About panel, app.getPath("userData")), read by Electron's
 //     default_app in dev and by lib/browser/init when packaged.
-// Neither one implies the other — the packaged app shipped with
-// CFBundleName "Agent Canvas" but app.name "agent-canvas" until both were
-// set. Pin them together so they can't drift again.
+// Neither one implies the other, so pin them together so the branded app name
+// cannot drift again.
 describe("desktop app name", () => {
   it("keeps electron/package.json productName in sync with the builder config", () => {
     const appManifest = JSON.parse(

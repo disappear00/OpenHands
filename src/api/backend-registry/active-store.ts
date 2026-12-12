@@ -41,6 +41,7 @@ export function isNoBackend(backend: Backend): boolean {
 /**
  * Choose an active backend when there is no valid explicit selection (fresh
  * start, or the selected backend was removed). Most of the GUI speaks the
+ * local Agent Server protocol; choosing an unhealthy non-local entry here
  * would leave `getEffectiveLocalBackend()` null and make every local-protocol
  * call throw "No backend is configured" even when a healthy local backend is
  * registered further down the list. Consult the synchronous, persisted health

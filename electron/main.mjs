@@ -46,7 +46,6 @@ import {
   ipcMain,
   nativeImage,
   nativeTheme,
-  safeStorage,
   shell,
 } from "electron";
 import { chmodSync, existsSync, readFileSync } from "node:fs";
@@ -137,7 +136,9 @@ function injectBundledUv() {
       chmodSync(uvPath, 0o755);
       const uvxPath = join(binDir, uvxName);
       if (existsSync(uvxPath)) chmodSync(uvxPath, 0o755);
-    } catch {}
+    } catch {
+      // Permissions can be fixed by the packaging environment later.
+    }
   }
 
   const sep = isWin ? ";" : ":";
@@ -270,7 +271,9 @@ async function waitForUrl(url, timeoutMs = 120_000, intervalMs = 600) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
       if (res.status < 500) return;
-    } catch {}
+    } catch {
+      // The endpoint may not exist until the proxy binds.
+    }
     await new Promise((r) => setTimeout(r, intervalMs));
   }
   throw new Error(
@@ -496,6 +499,7 @@ let fatalSummary = null;
 
 // SGR color codes AND cursor-control CSI sequences (uv/uvicorn can emit
 // either when they mis-detect a TTY).
+// eslint-disable-next-line no-control-regex -- ANSI escape sequences are the input being sanitized.
 const ANSI_CSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 
 /**

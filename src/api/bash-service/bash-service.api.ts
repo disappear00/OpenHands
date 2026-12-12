@@ -4,7 +4,6 @@ import type {
   BashEventPage,
   BashOutput,
 } from "@openhands/typescript-client";
-import { getActiveBackend } from "../backend-registry/active-store";
 import { getAgentServerClientOptions } from "../agent-server-client-options";
 
 interface SearchOptions {
@@ -21,19 +20,11 @@ function isBashOutput(event: BashEvent): event is BashOutput {
   return event.kind === "BashOutput";
 }
 
-/**
+/** Bash events are searched at the active local Agent Server level.
  *
- * Bash events live on the agent-server runtime that owns the
- * conversation. In **local** mode we talk to the active backend's
- * agent-server directly with the SDK's `BashClient` at server level and
- * ignore any per-conversation URL: a single local agent-server hosts all
- * conversations, and the automation's command runs on it outside any
- * conversation, so a conversation-scoped search
- * (`/api/conversations/<id>/bash/...`) never finds its output. In
- * directly from the browser: the runtime's CORS allowlist
- * (`OH_ALLOW_CORS_ORIGINS`, set to the Canvas origin in saas-deploy)
- * permits the cross-origin request, and runtime endpoints authenticate
- * with the conversation's `X-Session-API-Key`.
+ * A single local Agent Server hosts all conversations, and automation command
+ * output runs outside a conversation, so conversation-scoped searches would
+ * not find it.
  *
  * Note on the search filter name: the agent-server API uses
  * `command_id__eq` (not `bash_command_id__eq`) — that's the parameter the
@@ -74,24 +65,13 @@ class BashService {
   }
 
   private static async searchEvents(
-    conversationUrl: string | null,
+    _conversationUrl: string | null,
     sessionApiKey: string | null | undefined,
     options: SearchOptions,
   ): Promise<BashEventPage> {
-    const isCloud = false;
-    if (isCloud) {
-      // the conversation to be hydrated before invoking this method on
-      if (!conversationUrl) {
-        throw new Error(
-          "BashService.listOutputs requires a conversation URL on cloud backends",
-        );
-      }
-    }
-
     // Local searches stay at server level (see the class comment).
     return new BashClient(
       getAgentServerClientOptions({
-        ...(isCloud && conversationUrl ? { conversationUrl } : {}),
         sessionApiKey,
       }),
     ).searchEvents(options);

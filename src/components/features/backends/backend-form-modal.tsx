@@ -11,7 +11,6 @@ import {
 import { ModalCloseButton } from "#/components/shared/modals/modal-close-button";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { SettingsInput } from "#/components/features/settings/settings-input";
-import { SegmentedToggle } from "#/components/features/files-tab/segmented-toggle";
 import { useActiveBackendContext } from "#/contexts/active-backend-context";
 import { useBackendsHealth } from "#/hooks/query/use-backends-health";
 import { useTracking } from "#/hooks/use-tracking";
@@ -45,14 +44,6 @@ interface BackendFormModalProps {
   /** Analytics surface for the `backend_added` event (add mode only). */
   source?: BackendAddedSource;
   hideCloseButton?: boolean;
-}
-
-/**
- * New backend registrations use the local Agent Server protocol. Existing
- */
-function inferKindFromHost(host: string): BackendKind {
-  void host;
-  return "local";
 }
 
 /**
@@ -128,7 +119,7 @@ function isValidHostUrl(host: string): boolean {
   }
 }
 
-const DEFAULT_OPENHANDS_CLOUD_HOST = "https://app.all-hands.dev";
+const DEFAULT_LOCAL_AGENT_SERVER_HOST = "http://localhost:18000";
 const LOCAL_BACKEND_COMMAND = "agent-canvas --backend-only --port 8001";
 const LOCAL_AGENT_SERVER_DOCS_URL =
   "https://github.com/OpenHands/OpenHands/blob/main/docs/DEVELOPMENT.md#alternative-development-workflows";
@@ -167,8 +158,8 @@ async function testBackendConnection(
 }
 
 /**
- * Live status row for the edit form: shows a connection dot, a
- * now inferred from the host).
+ * Live status row for the edit form: shows a connection dot, a local backend
+ * label, and the Agent Server's reported version when available.
  */
 function BackendStatusBadge({
   backend,
@@ -202,7 +193,7 @@ function BackendStatusBadge({
     enabled: backend.kind === "local" && !disabled,
   });
 
-  const statusLabel = getBackendStatusLabel(t, backend, health);
+  const statusLabel = getBackendStatusLabel(t, health);
 
   const kindLabel = t(I18nKey.BACKEND$KIND_LOCAL);
 
@@ -322,15 +313,7 @@ function useBackendForm({
     null,
   );
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [kindOverride, setKindOverride] = React.useState<BackendKind | null>(
-    null,
-  );
-
-  // Kind follows host inference until the user explicitly picks a type, then
-  // respects that choice. A custom-domain OHE can't be distinguished from a
-  // custom-domain local agent-server by host alone, so ManualConnectionColumn
-  // exposes `setKind` (a Type selector) to let the user declare it.
-  const kind = fixedKind ?? kindOverride ?? inferKindFromHost(host);
+  const kind = fixedKind ?? "local";
   const needsApiKey = requireApiKey || kind !== "local";
   const canSubmit =
     name.trim().length > 0 &&
@@ -399,7 +382,6 @@ function useBackendForm({
     setConnectionError,
     isSubmitting,
     kind,
-    setKind: setKindOverride,
     canSubmit,
     handleSubmit,
   };
@@ -476,10 +458,8 @@ export function BackendForm({
   const { t } = useTranslation("openhands");
   const { addBackend, updateBackend } = useActiveBackendContext();
 
-  // In edit mode preserve the existing backend's kind so that renaming or
-  // on a custom domain) does not silently downgrade it to "local" and switch
-  // the auth header from `Authorization: Bearer` to `X-Session-API-Key`.
-  // Only infer from the host when adding a new backend.
+  // Preserve an existing backend's kind so editing it cannot silently change
+  // the authentication scheme. New backend registrations are local only.
   const fixedKind: BackendKind | null =
     mode === "edit" && backend ? backend.kind : null;
 
@@ -600,7 +580,7 @@ export function BackendForm({
                 }
           }
           onBlur={() => setHostTouched(true)}
-          placeholder={DEFAULT_OPENHANDS_CLOUD_HOST}
+          placeholder={DEFAULT_LOCAL_AGENT_SERVER_HOST}
           className="w-full"
           showRequiredTag
           error={hostError}
@@ -722,7 +702,6 @@ export function BackendConnectionOptions({
           }
           submitTestId={manualSubmitTestId}
           fixedKind="local"
-          showKindSelector={false}
         />
       </div>
     </div>
@@ -744,7 +723,6 @@ interface ManualConnectionColumnProps {
   submittingLabel: React.ReactNode;
   submitTestId?: string;
   fixedKind?: BackendKind;
-  showKindSelector?: boolean;
 }
 
 /**
@@ -759,7 +737,6 @@ function ManualConnectionColumn({
   submittingLabel,
   submitTestId,
   fixedKind,
-  showKindSelector = true,
 }: ManualConnectionColumnProps) {
   const { t } = useTranslation("openhands");
 
@@ -774,7 +751,6 @@ function ManualConnectionColumn({
     setConnectionError,
     isSubmitting,
     kind,
-    setKind,
     canSubmit,
     handleSubmit,
   } = useBackendForm({
@@ -835,22 +811,6 @@ function ManualConnectionColumn({
         placeholder="http://localhost:8000"
         className="w-full"
       />
-
-      {showKindSelector ? (
-        <div className="flex flex-col items-start gap-2.5">
-          <span className="text-sm">{t(I18nKey.BACKEND$KIND_LABEL)}</span>
-          <SegmentedToggle<BackendKind>
-            value={kind}
-            options={[
-              { value: "local", label: t(I18nKey.BACKEND$KIND_LOCAL) },
-              { value: "cloud", label: t(I18nKey.BACKEND$KIND_CLOUD) },
-            ]}
-            onChange={(value) => setKind(value)}
-            ariaLabel={t(I18nKey.BACKEND$KIND_LABEL)}
-            testId={`${testIdRoot}-kind`}
-          />
-        </div>
-      ) : null}
 
       <SettingsInput
         testId={`${testIdRoot}-api-key`}
@@ -1039,7 +999,6 @@ function AddBackendChooser({
               submitLabel={t(I18nKey.BACKEND$CONNECT)}
               submittingLabel={t(I18nKey.ONBOARDING$BACKEND_STATUS_CHECKING)}
               fixedKind="local"
-              showKindSelector={false}
             />
           </div>
         </div>

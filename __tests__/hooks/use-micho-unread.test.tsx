@@ -54,6 +54,9 @@ function fixture() {
   const endpoint = `${new URL(MEMORY_SERVICE_ENDPOINT).origin}/api/agent-memory/v1`;
   let reads = 0;
   server.use(
+    http.get(`${endpoint}/healthz`, () =>
+      HttpResponse.json({ version: "0.1.0", protocolVersion: 1 }),
+    ),
     http.get(`${endpoint}/companion/intents`, () => {
       reads += 1;
       return HttpResponse.json(intents);

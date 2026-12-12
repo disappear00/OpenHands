@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { CareFeedback, CareIntent } from "@openhands/agent-memory";
-import { getMemoryServiceClient } from "#/api/memory-service/memory-service.api";
+import {
+  getMemoryServiceClient,
+  MEMORY_INSTANCE_ID,
+} from "#/api/memory-service/memory-service.api";
 import { MEMORY_QUERY_KEYS } from "#/hooks/query/query-keys";
-
-const MEMORY_INSTANCE_ID = "local";
 
 export function useMemoryCareFeedback() {
   const queryClient = useQueryClient();

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react";
-import type { BackendKind } from "#/api/backend-registry/types";
 import type { WorkspaceMode } from "#/api/conversation-metadata-store";
 import { getWorkspaceModeI18nKey } from "#/utils/workspace-mode";
 import { cn } from "#/utils/utils";
@@ -15,7 +14,6 @@ import { WorkspaceModeIcon } from "./workspace-mode-icon";
 interface WorkspaceModeSelectorProps {
   value: WorkspaceMode;
   options: WorkspaceMode[];
-  backendKind: BackendKind;
   onChange: (value: WorkspaceMode) => void;
   disabled?: boolean;
   testId?: string;
@@ -24,7 +22,6 @@ interface WorkspaceModeSelectorProps {
 export function WorkspaceModeSelector({
   value,
   options,
-  backendKind,
   onChange,
   disabled = false,
   testId = "workspace-mode-selector",
@@ -32,7 +29,7 @@ export function WorkspaceModeSelector({
   const { t } = useTranslation("openhands");
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const label = t(getWorkspaceModeI18nKey(value, backendKind));
+  const label = t(getWorkspaceModeI18nKey(value));
 
   useEffect(() => {
     if (!open) return undefined;
@@ -98,7 +95,7 @@ export function WorkspaceModeSelector({
           )}
         >
           {options.map((option) => {
-            const optionLabel = t(getWorkspaceModeI18nKey(option, backendKind));
+            const optionLabel = t(getWorkspaceModeI18nKey(option));
             return (
               <button
                 key={option}

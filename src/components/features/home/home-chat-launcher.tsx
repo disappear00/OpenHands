@@ -553,7 +553,6 @@ export function HomeChatLauncher() {
               provider={repositorySelection?.provider}
               workspaceMode={effectiveWorkspaceMode}
               workspaceModes={workspaceModes}
-              backendKind={backend.kind}
               onRepoClick={() => setIsDialogOpen(true)}
               onClear={
                 isLocal
@@ -578,7 +577,6 @@ export function HomeChatLauncher() {
             <WorkspaceModeSelector
               value={effectiveWorkspaceMode}
               options={workspaceModes}
-              backendKind={backend.kind}
               onChange={setWorkspaceMode}
             />
           ) : null}

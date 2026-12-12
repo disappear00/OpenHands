@@ -1,7 +1,8 @@
 import type { Backend, BackendSelection, ResolvedActiveBackend } from "./types";
 
 /**
- * the linked resource.
+ * Keep backend identity in links to conversations and other backend-owned
+ * resources.
  *
  * The active backend is tab-scoped: `readStoredActiveBackend()` prefers
  * `sessionStorage` and only falls back to `localStorage`. A tab opened with

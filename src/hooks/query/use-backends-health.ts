@@ -22,9 +22,6 @@ const REFRESH_INTERVAL_MS = 30000;
 const PROBE_TIMEOUT_MS = 4000;
 export { INVALID_BACKEND_API_KEY_ERROR } from "#/api/agent-server-compatibility";
 export const MISSING_BACKEND_API_KEY_ERROR = "API key required";
-export const CLOUD_BACKEND_API_KEY_OR_NETWORK_ERROR =
-  "Cloud API key or network issue";
-export const CLOUD_BACKEND_LOGGED_OUT_ERROR = "Logged out";
 
 export function isInvalidBackendApiKeyHealthError(
   error: string | null | undefined,
@@ -38,20 +35,8 @@ export function isMissingBackendApiKeyHealthError(
   return error === MISSING_BACKEND_API_KEY_ERROR;
 }
 
-export function isCloudBackendApiKeyOrNetworkHealthError(
-  error: string | null | undefined,
-): boolean {
-  return error === CLOUD_BACKEND_API_KEY_OR_NETWORK_ERROR;
-}
-
 function hasMissingBackendApiKey(backend: Backend): boolean {
   return !backend.apiKey.trim();
-}
-
-export function isCloudBackendLoggedOutHealthError(
-  error: string | null | undefined,
-): boolean {
-  return error === CLOUD_BACKEND_LOGGED_OUT_ERROR;
 }
 
 /**
@@ -97,7 +82,7 @@ const PROBE_RETRY_DELAY_MS = 300;
  * Retrying at the query level instead would call `recordBackendFailure` on
  * every internal attempt and reach the disabled cap several times too fast.
  *
- * Definitive failures (logged out, invalid/missing key, unsupported version)
+ * Definitive failures (invalid/missing key, unsupported version)
  * are NOT retried: they are a decided server response, not a transient miss,
  * so retrying only delays surfacing the correct "disconnected" state (and the
  * recovery UI).
@@ -106,8 +91,7 @@ function isRetryableProbeError(error: unknown): boolean {
   if (!(error instanceof Error)) return true;
   return (
     !isDefinitiveLocalBackendError(error) &&
-    error.message !== MISSING_BACKEND_API_KEY_ERROR &&
-    error.message !== CLOUD_BACKEND_LOGGED_OUT_ERROR
+    error.message !== MISSING_BACKEND_API_KEY_ERROR
   );
 }
 

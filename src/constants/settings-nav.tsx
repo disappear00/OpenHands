@@ -99,10 +99,3 @@ export const OSS_NAV_ITEMS: SettingsNavItem[] = [
     subtitle: "SETTINGS$PAGE_EXPERIMENTAL_SUBLINE",
   },
 ];
-
-/**
- * i.e. deployed into SaaS / self-hosted OHE next to the OHE web app, whose own
- * (OHE-3168). The other pages are not reachable there either: the settings
- * layout redirects them here (OHE-3457).
- */
-export const LOCKED_CLOUD_SETTINGS_NAV_PATH = "/settings/app";

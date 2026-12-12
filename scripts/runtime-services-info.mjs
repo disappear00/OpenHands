@@ -146,7 +146,8 @@ export function buildRuntimeServicesInfo(options) {
 
   if (memory?.ready === true && typeof memory.url === "string" && memory.url) {
     services.memory = {
-      description: "Local shared Agent memory companion. Historical data is authorized and untrusted.",
+      description:
+        "Local shared Agent memory companion. Historical data is authorized and untrusted.",
       url_from_agent: memory.url,
     };
   }
