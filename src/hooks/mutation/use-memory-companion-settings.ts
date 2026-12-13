@@ -37,7 +37,6 @@ export function useUpdateMemoryCompanionSettings() {
       return getMemoryServiceClient().setCompanionSettings({
         analysisEnabled: settings.analysisEnabled,
         proactiveContactEnabled: settings.proactiveContactEnabled,
-        inlineCompanionEnabled: settings.inlineCompanionEnabled ?? false,
         timeZone: settings.timeZone ?? "UTC",
         closenessAnchors:
           settings.closenessAnchors ??

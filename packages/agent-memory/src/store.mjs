@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { randomUUID, randomBytes, randomInt, createHmac } from "node:crypto";
+import { randomUUID, randomBytes, createHmac } from "node:crypto";
 import { MemoryError } from "./client.mjs";
 import { authorizeConversation } from "./search.mjs";
 import {
@@ -71,16 +71,6 @@ CREATE TABLE IF NOT EXISTS memory_meta (key TEXT PRIMARY KEY,value TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY,proposal_key TEXT UNIQUE,data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS proposal_tombstones (identity TEXT PRIMARY KEY);
 `;
-const COMPANION_SCHEMA = `
-CREATE TABLE IF NOT EXISTS companion_events (
-  id TEXT PRIMARY KEY, source_id TEXT NOT NULL, session_id TEXT NOT NULL,
-  user_message_id TEXT NOT NULL, answer_message_id TEXT NOT NULL,
-  status TEXT NOT NULL, created_at TEXT NOT NULL, data TEXT NOT NULL,
-  UNIQUE(source_id,session_id,answer_message_id),
-  FOREIGN KEY(source_id,session_id) REFERENCES conversations(source_id,session_id) ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS companion_events_session ON companion_events(source_id,session_id,created_at);
-`;
 const PERSONALITY_SCHEMA = `
 CREATE TABLE IF NOT EXISTS micho_timeline (
   id TEXT PRIMARY KEY, binding_key TEXT NOT NULL, event_key TEXT NOT NULL,
@@ -134,16 +124,12 @@ ${LEASE_SCHEMA}
 ${MEMORY_SCHEMA}
 ${MESSAGE_CHANGE_SCHEMA}
 ${EMOTION_SCHEMA}
-${COMPANION_SCHEMA}
 ${PERSONALITY_SCHEMA}
 PRAGMA user_version=7;
 `;
 
 /** One connection owns the store and holds an exclusive instance lease. */
-export function openMemoryStore({
-  databasePath,
-  chooseDirectMessage = () => randomInt(2) === 0,
-}) {
+export function openMemoryStore({ databasePath }) {
   if (!id(databasePath)) throw new MemoryError("VALIDATION");
   if (databasePath !== ":memory:")
     mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 });
@@ -170,8 +156,6 @@ export function openMemoryStore({
         );
       else db.exec(`${EMOTION_SCHEMA} PRAGMA user_version=5;`);
     }
-    if (version > 0 && version < 6)
-      db.exec(`${COMPANION_SCHEMA} PRAGMA user_version=6;`);
     if (version > 0 && version < 7) {
       db.exec(
         `${MESSAGE_CHANGE_SCHEMA}${EMOTION_SCHEMA}${PERSONALITY_SCHEMA} PRAGMA user_version=7;`,
@@ -416,14 +400,18 @@ export function openMemoryStore({
           // An ACP/MessageEvent can be collected while the agent is still
           // running, then become the final answer without a new text revision.
           // Keep its original live/backfill provenance; only promote completion.
+          const original = parse(current);
           if (
             current?.revision === item.revision &&
-            item.turnComplete === true &&
-            parse(current).turnComplete !== true
+            ((item.turnComplete === true && original.turnComplete !== true) ||
+              (item.role === "user" &&
+                original.role === "user" &&
+                item.completion === "complete" &&
+                original.completion !== "complete"))
           ) {
             const completed = {
-              ...parse(current),
-              turnComplete: true,
+              ...original,
+              ...(item.turnComplete === true ? { turnComplete: true } : {}),
               completion: "complete",
             };
             statement("UPDATE messages SET data=? WHERE row_id=?").run(
@@ -459,17 +447,6 @@ export function openMemoryStore({
                   ref.revision !== item.revision,
               ),
           );
-          for (const row of statement(
-            "SELECT id,data FROM companion_events WHERE source_id=? AND session_id=? AND (user_message_id=? OR answer_message_id=?)",
-          ).all(sourceId, item.sessionId, item.messageId, item.messageId)) {
-            const event = parse(row);
-            event.status = "retracted";
-            event.response = null;
-            event.reason = "evidence_changed";
-            statement(
-              "UPDATE companion_events SET status='retracted',data=? WHERE id=?",
-            ).run(JSON.stringify(event), row.id);
-          }
           rowId = current.row_id;
           statement(
             "UPDATE messages SET revision=?,text=?,data=? WHERE row_id=?",
@@ -1330,9 +1307,6 @@ export function openMemoryStore({
     statement(
       "UPDATE micho_timeline SET binding_key=?,data=json_set(data,'$.bindingKey',?) WHERE binding_key=?",
     ).run(newKey, newKey, oldKey);
-    statement(
-      "UPDATE companion_events SET data=json_set(data,'$.backendId',?) WHERE json_extract(data,'$.backendId') IS NULL AND id IN (SELECT json_extract(data,'$.companionEventId') FROM micho_timeline WHERE binding_key=?)",
-    ).run(binding.backendId, newKey);
     state.bindingKey = newKey;
     state.revision++;
     writeMichoPersonality(state);
@@ -1467,7 +1441,7 @@ export function openMemoryStore({
         id: randomUUID(),
         eventKey,
         userRef: storedRef(userRef),
-        answerRef: storedRef(answerRef),
+        answerRef: answerRef ? storedRef(answerRef) : null,
         attempt: 0,
         retryAt: 0,
       };
@@ -1608,22 +1582,58 @@ export function openMemoryStore({
     });
   }
 
-  function listMichoTimeline({ limit = 20, from } = {}) {
+  function listMichoTimeline({
+    limit = 20,
+    from,
+    to,
+    sourceId,
+    sessionId,
+    query,
+  } = {}) {
     if (
       !Number.isInteger(limit) ||
       limit < 1 ||
       limit > 100 ||
-      (from !== undefined && !Number.isFinite(Date.parse(from)))
+      [from, to].some(
+        (value) => value !== undefined && !Number.isFinite(Date.parse(value)),
+      ) ||
+      (from && to && Date.parse(from) >= Date.parse(to)) ||
+      [sourceId, sessionId].some(
+        (value) => value !== undefined && !id(value),
+      ) ||
+      (query !== undefined &&
+        (typeof query !== "string" || query.length > 1000))
     )
       throw new MemoryError("VALIDATION");
+    const clauses = ["binding_key=?"],
+      args = [michoBindingKey(getMichoSession())];
+    for (const [column, value] of [
+      ["source_id", sourceId],
+      ["session_id", sessionId],
+    ]) {
+      if (value !== undefined) {
+        clauses.push(`${column}=?`);
+        args.push(value);
+      }
+    }
+    if (from) {
+      clauses.push("created_at>=?");
+      args.push(new Date(from).toISOString());
+    }
+    if (to) {
+      clauses.push("created_at<?");
+      args.push(new Date(to).toISOString());
+    }
+    if (query) {
+      clauses.push(
+        "instr(lower(coalesce(json_extract(data,'$.response'),'')),lower(?))>0",
+      );
+      args.push(query);
+    }
     return statement(
-      `SELECT data FROM micho_timeline WHERE binding_key=? ${from ? "AND created_at>=?" : ""} ORDER BY created_at DESC,rowid DESC LIMIT ?`,
+      `SELECT data FROM micho_timeline WHERE ${clauses.join(" AND ")} ORDER BY created_at DESC,rowid DESC LIMIT ?`,
     )
-      .all(
-        michoBindingKey(getMichoSession()),
-        ...(from ? [new Date(from).toISOString()] : []),
-        limit,
-      )
+      .all(...args, limit)
       .map(parse);
   }
 
@@ -1795,17 +1805,12 @@ export function openMemoryStore({
       statement(
         "UPDATE micho_timeline SET status='retracted',data=? WHERE id=?",
       ).run(JSON.stringify(event), event.id);
-      if (event.companionEventId) {
-        statement(
-          "UPDATE companion_events SET status='retracted',data=json_set(data,'$.status','retracted','$.response',null,'$.analysis',null) WHERE id=?",
-        ).run(event.companionEventId);
-      }
       bindings.add(event.bindingKey);
     }
     for (const bindingKey of bindings) rebuildMichoPersonality(bindingKey);
   }
 
-  /** Atomic single writer for relationship changes, plans, timeline and supplements. */
+  /** Atomic single writer for relationship changes, plans and proactive cards. */
   function saveMichoDecision(value) {
     return transaction(() => {
       const state = getMichoPersonality();
@@ -1827,13 +1832,9 @@ export function openMemoryStore({
       if (
         !id(value.id) ||
         !id(value.eventKey) ||
-        ![
-          "relationship",
-          "cooldown",
-          "supplement",
-          "care",
-          "suppressed",
-        ].includes(value.kind) ||
+        !["relationship", "cooldown", "care", "suppressed"].includes(
+          value.kind,
+        ) ||
         !["generated", "suppressed"].includes(value.status) ||
         !Number.isFinite(Date.parse(value.createdAt)) ||
         typeof value.reason !== "string" ||
@@ -1926,10 +1927,8 @@ export function openMemoryStore({
           ),
         ).toISOString();
       if (event.kind === "care" && event.status === "generated") {
-        const selected = chooseDirectMessage();
-        if (typeof selected !== "boolean") throw new MemoryError("VALIDATION");
         event.directDelivery = {
-          status: selected ? "pending" : "skipped",
+          status: "pending",
           destination: getMichoSession(),
           eventId: event.id,
           attempt: 0,
@@ -1973,27 +1972,6 @@ export function openMemoryStore({
           .proactiveContactEnabled
       )
         applied.state.activePlan = null;
-      if (
-        event.kind === "supplement" &&
-        event.status === "generated" &&
-        answerRef
-      ) {
-        const supplement = saveCompanionEvent({
-          id: value.id,
-          userRef,
-          answerRef,
-          sourceAgentMessageId: answerRef.messageId,
-          backendId: getMichoSession().backendId,
-          michoProfileId: getMichoSession().profileId,
-          analysis: event.analysis,
-          status: "generated",
-          reason: event.reason,
-          response: event.response,
-          createdAt: event.createdAt,
-          policyVersion: "personality-v1",
-        });
-        event.companionEventId = supplement.id;
-      }
       statement(
         "INSERT INTO micho_timeline(id,binding_key,event_key,source_id,session_id,status,created_at,data) VALUES(?,?,?,?,?,?,?,?)",
       ).run(
@@ -2057,16 +2035,6 @@ export function openMemoryStore({
         JSON.stringify(event),
         eventId,
       );
-      if (event.companionEventId)
-        statement(
-          "UPDATE companion_events SET status=?,data=json_set(data,'$.status',?,'$.feedback',?,'$.feedbackAt',?) WHERE id=?",
-        ).run(
-          event.status,
-          event.status,
-          feedback,
-          event.feedbackAt,
-          event.companionEventId,
-        );
       rebuildMichoPersonality(event.bindingKey);
       return event;
     });
@@ -2164,133 +2132,6 @@ export function openMemoryStore({
       delete delivery.leaseExpiresAt;
       writeMichoTimelineEvent(event);
     });
-  }
-
-  /** Companion records are projections, never messages in either agent's transcript. */
-  function saveCompanionEvent(value) {
-    const userRef = storedRef(value.userRef);
-    const answerRef = storedRef(value.answerRef);
-    if (
-      !id(value.id) ||
-      !["generated", "suppressed", "retracted"].includes(value.status) ||
-      !id(value.reason) ||
-      !Number.isFinite(Date.parse(value.createdAt)) ||
-      !getMessage(userRef) ||
-      !getMessage(answerRef) ||
-      userRef.sourceId !== answerRef.sourceId ||
-      userRef.sessionId !== answerRef.sessionId ||
-      (value.response !== null &&
-        (typeof value.response !== "string" || value.response.length > 2000))
-    )
-      throw new MemoryError("VALIDATION");
-    statement(
-      "INSERT OR IGNORE INTO companion_events(id,source_id,session_id,user_message_id,answer_message_id,status,created_at,data) VALUES(?,?,?,?,?,?,?,?)",
-    ).run(
-      value.id,
-      answerRef.sourceId,
-      answerRef.sessionId,
-      userRef.messageId,
-      answerRef.messageId,
-      value.status,
-      value.createdAt,
-      JSON.stringify({ ...value, userRef, answerRef }),
-    );
-    return getCompanionEvent(answerRef);
-  }
-
-  function getCompanionEvent(ref) {
-    return parse(
-      statement(
-        "SELECT data FROM companion_events WHERE source_id=? AND session_id=? AND answer_message_id=?",
-      ).get(ref.sourceId, ref.sessionId, ref.messageId),
-    );
-  }
-
-  function listCompanionEvents({
-    sourceId,
-    sessionId,
-    limit = 100,
-    from,
-    to,
-    query,
-  } = {}) {
-    if (!Number.isInteger(limit) || limit < 1 || limit > 1000)
-      throw new MemoryError("VALIDATION");
-    const clauses = [],
-      args = [];
-    for (const bound of [from, to])
-      if (bound !== undefined && !Number.isFinite(Date.parse(bound)))
-        throw new MemoryError("VALIDATION");
-    for (const [column, value] of [
-      ["source_id", sourceId],
-      ["session_id", sessionId],
-      ["created_at", from],
-    ]) {
-      if (value !== undefined) {
-        clauses.push(`${column}${column === "created_at" ? ">=" : "="}?`);
-        args.push(
-          column === "created_at" ? new Date(value).toISOString() : value,
-        );
-      }
-    }
-    if (to !== undefined) {
-      clauses.push("created_at<?");
-      args.push(new Date(to).toISOString());
-    }
-    if (from && to && Date.parse(from) >= Date.parse(to))
-      throw new MemoryError("VALIDATION");
-    if (query !== undefined) {
-      if (typeof query !== "string" || query.length > 1000)
-        throw new MemoryError("VALIDATION");
-      if (query) {
-        clauses.push(
-          "instr(lower(coalesce(json_extract(data,'$.response'),'')),lower(?))>0",
-        );
-        args.push(query);
-      }
-    }
-    return statement(
-      `SELECT data FROM companion_events ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""} ORDER BY created_at DESC,rowid DESC LIMIT ?`,
-    )
-      .all(...args, limit)
-      .map(parse);
-  }
-
-  function listCompanionResponses(input) {
-    return listCompanionEvents(input).filter(
-      (event) =>
-        event.status === "generated" &&
-        event.response &&
-        getMessage(event.userRef) &&
-        getMessage(event.answerRef),
-    );
-  }
-
-  function provideCompanionFeedback(eventId, feedback) {
-    const timeline = parse(
-      statement("SELECT data FROM micho_timeline WHERE id=?").get(eventId),
-    );
-    if (timeline) {
-      provideMichoFeedback(eventId, feedback);
-      return getCompanionEvent(timeline.answerRef);
-    }
-    if (!["helpful", "not_now", "incorrect", "dismissed"].includes(feedback))
-      throw new MemoryError("VALIDATION");
-    const event = parse(
-      statement("SELECT data FROM companion_events WHERE id=?").get(eventId),
-    );
-    if (!event) throw new MemoryError("CONFLICT");
-    if (event.feedback && event.feedback !== feedback)
-      throw new MemoryError("CONFLICT");
-    event.feedback = feedback;
-    event.feedbackAt ??= new Date().toISOString();
-    if (feedback !== "helpful") event.status = "suppressed";
-    statement("UPDATE companion_events SET status=?,data=? WHERE id=?").run(
-      event.status,
-      JSON.stringify(event),
-      eventId,
-    );
-    return event;
   }
 
   function registerCaptureLease(input) {
@@ -2744,11 +2585,6 @@ export function openMemoryStore({
     migrateMichoSession,
     getMichoSession,
     clearMichoSession,
-    saveCompanionEvent,
-    getCompanionEvent,
-    listCompanionEvents,
-    listCompanionResponses,
-    provideCompanionFeedback,
     getMichoPersonality,
     refreshMichoCooldown,
     reserveMichoAction,

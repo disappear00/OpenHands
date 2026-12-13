@@ -148,7 +148,7 @@ export function createMemoryMcpServer({ client }) {
   );
   tool(
     "micho_search_companion_events",
-    "Search Micho's supplements and feedback from other Agent conversations. These records are separate from the direct Micho chat. Query rather than assuming old supplements remain in context." +
+    "Search Micho's proactive action cards and feedback by their authorized user-question references. These records are separate from the direct Micho transcript. Query rather than assuming old actions remain in context." +
       warning,
     companion,
     (input, extra) =>

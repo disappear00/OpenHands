@@ -39,7 +39,6 @@ export const DEFAULT_COMPANION_SETTINGS = Object.freeze({
   quietHours: null,
   michoSourceIds: Object.freeze([]),
   keywordRules: DEFAULT_EMOTION_KEYWORDS,
-  inlineCompanionEnabled: false,
   modelAnalysisEnabled: false,
   timeZone: "UTC",
   importantDates: Object.freeze([]),
@@ -77,7 +76,6 @@ const quietHoursValid = (value) =>
     ));
 const fields = {
   closenessAnchors: michoClosenessAnchorsValid,
-  inlineCompanionEnabled: (value) => typeof value === "boolean",
   modelAnalysisEnabled: (value) => typeof value === "boolean",
   timeZone: (value) => {
     if (typeof value !== "string" || value.length > 128) return false;
@@ -146,7 +144,6 @@ export function companionSettingsValid(
           "quietHours",
           "michoSourceIds",
           "keywordRules",
-          "inlineCompanionEnabled",
           "modelAnalysisEnabled",
           "timeZone",
           "importantDates",
@@ -179,7 +176,6 @@ export function normalizeCompanionSettings(value) {
   const settings = { ...DEFAULT_COMPANION_SETTINGS, ...(value ?? {}) };
   return {
     closenessAnchors: normalizeMichoClosenessAnchors(settings.closenessAnchors),
-    inlineCompanionEnabled: settings.inlineCompanionEnabled === true,
     modelAnalysisEnabled: settings.modelAnalysisEnabled === true,
     timeZone: fields.timeZone(settings.timeZone) ? settings.timeZone : "UTC",
     importantDates: fields.importantDates(settings.importantDates)

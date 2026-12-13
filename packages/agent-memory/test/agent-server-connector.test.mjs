@@ -1089,3 +1089,215 @@ test("initial and stale history never becomes live merely because it was capture
     ],
   );
 });
+
+test("the first question in a newly discovered conversation triggers once, including after cooldown", async (t) => {
+  const { syncAgentServer } =
+    await import("../src/connectors/agent-server.mjs");
+  const { createMichoPersonalityWorker } =
+    await import("../src/emotional/personality-worker.mjs");
+  const start = Date.parse("2026-12-08T12:00:00Z");
+  let clock = start;
+  const catalog = [];
+  const events = new Map();
+  const f = await fixture(t, (url) => {
+    if (url.pathname.endsWith("/conversations/search")) {
+      // Creation can race the catalog request between two collector polls.
+      if (catalog.length) clock += 1000;
+      return { items: catalog, next_page_id: null };
+    }
+    return {
+      items: events.get(url.pathname.split("/")[3]) ?? [],
+      next_page_id: null,
+    };
+  });
+  f.source.scopeMappings = [
+    { root: "/approved", scope: { kind: "project", projectId: "project-a" } },
+  ];
+  f.store.setSource(f.source);
+  f.store.setMichoSession({
+    conversationId: "micho",
+    profileId: "profile",
+    backendId: "local",
+    updatedAt: new Date(start).toISOString(),
+  });
+  f.store.setCompanionSettings({
+    analysisEnabled: true,
+    proactiveContactEnabled: true,
+  });
+  const inputs = [];
+  const worker = createMichoPersonalityWorker({
+    store: f.store,
+    now: () => clock,
+    accessProvider: () => ({
+      ...readerAccess(),
+      sessionGrants: [{ sourceId: f.source.id, sessions: { mode: "all" } }],
+    }),
+    analyze: async (input) => {
+      inputs.push(input);
+      return {
+        signal: "none",
+        suggestedAction: "none",
+        target: "self",
+        confidence: "high",
+        intensity: "low",
+        evidence: [input.user.text],
+        needs: [],
+        action: "care",
+        response: "啧，新问题我也看着呢。",
+        reason: "回应当前问题",
+        bypassCooldown: false,
+        newSituation: true,
+        cooldownMinutes: 1,
+        contactPreference: "unchanged",
+        relationshipChange: null,
+      };
+    },
+  });
+  const sync = async () => {
+    const batch = await syncAgentServer({
+      source: f.source,
+      client: f.client,
+      cursor: f.store.getCursor(f.source.id, "agent-server-reconcile"),
+      now: () => clock,
+    });
+    f.store.ingest(f.source.id, batch);
+  };
+  await sync();
+
+  for (const sessionId of ["first", "after-cooldown"]) {
+    clock += 61000;
+    catalog.unshift({
+      ...conversation(sessionId, "Agent"),
+      created_at: new Date(clock + 500).toISOString(),
+      execution_status: "running",
+    });
+    events.set(sessionId, [
+      message(
+        `${sessionId}-user`,
+        "给我一条整理文件的建议",
+        "user",
+        new Date(clock + 750).toISOString(),
+      ),
+    ]);
+
+    await sync();
+    const user = f.store.findMessages({ sessionId })[0];
+    const result = await worker.processTurn(user);
+
+    assert.equal(result.status, "generated", result.reason);
+    assert.equal(result.timeline.userRef.sessionId, sessionId);
+    assert.equal(result.timeline.directDelivery.status, "pending");
+    assert.equal(user.turnComplete, false);
+    await sync();
+    assert.equal((await worker.processTurn(user)).reason, "duplicate");
+  }
+  assert.equal(inputs.length, 2);
+  assert.ok(inputs.every((input) => input.answer === null));
+  assert.equal(f.store.listMichoTimeline().length, 2);
+});
+
+test("an observed empty conversation accepts its first new question but not old or unknown-time backfill", async (t) => {
+  const { syncAgentServer } =
+    await import("../src/connectors/agent-server.mjs");
+  const start = Date.parse("2026-12-08T12:00:00Z");
+  let later = false;
+  const f = await fixture(t, (url) =>
+    url.pathname.endsWith("/conversations/search")
+      ? { items: [conversation("session-a")], next_page_id: null }
+      : {
+          items: later
+            ? [
+                message("new", "首个新问题", "user", "2026-12-08T12:00:01Z"),
+                message("old", "导入旧问题", "user", "2026-12-08T11:00:00Z"),
+                message("unknown", "时间不明", "user", "invalid"),
+              ]
+            : [],
+          next_page_id: null,
+        },
+  );
+  const first = await syncAgentServer({
+    source: f.source,
+    client: f.client,
+    cursor: null,
+    now: () => start,
+  });
+  f.store.ingest(f.source.id, first);
+  later = true;
+
+  const next = await syncAgentServer({
+    source: f.source,
+    client: f.client,
+    cursor: f.store.getCursor(f.source.id, "agent-server-reconcile"),
+    now: () => start + 2000,
+  });
+
+  assert.equal(
+    next.messages.find((item) => item.messageId === "new").ingestionMode,
+    "live",
+  );
+  assert.notEqual(
+    next.messages.find((item) => item.messageId === "old").ingestionMode,
+    "live",
+  );
+  assert.notEqual(
+    next.messages.find((item) => item.messageId === "unknown").ingestionMode,
+    "live",
+  );
+});
+
+test("discovering old or clock-uncertain sessions later does not bootstrap contact, and legacy cursors stay conservative", async (t) => {
+  const { syncAgentServer } =
+    await import("../src/connectors/agent-server.mjs");
+  const start = Date.parse("2026-12-08T12:00:00Z");
+  let later = false;
+  const f = await fixture(t, (url) =>
+    url.pathname.endsWith("/conversations/search")
+      ? {
+          items: later
+            ? [
+                conversation("old"),
+                {
+                  ...conversation("unknown"),
+                  created_at: "2026-12-08T12:00:01",
+                },
+                { ...conversation("fork"), created_at: "2026-12-08T12:00:01Z" },
+              ]
+            : [],
+          next_page_id: null,
+        }
+      : {
+          items: [
+            message(
+              "user",
+              "旧会话刚刚被发现",
+              "user",
+              url.pathname.includes("/fork/")
+                ? "2026-12-08T12:00:00.500Z"
+                : "2026-12-08T12:00:02Z",
+            ),
+          ],
+          next_page_id: null,
+        },
+  );
+  const first = await syncAgentServer({
+    source: f.source,
+    client: f.client,
+    cursor: null,
+    now: () => start,
+  });
+  later = true;
+  const legacy = JSON.parse(first.nextCursor);
+  delete legacy.liveSince;
+
+  for (const cursor of [first.nextCursor, JSON.stringify(legacy), null]) {
+    const next = await syncAgentServer({
+      source: f.source,
+      client: f.client,
+      cursor,
+      now: () => start + 3000,
+    });
+    assert.ok(
+      next.messages.every((item) => item.ingestionMode === "initial_sync"),
+    );
+  }
+});

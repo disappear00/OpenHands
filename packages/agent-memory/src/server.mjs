@@ -11,7 +11,7 @@ import { validEventTimeZone } from "./connectors/event-time.mjs";
 import {
   getMichoContext,
   searchCompanionEvents,
-} from "./emotional/inline-companion.mjs";
+} from "./emotional/context.mjs";
 import { authorizeConversation } from "./search.mjs";
 
 const PREFIX = "/api/agent-memory/v1";
@@ -527,51 +527,6 @@ export async function startMemoryServer({
           200,
           searchCompanionEvents(store, await body(req), access),
         );
-      if (req.method === "POST" && route === "/companion/responses/search") {
-        requireAdmin(access);
-        const input = await body(req);
-        if (!id(input?.sourceId) || !id(input?.sessionId))
-          throw new MemoryError("VALIDATION");
-        authorizeConversation(store, access, input.sourceId, input.sessionId);
-        const settings = normalizeCompanionSettings(
-          store.getCompanionSettings(),
-        );
-        const source = store.getSource(input.sourceId);
-        const conversation = store.getConversation(
-          input.sourceId,
-          input.sessionId,
-        );
-        const permitted =
-          source?.enabled &&
-          selected(source.approvedSessions, input.sessionId) &&
-          (conversation?.scopeMapping === "project"
-            ? source.allowedProjects.includes(conversation.projectId)
-            : conversation?.scopeMapping === "personal"
-              ? source.allowPersonal
-              : true);
-        return json(
-          res,
-          200,
-          settings.analysisEnabled &&
-            settings.inlineCompanionEnabled &&
-            permitted
-            ? store.listCompanionResponses({
-                sourceId: input.sourceId,
-                sessionId: input.sessionId,
-              })
-            : [],
-        );
-      }
-      if (req.method === "POST" && route === "/companion/responses/feedback") {
-        requireAdmin(access);
-        const input = await body(req);
-        if (!id(input?.id)) throw new MemoryError("VALIDATION");
-        return json(
-          res,
-          200,
-          store.provideCompanionFeedback(input.id, input.feedback),
-        );
-      }
       if (req.method === "GET" && route === "/conversations/filters") {
         requireAdmin(access);
         return json(res, 200, store.listConversationFilters(access));

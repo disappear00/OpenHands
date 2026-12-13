@@ -119,8 +119,7 @@ export function parseEmotionModelResult(
       "enum_array",
     ],
     action: [
-      value.action === undefined ||
-        ["none", "supplement", "care"].includes(value.action),
+      value.action === undefined || ["none", "care"].includes(value.action),
       "enum",
     ],
     nextEligibleAt: [
@@ -304,14 +303,8 @@ export function createMichoModelAnalyzer({
     }
   }
   async function analyze(input) {
-    const task = input.task ?? "completed_exchange";
-    if (
-      ![
-        "completed_exchange",
-        "relationship_update",
-        "proactive_action",
-      ].includes(task)
-    )
+    const task = input.task ?? "relationship_update";
+    if (!["relationship_update", "proactive_action"].includes(task))
       throw new MemoryError("VALIDATION");
     const binding = input.binding ?? store.getMichoSession();
     if (!binding) throw new MemoryError("CONFLICT");
@@ -374,7 +367,9 @@ export function createMichoModelAnalyzer({
         plan: input.plan ?? null,
         user: userText,
         evidenceCandidates,
-        mainAnswer: clipped(input.answer?.text ?? "", 3000),
+        ...(task === "relationship_update"
+          ? { michoAnswer: clipped(input.answer?.text ?? "", 3000) }
+          : {}),
         context: input.context ?? {},
         sourceRef: {
           sourceId: source.sourceId,
@@ -401,7 +396,10 @@ export function createMichoModelAnalyzer({
             load_user_skills: false,
             load_public_skills: false,
           },
-          mcp_config: mcp ? { "agent-memory": mcp } : {},
+          mcp_config:
+            task === "relationship_update" && mcp
+              ? { "agent-memory": mcp }
+              : {},
           enable_classify_and_switch_llm_tool: false,
           verification: {
             ...settings.verification,

@@ -19,7 +19,7 @@ process.env.MICHO_LIVE_RUN_DIR = runDir;
 
 export default defineConfig({
   testDir: "./tests/e2e/live",
-  testMatch: "micho-companion.spec.ts",
+  testMatch: "micho-cooldown.spec.ts",
   workers: 1,
   retries: 0,
   timeout: 180000,

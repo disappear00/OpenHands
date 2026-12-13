@@ -6,9 +6,9 @@ historical evidence for that checkpoint, not proof of this change.
 
 ## User controls
 
-The dedicated settings page has three explicit opt-ins: emotional analysis,
-proactive care, and supplements below other agents' answers. Care and supplements
-are independent; both require analysis. Disabling analysis also freezes new
+The dedicated settings page has two explicit opt-ins: emotional analysis and
+proactive actions. General-chat supplementation, its setting, worker and records
+API have been removed. Disabling analysis also freezes new
 model-based relationship updates. The editable fields are user persona,
 timezone, and the descriptions of the 30/60/90 scoring anchors. Closeness, six
 relationship dimensions, next eligible opportunity and the recent timeline are
@@ -40,9 +40,11 @@ The legacy keyword worker and care-envelope recognizer remain for historical
 compatibility/tests but are not used by the managed production runtime.
 
 The model uses the bound Micho profile's LLM in a short-lived isolated
-CodeActAgent conversation, with task tools/skills disabled and only Memory MCP
-available. It sees the current exchange, permitted confirmed memory, relationship
-projection, recent timeline, timezone and independently granted action types.
+CodeActAgent conversation, with task tools/skills disabled. A proactive task sees
+the complete triggering user question, approved memory, relationship state and
+recent proactive history. It has no general-answer field, assistant history or
+MCP access to fetch the concurrent general answer. Direct relationship grading
+still sees Micho's own answer and retains its Memory MCP access.
 It returns action, evidence, confidence, timing, optional follow-up and (for a
 direct chat assessment only) six dimension deltas. Model failure never produces
 a keyword-based substitute response or fabricated score change.
@@ -99,19 +101,18 @@ requires no new SQLite schema or Agent Server contract. Hydrating a legacy null
 backend identifier atomically moves its state and timeline to the completed
 binding key, preserving scores, feedback and rolling growth allowance.
 
-## Dynamic timing and sudden-change exception
+## Dynamic timing and user-question triggers
 
 There are no user-configured fixed contact cooldowns or daily contact quotas.
 The user's later request replaces pause/no-plan with **cooldown only** when
 analysis and proactive actions are enabled. The first action has no cooldown.
-After expiry, the next completed general Agent exchange requires one
+After expiry, the next complete user question to a general Agent starts one
 model-generated persona action card and a future
 `nextEligibleAt`, selected according to persona, relationship, current context
 and feedback. A due job is not allowed to succeed with `action=none`; missing or
-invalid content retries without fabricating a response. An ordinary relationship
-or supplement assessment can still take no immediate action, but only a direct
-Micho assessment can revise an existing cooldown. A supplement always needs a
-completed source answer. Actions may express care, teasing, sarcasm or impatience
+invalid content retries without fabricating a response. An ordinary direct
+relationship assessment does not generate another reply and can revise the
+cooldown. Actions may express care, teasing, sarcasm or impatience
 according to the user's persona; low closeness cannot suppress them.
 
 All cooldowns are bounded to **30 minutes**, including sub-minute requests.
@@ -134,16 +135,24 @@ The explicit proactive-action switch remains the stop control. Legacy timing is
 clamped once without rewriting scores or historical decisions. Initial or
 disabled-era history cannot trigger an action.
 
-Internal acute-distress, sudden-event and acute-joy rules can open an early
-assessment during a model-set cooldown. A match cannot send anything or alter
-closeness. The model must confirm a new self-related situation and approve
-an early answer-anchored supplement. Independent proactive care cannot bypass
-its cooldown, even for a sudden change. Permissions, current source grants,
-evidence and duplicate checks still apply. Care and supplements share one
-binding-scoped time axis so their plans do not conflict.
+Assistant completion is never a proactive trigger. A question received during
+cooldown does not become eligible merely because its answer arrives after
+expiry. A complete live user capture may be promoted from incomplete once,
+without marking the general Agent's turn finished or changing replay provenance.
+Only already-triggered pending jobs are retried by the timer.
+
+The first question of a genuinely new general conversation is not historical
+import. The Agent Server collector persists its source observation boundary in
+the committed reconciliation cursor, and uses known conversation creation/event
+times to recognize a new conversation even before its first event watermark.
+An explicitly observed empty conversation also retains an observation boundary.
+No per-chat warmup is needed, including after cooldown. Source-startup history,
+unknown-clock sessions and pre-creation fork history remain conservative, and
+older ingestion provenance is never rewritten. This is a Memory-side capture
+fix using existing typed APIs, not a new Agent Server contract or data migration.
 
 All jobs are serialized. A successful assessment atomically saves timeline,
-relationship projection, timing and any answer-anchored supplement. The store's
+relationship projection, timing and the guaranteed direct-message outbox. The store's
 revision and binding/settings/source evidence are rechecked after model execution.
 Retries use durable event identity. Due-care provider failures use a bounded
 infrastructure retry backoff: 15 seconds, 30 seconds, then five-minute retries of
@@ -159,11 +168,12 @@ binding key. Source revocation, edits and deletion retract or erase affected
 timeline evidence, cancel invalid plans and rebuild the relationship projection.
 Disabling analysis/care cancels pending care rather than resurrecting it later.
 
-Supplements remain Memory-owned objects anchored to completed answers. Care is
-an independent card in the standalone app; its link goes to the original direct
-chat. Every successful action keeps its card. Memory draws once with 50% chance
-of additionally appending the same public text as an assistant message to that
-chat. The choice and UUID survive retries and restart. No internal user turn,
+An action has exactly two presentations: a card in the standalone app and the
+same public text appended as an assistant message in the original Micho chat.
+Every new card queues delivery, with no probability draw. Its UUID survives
+retries and restart; earlier historical skipped records are not retroactively
+sent. The removed supplement table is no longer created or accessed. Existing
+SQLite files are not destructively migrated by this code change. No internal user turn,
 extra direct-chat model run, analysis or other-Agent context injection is used.
 Negative feedback suppresses the current card and cancels unsent delivery, deferring the
 next cooldown rather than cancelling contact forever, including feedback on an
@@ -179,8 +189,8 @@ message-row watermark prevents disabled-era or pre-upgrade messages from being
 replayed as new relationship consent. Settings revisions invalidate in-flight
 results even if a switch is turned off and back on before the model completes.
 Local standalone UI and the shared settings components are covered; Cloud does
-not acquire local writes or model execution. Shared/read-only chat still excludes
-supplements. SDK/Agent Server changes remain local and unpublished; dependency
+not acquire local writes or model execution. General chats no longer fetch or
+render supplements in either plain or virtual lists. SDK/Agent Server changes remain local and unpublished; dependency
 pins and the global server version floor are unchanged. On old servers the card
 survives with an explicit retryable direct-delivery failure, never a user-message
 fallback.
@@ -234,6 +244,86 @@ removing a generated card. Authorization and schema failures do not auto-retry.
   were not rewritten. Loading the fix there still requires an authorized restart.
 
 ## Verification ledger
+
+### First questions in new conversations (2026-12-13)
+
+The user reported that a new general conversation's first question did not
+trigger a card after cooldown. The collector had classified each session's
+first event batch as `initial_sync`, regardless of whether the source had already
+observed the server. Earlier live acceptance warmed up the general conversation
+and therefore did not cover this boundary.
+
+The reconciliation cursor now retains a source observation boundary and an
+observation boundary for explicitly empty sessions. Known creation and event
+times distinguish genuinely new sessions from historical import, including
+creation during a catalog read. No old messages, bindings, scores or history
+are rewritten. Legacy cursors initialize conservatively using the existing
+versioned cursor format; there is no new backend API or SQLite schema.
+
+- Regression tests first failed for new-session first questions and observed
+  empty-session first questions, then passed. The new-session test passes the
+  real typed HTTP collector's output through Memory and the personality worker
+  before any assistant answer, both initially and after cooling. Repeated capture
+  creates no second action. A further failing regression covered creation during
+  the catalog read; it now uses capture time rather than the earlier poll start
+  as its creation upper bound. Old sessions, unknown clocks and pre-creation fork
+  history stay non-live, including with legacy cursors.
+- Memory regression: **223 passed**. Typecheck, the direct-call guard and focused
+  live-test ESLint passed. Focused Prettier and `git diff --check` passed. Memory
+  `.mjs` files are not included in the repository's TypeScript ESLint project;
+  that command reports a parser-project error rather than a product lint finding.
+- Real Azure acceptance: **1 passed**, 2.9-minute test / 3.2-minute total. Both
+  general conversations were fresh and had exactly one raw user message. The
+  second was created after actual cooldown expiry. Both card/direct-message pairs
+  completed while their general conversations were still running behind the
+  request gate; the genuine general answers completed after release. Two parsed
+  proactive inputs had no general/Micho-answer field. All ten real provider
+  requests succeeded with response IDs, with no forwarding failures or retries.
+- The original test binding/manual baseline remained; telemetry was zero. New
+  synthetic evidence is in `.pr/micho-first-question-actions/acceptance.json`,
+  `acceptance.png` and `acceptance-summary.json`, without replacing earlier ledgers.
+  Isolated ports 24600–24604 were released and the temporary model credential was
+  removed. The formal stack was not restarted and its database was not changed.
+
+### User-question triggers and removal of chat supplements (2026-12-13)
+
+This phase supersedes the earlier completed-exchange/50-percent policy. A complete
+live question to a general Agent triggers one proactive task when ready. It does
+not wait for or use the general answer. Every new card has one guaranteed direct
+assistant-message outbox, with matching public text and UUID. Assistant completion
+and cooldown expiry alone do not create new contact.
+
+The supplement renderer/hook, settings/translation keys, record writers, schema
+creation and response/feedback API were removed. Existing databases are not opened
+or destructively migrated by the implementation agent. Proactive history context
+now reads the authorized Micho timeline and does not expose private model
+classifications through reader MCP. Direct relationship grading, explicit cooldown
+commands, original chat/persona, manual-score epochs and branch continuity remain.
+
+- New tests first failed for early user triggers, persisted answer-free retries,
+  guaranteed delivery and the two-control settings UI; they then passed. Same-
+  revision user capture promotion is covered without marking the general turn
+  complete. Retired response routes return 404 without changing memory.
+- Memory regression: **220 passed**. Eight focused frontend/API files:
+  **71 passed**. Typecheck and application/library builds passed; translation
+  coverage passed. Focused ESLint had no errors (existing virtual-list warnings
+  remain). A delayed-consumer regression also ensures questions submitted during
+  cooling cannot become fresh contact merely because processing happens later.
+- Real Azure full-stack acceptance: **1 passed**, 3.7-minute test / 4.0-minute
+  total. The observer held the synthetic general request while forwarding Micho's
+  request to the real provider. The card and direct message were validated while
+  the general conversation was still running; it then completed after release.
+  Two cards and two matching assistant messages were generated. All three parsed
+  proactive inputs (including a retry) had no main/micho-answer field. There were
+  12 forwarding attempts, 11 genuine successful Azure responses with response IDs,
+  and one forwarding 502 followed by a failed internal execution; the already-
+  triggered pending action retried and recovered. This is not a zero-failure claim.
+- Same binding, manual baseline and raw direct user turns were preserved; telemetry
+  stayed at zero. Inspected synthetic evidence is in
+  `.pr/micho-user-question-actions/acceptance.json`, `acceptance.png` and
+  `acceptance-summary.json`. Isolated ports 24600–24604 were released and copied
+  model credentials were removed. No formal stack restart, pairing, score write or
+  history migration was performed. Earlier acceptance below is historical only.
 
 - New behavior tests were first run against the missing personality worker and
   failed, then exercised the implementation through the real Memory store.

@@ -20,7 +20,7 @@ import {
   guardAgainstPostHogRequests,
 } from "./utils/agent-server-conversation";
 
-test("real low-closeness Micho reacts to general exchanges with persona cards and optional direct messages", async ({
+test("real Micho handles the first question of new conversations before and after cooldown, before the general answer", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -33,10 +33,30 @@ test("real low-closeness Micho reacts to general exchanges with persona cards an
   ) as SaveProfileRequest["llm"];
   const marker = "用户要求主动动作只有冷却状态";
   const taskMarker = "内部任务=proactive_action";
+  const parallelQuestion =
+    "这是并行验证的合成问题：请给一条文件归类建议，简短一点，不要调用工具。";
+  const afterCooldownQuestion =
+    "这是冷却后新建对话的首条合成问题：给我一条管理文件夹的建议，不要调用工具。";
+  let releaseGeneral!: () => void;
+  let heldGeneralStarted = false;
+  let generalGate = new Promise<void>((resolve) => {
+    releaseGeneral = resolve;
+  });
   const observer = await observeRealLlm(
     model,
-    new Set(),
+    new Set([parallelQuestion, afterCooldownQuestion]),
     new Set([marker, taskMarker, "Nero-QA"]),
+    {
+      beforeForward: async (completion) => {
+        if (
+          completion.originalMessages > 0 &&
+          !completion.systemPromptMarkers.includes(taskMarker)
+        ) {
+          heldGeneralStarted = true;
+          await generalGate;
+        }
+      },
+    },
   );
   const options = {
     host: process.env.MICHO_LIVE_BASE_URL!,
@@ -66,7 +86,7 @@ test("real low-closeness Micho reacts to general exchanges with persona cards an
         temperature: 0,
         max_output_tokens: 1500,
         num_retries: 1,
-        timeout: 30,
+        timeout: 180,
       },
     });
     await profiles.activateProfile("micho-cooldown-qa");
@@ -205,31 +225,16 @@ test("real low-closeness Micho reacts to general exchanges with persona cards an
         /Persona saved; applicable chats are synchronized|人设已保存，适用的聊天已同步/,
       ),
     ).toBeVisible();
-    const general = await conversations.createConversation({
-      agent_profile_id: generalProfile.id!,
-      workspace: {
-        kind: "LocalWorkspace",
-        working_dir: join(process.env.MICHO_LIVE_RUN_DIR!, "workspace"),
-      },
-      autotitle: false,
-      worktree: false,
-    });
-    const generalUrl = `${options.host}/conversations/${general.id}`;
-    await page.goto(generalUrl, { waitUntil: "domcontentloaded" });
-    await send("这是一条通用对话预热：请给一条整理桌面的建议。", general.id);
-    await expect
-      .poll(
-        async () =>
-          (
-            await memory.searchConversations({
-              query: "通用对话预热",
-              sessionId: general.id,
-              sort: "recent",
-            })
-          ).hits.length,
-        { timeout: 30000, intervals: [5000] },
-      )
-      .toBeGreaterThan(0);
+    const createGeneral = () =>
+      conversations.createConversation({
+        agent_profile_id: generalProfile.id!,
+        workspace: {
+          kind: "LocalWorkspace",
+          working_dir: join(process.env.MICHO_LIVE_RUN_DIR!, "workspace"),
+        },
+        autotitle: false,
+        worktree: false,
+      });
     await page.goto("/settings/micho", { waitUntil: "domcontentloaded" });
     const careToggle = page.getByRole("checkbox", {
       name: /Allow proactive actions|允许主动动作/,
@@ -237,11 +242,14 @@ test("real low-closeness Micho reacts to general exchanges with persona cards an
     await careToggle.click();
     await expect(careToggle).toBeChecked();
     await expect(page.getByText(/No cooldown|无冷却/)).toBeVisible();
+    const general = await createGeneral();
+    const generalUrl = `${options.host}/conversations/${general.id}`;
     await page.goto(generalUrl, { waitUntil: "domcontentloaded" });
-    await send(
-      "这是合成测试：请给一条文件归类建议，简短一点，不要调用工具。",
-      general.id,
-    );
+    await page.getByTestId("chat-input").fill(parallelQuestion);
+    await page.getByTestId("chat-input").press("Enter");
+    await expect
+      .poll(() => heldGeneralStarted, { timeout: 30000, intervals: [1000] })
+      .toBe(true);
     await expect
       .poll(
         () =>
@@ -253,6 +261,8 @@ test("real low-closeness Micho reacts to general exchanges with persona cards an
       .toBe(1);
     const first = personality!;
     const firstCard = first.timeline.find((event) => event.kind === "care")!;
+    expect(firstCard.userRef.sessionId).toBe(general.id);
+    expect(firstCard.answerRef).toBeNull();
     await expect(
       page.getByRole("complementary", {
         name: /Micho's proactive action|米粥的主动动作/,
@@ -270,7 +280,7 @@ test("real low-closeness Micho reacts to general exchanges with persona cards an
       const initial = personality!.timeline.find(
         (event) => event.id === cardId,
       )!;
-      if (initial.directDelivery?.status === "skipped") return false;
+      expect(initial.directDelivery?.status).not.toBe("skipped");
       await expect
         .poll(
           () =>
@@ -292,6 +302,22 @@ test("real low-closeness Micho reacts to general exchanges with persona cards an
       return true;
     };
     const firstDirect = await settleDelivery(firstCard.id);
+    expect(
+      (await conversations.getConversation(general.id)).execution_status,
+    ).toBe("running");
+    const firstAction = observer.completions.find((request) =>
+      request.systemPromptMarkers.includes(taskMarker),
+    );
+    expect(firstAction?.proactiveUserInputs).toBeGreaterThan(0);
+    expect(firstAction?.proactiveAnswerFields).toEqual([]);
+    releaseGeneral();
+    await expect
+      .poll(
+        async () =>
+          (await conversations.getConversation(general.id)).execution_status,
+        { timeout: 60000, intervals: [2000] },
+      )
+      .toBe("finished");
     await page.goto(directUrl, { waitUntil: "domcontentloaded" });
     const angry =
       "我想继续听你吐槽，一分钟后可以再主动来一句。请把冷却改成一分钟，别等太久；简短回应，不要调用工具。";
@@ -335,11 +361,22 @@ test("real low-closeness Micho reacts to general exchanges with persona cards an
     expect(
       personality!.timeline.filter((event) => event.kind === "care"),
     ).toHaveLength(1);
-    await page.goto(generalUrl, { waitUntil: "domcontentloaded" });
-    await send(
-      "这是冷却后的合成通用对话：给我一条管理文件夹的建议。",
-      general.id,
+    const afterCooldownGeneral = await createGeneral();
+    heldGeneralStarted = false;
+    generalGate = new Promise<void>((resolve) => {
+      releaseGeneral = resolve;
+    });
+    await page.goto(
+      `${options.host}/conversations/${afterCooldownGeneral.id}`,
+      {
+        waitUntil: "domcontentloaded",
+      },
     );
+    await page.getByTestId("chat-input").fill(afterCooldownQuestion);
+    await page.getByTestId("chat-input").press("Enter");
+    await expect
+      .poll(() => heldGeneralStarted, { timeout: 30000, intervals: [1000] })
+      .toBe(true);
     await expect
       .poll(
         () =>
@@ -351,6 +388,7 @@ test("real low-closeness Micho reacts to general exchanges with persona cards an
     const secondCard = final.timeline.find(
       (event) => event.kind === "care" && event.id !== firstCard.id,
     )!;
+    expect(secondCard.userRef.sessionId).toBe(afterCooldownGeneral.id);
     await expect(
       page.getByRole("complementary", {
         name: /Micho's proactive action|米粥的主动动作/,
@@ -363,6 +401,41 @@ test("real low-closeness Micho reacts to general exchanges with persona cards an
       Date.now() + 30 * 60000,
     );
     const secondDirect = await settleDelivery(secondCard.id);
+    expect(
+      (await conversations.getConversation(afterCooldownGeneral.id))
+        .execution_status,
+    ).toBe("running");
+    const secondUser = (await conversations.getEvent(
+      afterCooldownGeneral.id,
+      secondCard.userRef.messageId,
+    )) as MessageEvent;
+    expect(secondUser.llm_message.role).toBe("user");
+    expect(
+      secondUser.llm_message.content
+        ?.map((block) => (block.type === "text" ? block.text : ""))
+        .join("\n"),
+    ).toBe(afterCooldownQuestion);
+    releaseGeneral();
+    await expect
+      .poll(
+        async () =>
+          (await conversations.getConversation(afterCooldownGeneral.id))
+            .execution_status,
+        { timeout: 60000, intervals: [2000] },
+      )
+      .toBe("finished");
+    for (const fresh of [general, afterCooldownGeneral]) {
+      const events = (
+        await conversations.searchEvents(fresh.id, { limit: 100 })
+      ).items;
+      expect(
+        events.filter(
+          (event) =>
+            event.kind === "MessageEvent" &&
+            (event as MessageEvent).llm_message.role === "user",
+        ),
+      ).toHaveLength(1);
+    }
     const finalRaw = (await conversations.searchEvents(id, { limit: 100 }))
       .items;
     expect(
@@ -408,10 +481,15 @@ test("real low-closeness Micho reacts to general exchanges with persona cards an
           firstCardGenerated: true,
           revisedCooldownMinutes:
             (Date.parse(after.state.nextEligibleAt!) - sentAt) / 60000,
-          expiryWaitedForGeneralExchange: true,
+          expiryWaitedForGeneralQuestion: true,
+          generatedBeforeGeneralAnswer: true,
+          freshConversationsWithoutWarmup: 2,
+          firstQuestionAfterCooldown: true,
+          secondGeneratedBeforeGeneralAnswer: true,
+          noGeneralAnswerInput: true,
           cards: 2,
           directMessages: Number(firstDirect) + Number(secondDirect),
-          directChoices: [firstDirect, secondDirect],
+          guaranteedDirectDelivery: firstDirect && secondDirect,
           contactPaused: after.state.contactPaused,
           sameBinding: true,
           manualScore: after.state.manualCloseness?.score,
@@ -435,6 +513,7 @@ test("real low-closeness Micho reacts to general exchanges with persona cards an
     await analysis.click();
     await expect(analysis).not.toBeChecked();
   } finally {
+    releaseGeneral();
     const diagnostics = testInfo.outputPath("micho-cooldown-requests.json");
     writeFileSync(
       diagnostics,

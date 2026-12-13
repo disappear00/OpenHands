@@ -92,6 +92,7 @@ function stateFor(source, cursor) {
       state.version !== 1 ||
       state.sourceId !== source.id ||
       state.connectionId !== source.connectionId ||
+      (state.liveSince !== undefined && !time(state.liveSince)) ||
       !state.sessions ||
       typeof state.sessions !== "object" ||
       Array.isArray(state.sessions)
@@ -156,6 +157,10 @@ export async function syncAgentServer({
     return value;
   };
   const state = stateFor(source, cursor);
+  const syncStartedAt = new Date(now()).toISOString();
+  // Persist a source observation boundary, not a recency guess. A session
+  // created after this boundary can have a live first question without warmup.
+  state.liveSince ??= syncStartedAt;
   const batch = {
     conversations: [],
     segments: [],
@@ -255,7 +260,8 @@ export async function syncAgentServer({
           };
         }
         const segmentId = "agent-server-live";
-        const capturedAt = new Date().toISOString();
+        const capturedAt = new Date(now()).toISOString();
+        const createdAt = eventTime(info.created_at);
         batch.segments.push({
           id: segmentId,
           sourceId: source.id,
@@ -263,15 +269,26 @@ export async function syncAgentServer({
           kind: "live",
           captureEpochId: `agent-server:${info.id}`,
           archived: false,
-          startedAt: eventTime(info.created_at) ?? capturedAt,
+          startedAt: createdAt ?? capturedAt,
         });
-        const prior = Object.hasOwn(state.sessions, info.id)
+        const knownSession = Object.hasOwn(state.sessions, info.id);
+        const prior = knownSession
           ? state.sessions[info.id]
           : { watermark: null, pending: null };
+        if (
+          !knownSession &&
+          cursor !== null &&
+          createdAt !== null &&
+          Date.parse(createdAt) > Date.parse(state.liveSince) &&
+          Date.parse(createdAt) <= Date.parse(capturedAt)
+        )
+          prior.liveSince = state.liveSince;
         const previousWatermark = prior.watermark;
+        const previousLiveSince = prior.liveSince;
         if (
           !prior ||
           !(prior.watermark === null || time(prior.watermark)) ||
+          (prior.liveSince !== undefined && !time(prior.liveSince)) ||
           (prior.naiveClock !== undefined &&
             typeof prior.naiveClock !== "boolean") ||
           (prior.pending &&
@@ -298,6 +315,10 @@ export async function syncAgentServer({
         if (head.items.length > options.limit)
           throw new MemoryError("UNSUPPORTED_SOURCE");
         remaining -= head.items.length;
+        // An explicitly observed empty session has no event watermark. Keep
+        // its observation time so the first later question is not history.
+        if (!head.items.length && !head.next_page_id && !prior.pending)
+          prior.liveSince ??= syncStartedAt;
         let events = [...head.items];
         const newest =
           head.items
@@ -380,7 +401,13 @@ export async function syncAgentServer({
           const sourceTime = eventTime(event.timestamp);
           const mode =
             previousWatermark === null
-              ? "initial_sync"
+              ? sourceTime !== null &&
+                previousLiveSince !== undefined &&
+                Date.parse(sourceTime) > Date.parse(previousLiveSince) &&
+                (createdAt === null ||
+                  Date.parse(sourceTime) >= Date.parse(createdAt))
+                ? "live"
+                : "initial_sync"
               : sourceTime === null
                 ? "unknown"
                 : Date.parse(sourceTime) > Date.parse(previousWatermark)

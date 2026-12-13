@@ -105,7 +105,6 @@ export function createCareDispatcher({
     const settings = normalizeCompanionSettings(store.getCompanionSettings());
     if (!settings.analysisEnabled || !settings.proactiveContactEnabled)
       return { status: "disabled" };
-    if (settings.inlineCompanionEnabled) return { status: "disabled" };
     if (inQuietHours(current, settings.quietHours, settings.timeZone))
       return { status: "quiet_hours" };
     if (

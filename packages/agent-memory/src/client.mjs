@@ -378,16 +378,6 @@ const michoSessionValid = (value) =>
     id(value.profileId) &&
     (value.backendId === null || id(value.backendId)) &&
     string(value.updatedAt));
-const companionResponseValid = (value) =>
-  object(value) &&
-  id(value.id) &&
-  refValid(value.userRef) &&
-  refValid(value.answerRef) &&
-  id(value.sourceAgentMessageId) &&
-  (value.backendId === null || id(value.backendId)) &&
-  ["generated", "suppressed", "retracted"].includes(value.status) &&
-  (value.response === null || string(value.response)) &&
-  string(value.createdAt);
 const michoTimelineValid = (value) =>
   object(value) &&
   id(value.id) &&
@@ -476,22 +466,6 @@ export function createMemoryAdminClient(options) {
               value.dimensions[key] <= 100,
           ),
         "PUT",
-      );
-    },
-    listCompanionResponses(input) {
-      if (!object(input) || !id(input.sourceId) || !id(input.sessionId))
-        throw new MemoryError("VALIDATION");
-      return request(
-        "/companion/responses/search",
-        input,
-        (value) => Array.isArray(value) && value.every(companionResponseValid),
-      );
-    },
-    provideCompanionFeedback(id, feedback) {
-      return request(
-        "/companion/responses/feedback",
-        { id, feedback },
-        companionResponseValid,
       );
     },
     listConversationFilters: () =>

@@ -7,13 +7,10 @@ import {
   readerAccess,
 } from "./helpers.mjs";
 import {
-  createInlineCompanionWorker,
   getMichoContext,
   searchCompanionEvents,
-} from "../src/emotional/inline-companion.mjs";
+} from "../src/emotional/context.mjs";
 import { buildTemporalContext } from "../src/emotional/temporal-context.mjs";
-import { openMemoryStore } from "../src/store.mjs";
-import { join } from "node:path";
 import { createEmotionWorker } from "../src/emotional/companion.mjs";
 import {
   createMichoModelAnalyzer,
@@ -55,107 +52,11 @@ const result = {
   response: "今晚不必把所有事情都准备完，先留一点休息时间。",
 };
 
-test("a completed exchange creates one isolated supplement and retracts it when evidence changes", async (t) => {
-  const { store } = await memoryFixture(t);
-  store.setSource(sampleSource());
-  store.setMichoSession({
-    conversationId: "micho",
-    profileId: "profile",
-    backendId: "local",
-    updatedAt: new Date().toISOString(),
-  });
-  store.setCompanionSettings({
-    analysisEnabled: true,
-    proactiveContactEnabled: true,
-    inlineCompanionEnabled: true,
-    modelAnalysisEnabled: true,
-    cooldownMs: 0,
-  });
-  store.ingest("source-a", exchange());
-  let calls = 0;
-  const worker = createInlineCompanionWorker({
-    store,
-    accessProvider: readerAccess,
-    analyze: async () => {
-      calls++;
-      return result;
-    },
-    now: () => Date.parse("2026-12-08T12:00:00Z"),
-  });
-  const response = await worker.processTurn(
-    store.getMessage({
-      sourceId: "source-a",
-      sessionId: "session-a",
-      segmentId: "live",
-      messageId: "answer",
-      revision: "r1",
-    }),
-  );
-  assert.equal(response.status, "generated");
-  assert.equal(response.response.sourceAgentMessageId, "answer");
-  await worker.processTurn(store.getMessage(response.response.answerRef));
-  assert.equal(calls, 1);
-  assert.equal(
-    store.listCompanionResponses({
-      sourceId: "source-a",
-      sessionId: "session-a",
-    }).length,
-    1,
-  );
-  assert.equal(store.listCareIntents().length, 0);
-  assert.equal(store.findMessages({ sessionId: "micho" }).length, 0);
-  const edited = exchange();
-  edited.messages = [
-    { ...edited.messages[1], revision: "r2", text: "我理解你的紧张，先休息。" },
-  ];
-  store.ingest("source-a", edited);
-  assert.equal(
-    store.listCompanionResponses({
-      sourceId: "source-a",
-      sessionId: "session-a",
-    }).length,
-    0,
-  );
-});
-
-test("direct binding and companion projections survive reopening the authoritative store", async (t) => {
-  const f = await memoryFixture(t);
-  f.store.setSource(sampleSource());
-  f.store.ingest("source-a", exchange());
-  const binding = {
-    conversationId: "micho",
-    profileId: "profile",
-    backendId: "local",
-    updatedAt: new Date().toISOString(),
-  };
-  f.store.setMichoSession(binding);
-  const [answer, user] = f.store.findMessages();
-  f.store.saveCompanionEvent({
-    id: "saved",
-    userRef: user,
-    answerRef: answer,
-    sourceAgentMessageId: "answer",
-    backendId: "local",
-    status: "generated",
-    reason: "test",
-    response: "陪你一起整理。",
-    createdAt: binding.updatedAt,
-  });
-  f.store.close();
-  const reopened = openMemoryStore({
-    databasePath: join(f.directory, "memory.sqlite"),
-  });
-  f.cleanup(() => reopened.close());
-  assert.deepEqual(reopened.getMichoSession(), binding);
-  assert.equal(reopened.listCompanionResponses()[0].response, "陪你一起整理。");
-});
-
 test("the existing message-change worker waits for completion without replaying imported messages", async (t) => {
   const { store } = await memoryFixture(t);
   store.setSource(sampleSource());
   store.setCompanionSettings({
     analysisEnabled: true,
-    inlineCompanionEnabled: true,
   });
   const batch = exchange();
   batch.messages[1].turnComplete = false;
@@ -180,68 +81,6 @@ test("the existing message-change worker waits for completion without replaying 
   assert.equal(processed[0].ingestionMode, "live");
   store.ingest("source-a", completed);
   assert.equal((await worker.processOne()).status, "idle");
-});
-
-test("revocation or settings changes while the model is running prevent publication", async (t) => {
-  for (const change of [
-    {
-      name: "source revocation",
-      apply: (store) => store.setSource({ ...sampleSource(), enabled: false }),
-      reason: "unauthorized",
-    },
-    {
-      name: "analysis consent",
-      apply: (store) => store.setCompanionSettings({ analysisEnabled: false }),
-      reason: "settings_changed",
-    },
-    {
-      name: "contact consent",
-      apply: (store) =>
-        store.setCompanionSettings({ proactiveContactEnabled: false }),
-      reason: "settings_changed",
-    },
-    {
-      name: "date context",
-      apply: (store) =>
-        store.setCompanionSettings({ timeZone: "Asia/Shanghai" }),
-      reason: "settings_changed",
-    },
-  ])
-    await t.test(change.name, async (t) => {
-      const { store } = await memoryFixture(t);
-      store.setSource(sampleSource());
-      store.setMichoSession({
-        conversationId: "micho",
-        profileId: "profile",
-        backendId: "local",
-        updatedAt: new Date().toISOString(),
-      });
-      store.setCompanionSettings({
-        analysisEnabled: true,
-        proactiveContactEnabled: true,
-        inlineCompanionEnabled: true,
-        modelAnalysisEnabled: true,
-      });
-      store.ingest("source-a", exchange());
-      const worker = createInlineCompanionWorker({
-        store,
-        accessProvider: readerAccess,
-        now: () => Date.parse("2026-12-08T12:00:00Z"),
-        analyze: async () => {
-          change.apply(store);
-          return result;
-        },
-      });
-      assert.equal(
-        (
-          await worker.processTurn(
-            store.findMessages({ messageId: "answer" })[0],
-          )
-        ).reason,
-        change.reason,
-      );
-      assert.equal(store.listCompanionResponses().length, 0);
-    });
 });
 
 test("isolated model execution uses the selected LLM, disables task tools and deletes only its own execution", async (t) => {
@@ -365,6 +204,22 @@ test("isolated model execution uses the selected LLM, disables task tools and de
     "agent-memory",
   ]);
   assert.deepEqual(deleted, ["execution"]);
+  const generalAnswer = "A late general answer must not enter proactive input";
+  await analyzer.analyze({
+    user: exchange().messages[0],
+    answer: { ...exchange().messages[1], text: generalAnswer },
+    context: {},
+    task: "proactive_action",
+  });
+  const proactivePrompt = requests[1].initial_message.content[0].text;
+  assert.equal(proactivePrompt.includes(generalAnswer), false);
+  assert.equal(
+    Object.hasOwn(
+      JSON.parse(proactivePrompt.split("\n").slice(1).join("\n")),
+      "mainAnswer",
+    ),
+    false,
+  );
   // SDK ConversationConfig's public tag grammar, not a snapshot of our chosen tag.
   assert.match(Object.keys(requests[0].tags)[0], /^[a-z0-9]+$/);
   assert.equal(requests[0].tags[MICHO_EXECUTION_TAG], "emotion");
@@ -390,7 +245,7 @@ test("isolated model execution uses the selected LLM, disables task tools and de
     analyzer.analyze({ user: exchange().messages[0], task: "unknown-task" }),
     { code: "VALIDATION" },
   );
-  assert.equal(requests.length, 1);
+  assert.equal(requests.length, 2);
 });
 
 test("a terminal internal execution failure is diagnosed and cleans up only its execution", async (t) => {
@@ -447,55 +302,35 @@ test("a terminal internal execution failure is diagnosed and cleans up only its 
   assert.deepEqual(deleted, ["internal"]);
 });
 
-test("policy blocks unapproved, replayed, low confidence and already-addressed exchanges before publishing", async (t) => {
+test("Micho context reuses confirmed memory, honors reader scope and has a bounded serialized budget", async (t) => {
   const { store } = await memoryFixture(t);
   store.setSource(sampleSource());
+  store.ingest("source-a", exchange());
   store.setMichoSession({
     conversationId: "micho",
     profileId: "profile",
     backendId: "local",
     updatedAt: new Date().toISOString(),
   });
-  store.setCompanionSettings({
-    analysisEnabled: true,
-    proactiveContactEnabled: true,
-    inlineCompanionEnabled: true,
-    modelAnalysisEnabled: true,
+  const state = store.getMichoPersonality();
+  store.saveMichoDecision({
+    id: "public-card",
+    eventKey: "public-card",
+    bindingKey: state.bindingKey,
+    expectedRevision: state.revision,
+    userRef: store.findMessages({ messageId: "question" })[0],
+    answerRef: null,
+    kind: "care",
+    status: "generated",
+    response: "公开卡片",
+    reason: "公开依据",
+    createdAt: new Date().toISOString(),
+    nextEligibleAt: null,
+    scheduleCare: false,
+    contactPreference: "unchanged",
+    relationshipChange: null,
+    analysis: result,
   });
-  store.ingest("source-a", exchange());
-  const answer = store.findMessages({ messageId: "answer" })[0];
-  const denied = createInlineCompanionWorker({
-    store,
-    accessProvider: () => ({ ...readerAccess(), sessionGrants: [] }),
-    analyze: async () => {
-      assert.fail("must not call model");
-    },
-  });
-  assert.equal((await denied.processTurn(answer)).reason, "unauthorized");
-  const worker = createInlineCompanionWorker({
-    store,
-    accessProvider: readerAccess,
-    analyze: async () => ({ ...result, mainAnswerAddressed: true }),
-    now: () => Date.parse("2026-12-08T12:00:00Z"),
-  });
-  assert.equal(
-    (await worker.processTurn({ ...answer, ingestionMode: "backfill" })).reason,
-    "not_live_turn",
-  );
-  assert.equal((await worker.processTurn(answer)).reason, "already_addressed");
-  assert.equal(
-    store.listCompanionResponses({
-      sourceId: "source-a",
-      sessionId: "session-a",
-    }).length,
-    0,
-  );
-});
-
-test("Micho context reuses confirmed memory, honors reader scope and has a bounded serialized budget", async (t) => {
-  const { store } = await memoryFixture(t);
-  store.setSource(sampleSource());
-  store.ingest("source-a", exchange());
   store.createManualMemory(
     {
       scope: { kind: "project", projectId: "project-a" },
@@ -510,6 +345,8 @@ test("Micho context reuses confirmed memory, honors reader scope and has a bound
     readerAccess(),
   );
   assert.equal(context.memories[0].text, "先倾听，再给建议");
+  assert.equal(context.companionHistory[0].content, "公开卡片");
+  assert.deepEqual(context.emotionTrend, []);
   assert.ok(JSON.stringify(context).length <= 5500);
   assert.throws(
     () =>
@@ -541,9 +378,19 @@ test("temporal context uses the user's local date, configured anniversaries and 
   );
 });
 
-test("Micho can retrieve an old related supplement beyond the recent window without loading all intervening history", async (t) => {
+test("Micho can retrieve an old related proactive card beyond the recent window without loading all intervening history", async (t) => {
   const { store } = await memoryFixture(t);
   store.setSource(sampleSource());
+  store.setMichoSession({
+    conversationId: "micho",
+    profileId: "profile",
+    backendId: "local",
+    updatedAt: new Date().toISOString(),
+  });
+  store.setCompanionSettings({
+    analysisEnabled: true,
+    proactiveContactEnabled: true,
+  });
   for (let index = 0; index < 105; index++) {
     const batch = exchange();
     batch.messages = batch.messages.map((message) => ({
@@ -551,15 +398,22 @@ test("Micho can retrieve an old related supplement beyond the recent window with
       messageId: `${message.messageId}-${index}`,
     }));
     store.ingest("source-a", batch);
-    store.saveCompanionEvent({
+    const state = store.getMichoPersonality();
+    store.saveMichoDecision({
       id: `event-${index}`,
+      eventKey: `event-${index}`,
+      bindingKey: state.bindingKey,
+      expectedRevision: state.revision,
       userRef: batch.messages[0],
-      answerRef: batch.messages[1],
-      sourceAgentMessageId: batch.messages[1].messageId,
-      backendId: "local",
+      answerRef: null,
+      kind: "care",
       status: "generated",
       reason: "test",
       response: index === 0 ? "去年提过的作品集" : "Another unrelated note",
+      nextEligibleAt: null,
+      scheduleCare: true,
+      contactPreference: "unchanged",
+      relationshipChange: null,
       createdAt: new Date(
         Date.parse("2025-12-01T00:00:00Z") + index * 86400000,
       ).toISOString(),

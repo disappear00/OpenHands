@@ -23,11 +23,6 @@ const TOGGLES = [
     label: I18nKey.MEMORY$MICHO_PROACTIVE,
     description: I18nKey.MICHO$DYNAMIC_CARE_DESCRIPTION,
   },
-  {
-    field: "inlineCompanionEnabled",
-    label: I18nKey.MICHO$INLINE_COMPANION,
-    description: I18nKey.MICHO$INLINE_COMPANION_DESCRIPTION,
-  },
 ] as const;
 
 export function MichoCompanionPanel() {

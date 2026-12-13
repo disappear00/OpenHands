@@ -41,19 +41,6 @@ export const MEMORY_QUERY_KEYS = {
       backendId,
       revision,
     ] as const,
-  supplements: (
-    instanceId: string,
-    backendId: string,
-    orgId: string | null | undefined,
-    conversationId: string | undefined,
-  ) =>
-    [
-      ...QUERY_KEYS.AGENT_MEMORY(instanceId),
-      "supplements",
-      backendId,
-      orgId,
-      conversationId,
-    ] as const,
 } as const;
 
 export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {

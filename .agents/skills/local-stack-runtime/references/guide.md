@@ -27,16 +27,29 @@ GitHub automation includes `.github/workflows/ci.yml` for `npm ci`, `npm test`, 
   grading error must not starve an already published action's delivery.
 
 - Micho's 30-minute persona-action policy has no initial cooldown. After expiry,
-  the next completed general Agent exchange requires a fresh, nonempty,
+  the next complete user question to a general Agent requires a fresh, nonempty,
   evidence-validated model action card, then another
   future cooldown; a model `none` result retries instead of silently succeeding.
   Direct Micho exchanges may shorten or extend cooling, bounded to 30 minutes.
-  Initial/replayed/disabled-era messages cannot bootstrap contact. Every action
-  retains its card; one persisted 50% draw can also append the same public text
+  Initial history, replayed and disabled-era messages cannot bootstrap contact.
+  Do not classify every session's first message as initial history: persist the
+  source observation boundary in its reconciliation cursor. An authorized session
+  created after that boundary can have a live first question, including after
+  cooldown; require known creation/event times and reject pre-creation history.
+  Persist an observation boundary for a confirmed empty session as well. Source
+  startup and legacy cursors stay conservative; never rewrite old ingestion
+  provenance or warm up a new chat to make its first question eligible. Every action
+  retains its card and always queues the same public text
   through the capability-gated SDK AssistantMessage command with run=false. Do not
   send care/user envelopes or start another direct model run. Recheck source
   grants, consent, binding and stable target profile before dispatch. Failure
   preserves the card and same UUID; consent revocation cancels unsent delivery.
+  Proactive input has no general-answer field or assistant history, and no MCP
+  tool access that could fetch the concurrent answer. The bounded approved memory
+  context is supplied by the controller. Direct relationship grading retains
+  its own Micho answer and Memory MCP. User capture completion is promoted once
+  without marking the general Agent's turn complete. Retired supplementary
+  records are not created, read, or rewritten; no general-chat notes are generated.
   Provider retries use 15 seconds, 30 seconds, then five minutes without
   inventing contact. No keyword response fallback is allowed.
   The analyzer selects its task from a fixed controller allow-list and puts that

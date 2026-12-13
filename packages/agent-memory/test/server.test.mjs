@@ -91,67 +91,27 @@ async function tokenFor(f, role = "reader") {
   return result.data;
 }
 
-test("inline notes require current consent and source authority, and feedback hides a published note", async (t) => {
+test("retired chat-supplement routes are unavailable and do not change memory", async (t) => {
   const f = await fixture(t);
   f.store.setSource(sampleSource());
   const batch = sampleBatch({ messageId: "question" });
-  batch.messages.push({
-    ...batch.messages[0],
-    messageId: "answer",
-    role: "assistant",
-  });
   f.store.ingest("source-a", batch);
-  f.store.setCompanionSettings({
-    analysisEnabled: true,
-    modelAnalysisEnabled: true,
-    proactiveContactEnabled: true,
-    inlineCompanionEnabled: true,
-  });
-  f.store.saveCompanionEvent({
-    id: "note",
-    userRef: batch.messages[0],
-    answerRef: batch.messages[1],
-    sourceAgentMessageId: "answer",
-    backendId: "local",
-    status: "generated",
-    reason: "companion_opportunity",
-    response: "Leave room to rest.",
-    createdAt: "2026-12-08T12:00:00Z",
-  });
-  const input = { sourceId: "source-a", sessionId: "session-a" };
-  const read = () =>
-    f.call("/companion/responses/search", { token: f.admin, body: input });
-  assert.equal((await read()).data[0].response, "Leave room to rest.");
-  const reader = await tokenFor(f);
-  assert.equal(
-    (
-      await f.call("/companion/responses/search", {
-        token: reader.token,
-        body: input,
-      })
-    ).status,
-    403,
-  );
-  for (const consent of ["analysisEnabled", "inlineCompanionEnabled"]) {
-    f.store.setCompanionSettings({ [consent]: false });
-    assert.deepEqual((await read()).data, []);
-    f.store.setCompanionSettings({ [consent]: true });
+  const before = f.store.findMessages();
+  for (const path of [
+    "/companion/responses/search",
+    "/companion/responses/feedback",
+  ]) {
+    assert.equal(
+      (
+        await f.call(path, {
+          token: f.admin,
+          body: { sourceId: "source-a", sessionId: "session-a" },
+        })
+      ).status,
+      404,
+    );
   }
-  f.store.setCompanionSettings({
-    proactiveContactEnabled: false,
-    modelAnalysisEnabled: false,
-  });
-  assert.equal((await read()).data.length, 1);
-  f.store.setSource({ ...sampleSource(), enabled: false });
-  assert.deepEqual((await read()).data, []);
-  f.store.setSource(sampleSource());
-  const feedback = await f.call("/companion/responses/feedback", {
-    token: f.admin,
-    body: { id: "note", feedback: "not_now" },
-  });
-  assert.equal(feedback.status, 200);
-  assert.equal(feedback.data.feedback, "not_now");
-  assert.deepEqual((await read()).data, []);
+  assert.deepEqual(f.store.findMessages(), before);
 });
 
 test("pairing is one-use and expiration requires a fresh out-of-band code", async (t) => {

@@ -1,0 +1,597 @@
+{
+  "firstHasNoCooldown": true,
+  "directAssessmentGenerated": true,
+  "firstCardGenerated": true,
+  "revisedCooldownMinutes": 1.2309333333333334,
+  "expiryWaitedForGeneralQuestion": true,
+  "generatedBeforeGeneralAnswer": true,
+  "freshConversationsWithoutWarmup": 2,
+  "firstQuestionAfterCooldown": true,
+  "secondGeneratedBeforeGeneralAnswer": true,
+  "noGeneralAnswerInput": true,
+  "cards": 2,
+  "directMessages": 2,
+  "guaranteedDirectDelivery": true,
+  "contactPaused": false,
+  "sameBinding": true,
+  "manualScore": 0,
+  "noInternalChatTurns": true,
+  "telemetryRequests": 0,
+  "memoryResponses": [
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/session",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/settings",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/session",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/settings",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/session",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/session",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/session",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/settings",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/session",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/settings",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/session",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/settings",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/session",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/session",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/settings",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/session",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/settings",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/healthz",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/session",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/settings",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/intents",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/personality",
+      "status": 200
+    },
+    {
+      "path": "/api/agent-memory/v1/companion/session",
+      "status": 200
+    }
+  ],
+  "requests": [
+    {
+      "path": "/responses",
+      "responseId": "resp_0abf670b06bec038016b1e7202ed2087d1adf984316f9159c1",
+      "status": 200,
+      "inputItems": 1,
+      "originalMessages": 0,
+      "inputTokens": 121,
+      "systemPromptMarkers": [],
+      "proactiveUserInputs": 0,
+      "proactiveAnswerFields": []
+    },
+    {
+      "path": "/responses",
+      "responseId": "resp_0b45563a17ec5daa016b1e720460e487d189320eb625033fbe",
+      "status": 200,
+      "inputItems": 1,
+      "originalMessages": 0,
+      "inputTokens": 3391,
+      "systemPromptMarkers": [],
+      "proactiveUserInputs": 0,
+      "proactiveAnswerFields": []
+    },
+    {
+      "path": "/responses",
+      "responseId": "resp_088052e7c091a59c016b1e72077e4487d199ebf046e9a82f9a",
+      "status": 200,
+      "inputItems": 3,
+      "originalMessages": 0,
+      "inputTokens": 3446,
+      "systemPromptMarkers": [],
+      "proactiveUserInputs": 0,
+      "proactiveAnswerFields": []
+    },
+    {
+      "path": "/responses",
+      "responseId": "resp_0b3ad7578611fe0a016b1e721b620087d18fe98c610437d7a8",
+      "status": 200,
+      "inputItems": 1,
+      "originalMessages": 0,
+      "inputTokens": 5783,
+      "systemPromptMarkers": [
+        "用户要求主动动作只有冷却状态"
+      ],
+      "proactiveUserInputs": 0,
+      "proactiveAnswerFields": []
+    },
+    {
+      "path": "/responses",
+      "responseId": "resp_024b1f3cf5984a20016b1e7241653087d1b7fcd9c1cd0aa4d1",
+      "status": 200,
+      "inputItems": 1,
+      "originalMessages": 1,
+      "inputTokens": 4774,
+      "systemPromptMarkers": [],
+      "proactiveUserInputs": 0,
+      "proactiveAnswerFields": []
+    },
+    {
+      "path": "/responses",
+      "responseId": "resp_04c5d708ba743012016b1e723438ec87d1b067bdee51f65397",
+      "status": 200,
+      "inputItems": 1,
+      "originalMessages": 1,
+      "inputTokens": 5564,
+      "systemPromptMarkers": [
+        "用户要求主动动作只有冷却状态",
+        "内部任务=proactive_action",
+        "Nero-QA"
+      ],
+      "proactiveUserInputs": 1,
+      "proactiveAnswerFields": []
+    },
+    {
+      "path": "/responses",
+      "responseId": "resp_088052e7c091a59c016b1e724552a487d1960ead1afe41b85b",
+      "status": 200,
+      "inputItems": 7,
+      "originalMessages": 0,
+      "inputTokens": 3583,
+      "systemPromptMarkers": [
+        "Nero-QA"
+      ],
+      "proactiveUserInputs": 0,
+      "proactiveAnswerFields": []
+    },
+    {
+      "path": "/responses",
+      "responseId": "resp_04c10290b0ae03e0016b1e725560e487d1904f4bd47aae2b39",
+      "status": 200,
+      "inputItems": 1,
+      "originalMessages": 0,
+      "inputTokens": 6648,
+      "systemPromptMarkers": [
+        "用户要求主动动作只有冷却状态",
+        "Nero-QA"
+      ],
+      "proactiveUserInputs": 0,
+      "proactiveAnswerFields": []
+    },
+    {
+      "path": "/responses",
+      "responseId": "resp_078b4a5edc0663a0016b1e72a4c38487d191d60c134295fc2e",
+      "status": 200,
+      "inputItems": 1,
+      "originalMessages": 1,
+      "inputTokens": 4777,
+      "systemPromptMarkers": [],
+      "proactiveUserInputs": 0,
+      "proactiveAnswerFields": []
+    },
+    {
+      "path": "/responses",
+      "responseId": "resp_063c3774af02e713016b1e729d39ec87d18382a4cc644b3937",
+      "status": 200,
+      "inputItems": 1,
+      "originalMessages": 1,
+      "inputTokens": 6245,
+      "systemPromptMarkers": [
+        "用户要求主动动作只有冷却状态",
+        "内部任务=proactive_action",
+        "Nero-QA"
+      ],
+      "proactiveUserInputs": 1,
+      "proactiveAnswerFields": []
+    }
+  ]
+}

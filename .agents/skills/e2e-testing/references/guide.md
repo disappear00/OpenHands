@@ -1,8 +1,20 @@
 ## Live End-to-End Test Framework
 
-- Micho's personality smoke checks three opt-ins (analysis, independent care, independent supplements), read-only closeness/six-dimensional state, editable 30/60/90 anchor descriptions, and care cards rather than synthetic care turns in direct chat. New bindings start at 60: require a real scored increase above 60 rather than merely a positive initial value, and retain the upper bound of 61 for a short run. Save a custom anchor through the UI and verify its Memory settings round trip. Warm up the collector before testing a direct relationship update: initial synchronization is not live. For server-saved controlled checkboxes, click and await the persisted checked state rather than expecting `check()`/`uncheck()` to change synchronously. Memory has a 60-request/minute admin limit shared with browser queries; poll test-only relationship reads at five-second intervals instead of relaxing that production limit. Capture the relationship and anchor regions themselves so the values are visible. The isolated analysis uses the SDK's `agent_context.system_message_suffix` field; an arbitrary top-level settings property is not a prompt contract.
+- Micho has two opt-ins: analysis and proactive actions. Supplementary notes,
+  their setting and their old standalone smoke have been removed. Warm up the
+  source collector before a direct relationship assessment; source startup history
+  is not live. Do not warm up each new general conversation: its very first user
+  question must trigger when cooling permits. Click and await controlled saved
+  checkboxes. Keep the 60-request/minute Memory limit, and put internal analysis
+  instructions in `agent_context.system_message_suffix`.
 
-- Micho's isolated full-stack check is `npm run test:e2e:micho` (`playwright.micho.config.ts`, `tests/e2e/live/micho-companion.spec.ts`). It reuses the production static launcher, Memory, published clients, CodeActAgent and a real LLM. It uses private temporary HOME/state/workspace, ports 24200–24204 (override `MICHO_LIVE_PORT`) and no host stack. Credentials are read only by the test (`MICHO_LIVE_LLM_KEY` or `DEEPSEEK_API_KEY`); the launcher drops unrelated model credentials. Model/base URL overrides are `MICHO_LIVE_MODEL`/`MICHO_LIVE_LLM_URL`. `CONTROL_OPENHANDS_BROWSER` can select an installed Chromium; `MICHO_LIVE_RECORD_VIDEO=on` requires Playwright's ffmpeg. Trace is off; screenshots contain only synthetic QA text. Worker config reloads must preserve the parent run's key/directory rather than minting another identity. The original `test:e2e:live` minimal-stack suite remains unchanged.
+- Micho's isolated full-stack check is `npm run test:e2e:micho`
+  (`playwright.micho.config.ts`, `tests/e2e/live/micho-cooldown.spec.ts`). It reuses
+  the production static launcher, Memory, published clients, CodeActAgent and a
+  real model supplied with `MICHO_LIVE_PROFILE_FILE`. Use private temporary
+  HOME/state/workspace and ports 24200–24204 (override `MICHO_LIVE_PORT`), never
+  the host stack. `CONTROL_OPENHANDS_BROWSER` selects an installed Chromium.
+  Keep traces off, synthetic-only screenshots and zero telemetry.
 - An authorized existing model can be supplied through `MICHO_LIVE_PROFILE_FILE`, an owner-only private JSON file containing its LLM configuration; never print or commit it. Remove temporary credential copies after testing. Static live tests must set `AGENT_CANVAS_DISABLE_TELEMETRY=1` and assert the injected runtime hard-disable: setting `VITE_DO_NOT_TRACK` only when launching cannot change a prebuilt bundle. Keep the zero-PostHog guard. Internal model-failure diagnostics log only stages, status codes and validation field names/types, never raw HTTP bodies or credentials.
 - Persona-update acceptance can explicitly select an isolated SDK checkout with
   `MICHO_LIVE_AGENT_SERVER_PATH`; ordinary Micho/release runs still discard
@@ -19,16 +31,23 @@
   the original real response, UI-set manual closeness of 77, saved persona applied
   in-place, unchanged raw history/model/tools/binding/relationship state, fork
   inheritance, new genuine system-context markers, UI reload and zero telemetry.
-  It does not run or claim a pass for the independent supplement/care smoke;
-  preserve that suite's failures rather than loosening model-decision gates.
+  It does not establish the proactive-action behavior; verify that separately.
 - `npm run test:e2e:micho:cooldown` uses its own configuration and artifacts
   (`playwright.micho-cooldown.config.ts`, `test-results-micho-cooldown/`). It checks
   the explicitly requested cooldown-only policy: UI shows no initial cooldown,
-  a completed general Agent exchange produces an independent real-model persona
+  a complete general-Agent user question produces a real-model persona
   action card even with low closeness, and direct Micho exchanges revise cooling
   within 30 minutes. Expiry alone must not generate contact. Every action has a
-  card; the extra 50% direct-message choice is production-random, not forced by
-  the test. Observe the UI's Memory response stream instead of adding a second
+  card and always queues the same public assistant text in Micho chat.
+  Hold the synthetic general request before forwarding it, while forwarding
+  Micho's request to the genuine provider. Require the card and direct message
+  while the general conversation is still running, then release and finish it.
+  Create another fresh general conversation after real cooldown expiry and repeat
+  this hold/release check on its first question. Assert exactly one raw user event
+  in each general conversation, so an unnoticed warmup cannot mask the bug.
+  Inspect only whitelisted counts/field names to prove the proactive user input
+  was parsed and has no main/micho-answer field. Never supply a scripted model
+  response. Observe the UI's Memory stream instead of adding a second
   admin poller. Require a new genuine provider response before accepting a
   previously finished execution status. Preserve binding,
   manual score baseline, transcript isolation, real request metrics and zero
@@ -39,15 +58,18 @@
   For an explicit direct-chat timing request, observe Memory's `cooldown` user
   setting event rather than requiring a fabricated successful model assessment.
   Preserve the actual grading failures in diagnostics. The live test must still
-  exercise real persona generation, expiry waiting, the next general exchange,
-  natural production randomness and exact assistant-event identity/text. Reject
+  exercise real persona generation, expiry waiting, the next general question,
+  guaranteed delivery and exact assistant-event identity/text. Reject
   public replies mistaking internal JSON/truncation for the user's ordinary topic.
   After collector warmup, require an ordinary direct exchange to produce a new
   `relationship` timeline event for its real user-message ID, not merely an
   explicit `cooldown` setting event. Preserve that extra raw user turn. For a
   transient Memory limit, allow the card UI to recover across the existing
   one-minute request window without increasing the production request allowance.
-- When a Micho card is missing, inspect the synthetic run's persisted timeline before changing timeouts. `care` and `supplement` are independently authorized channels; `mainAnswerAddressed` means the proposed emotional/companion need was already met, not merely that the technical checklist was answered. Contradictory model fields must not bypass the production gate. Clarify internal definitions and rerun the real model; do not force an action or loosen permission/evidence checks.
+- When a card is missing, inspect its user-question reference, live/completeness
+  provenance, permissions, pending job and model diagnostics before changing
+  timeouts. Do not use a later assistant answer to bootstrap contact or relax
+  evidence checks to obtain a pass.
 - `npm run test:e2e:micho:condensation` uses a separate configuration and output directory (`test-results-micho-condensation/`) so threshold fixtures have fresh state and do not erase the companion smoke's artifacts. `micho-condensation.spec.ts` verifies the real preset's event-count and token thresholds separately. Synthetic history is appended via the published client's **message payload** (`role`/`content`, not nested `llm_message`); the server assigns event IDs. Read all event pages and verify every complete input before running the real agent. Its loopback observer forwards genuine Azure responses, including Responses SSE, unchanged and retains only whitelisted counts/IDs/token usage. It never supplies scripted responses. Check raw originals through canonical event GETs after condensation. SDK 1.66 Windows atomic-replace failures during fixture preparation are accepted only when a canonical read proves the exact message was already committed; never resend the POST or hide missing history. Record such partial writes in evidence. The successful acceptance run had zero partial writes.
 - The observer requires a random per-run forwarding credential, rejects unauthenticated callers, and keeps the real provider key only in the trusted test process. Save threshold evidence and request metrics as whitelisted JSON files under the test's output directory, then attach by path; body-only attachments are not durable files with the list reporter. A subsequent authenticated rerun recorded one verified partial write, so do not generalize the earlier clean run into a Windows write-safety guarantee.
 

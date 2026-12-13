@@ -19,6 +19,8 @@ export type ObservedCompletion = {
   originalMessages: number;
   inputTokens: number | null;
   systemPromptMarkers: string[];
+  proactiveUserInputs: number;
+  proactiveAnswerFields: string[];
 };
 
 /** Forward every completion to the real provider; retain only synthetic-QA metrics. */
@@ -26,6 +28,9 @@ export async function observeRealLlm(
   config: LlmConfig,
   originals: Set<string>,
   promptMarkers: Set<string> = new Set(),
+  options: {
+    beforeForward?: (completion: ObservedCompletion) => Promise<void>;
+  } = {},
 ) {
   if (!config.base_url || !config.api_key)
     throw new Error(
@@ -63,6 +68,19 @@ export async function observeRealLlm(
             )
           : []),
       ]);
+      const proactiveInputs = texts.flatMap((text) => {
+        const start = text.indexOf("\n{");
+        if (start < 0) return [];
+        try {
+          const data = JSON.parse(text.slice(start + 1));
+          return data.task === "proactive_action" &&
+            typeof data.user === "string"
+            ? [data]
+            : [];
+        } catch {
+          return [];
+        }
+      });
       const path = new URL(
         request.url ?? "/",
         "http://localhost",
@@ -79,6 +97,16 @@ export async function observeRealLlm(
         systemPromptMarkers: [...promptMarkers].filter((marker) =>
           systemTexts.some((text) => text.includes(marker)),
         ),
+        proactiveUserInputs: proactiveInputs.length,
+        proactiveAnswerFields: [
+          ...new Set(
+            proactiveInputs.flatMap((input) =>
+              ["mainAnswer", "michoAnswer"].filter((field) =>
+                Object.hasOwn(input, field),
+              ),
+            ),
+          ),
+        ],
       };
       completions.push(observed);
       if (!["/chat/completions", "/responses"].includes(path)) {
@@ -86,6 +114,7 @@ export async function observeRealLlm(
         response.writeHead(404).end();
         return;
       }
+      await options.beforeForward?.(observed);
       const result = await fetch(`${upstream.href.replace(/\/$/, "")}${path}`, {
         method: "POST",
         headers: {

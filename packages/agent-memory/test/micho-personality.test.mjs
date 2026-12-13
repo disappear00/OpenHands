@@ -9,6 +9,7 @@ import {
 } from "./helpers.mjs";
 import { openMemoryStore } from "../src/store.mjs";
 import { createMichoPersonalityWorker } from "../src/emotional/personality-worker.mjs";
+import { createEmotionWorker } from "../src/emotional/companion.mjs";
 import {
   buildMichoPersona,
   getMichoUserPersona,
@@ -42,7 +43,7 @@ const decision = (overrides = {}) => ({
   mainAnswerAddressed: false,
   evidence: ["突然出问题了，我现在有点慌"],
   needs: ["practical_help"],
-  action: "supplement",
+  action: "care",
   response: "先别急着把锅扣自己头上。",
   reason: "出现新的紧张情况",
   newSituation: true,
@@ -63,6 +64,7 @@ function ingestExchange(
     time = start,
     live = true,
     agentIdentity,
+    includeAnswer = true,
   } = {},
 ) {
   const batch = sampleBatch({
@@ -78,16 +80,21 @@ function ingestExchange(
     ingestionMode: live ? "live" : "backfill",
     completion: "complete",
   };
-  batch.messages.push({
-    ...batch.messages[0],
-    messageId: `${id}-answer`,
-    role: "assistant",
-    text: "先检查服务状态。",
-    parentMessageId: `${id}-user`,
-    turnComplete: true,
-  });
+  if (includeAnswer)
+    batch.messages.push({
+      ...batch.messages[0],
+      messageId: `${id}-answer`,
+      role: "assistant",
+      text: "先检查服务状态。",
+      parentMessageId: `${id}-user`,
+      turnComplete: true,
+    });
   store.ingest("source-a", batch);
-  return store.findMessages({ messageId: `${id}-answer` })[0];
+  const trigger =
+    includeAnswer && sessionId === store.getMichoSession()?.conversationId
+      ? "answer"
+      : "user";
+  return store.findMessages({ messageId: `${id}-${trigger}` })[0];
 }
 
 async function fixture(t, settings = {}, options = {}) {
@@ -101,12 +108,274 @@ async function fixture(t, settings = {}, options = {}) {
   });
   f.store.setCompanionSettings({
     analysisEnabled: true,
-    proactiveContactEnabled: false,
-    inlineCompanionEnabled: true,
+    proactiveContactEnabled: true,
     ...settings,
   });
   return f;
 }
+
+test("a complete general user question creates one card and guaranteed direct delivery before any answer, without a chat supplement", async (t) => {
+  const { store } = await fixture(t, { proactiveContactEnabled: true });
+  const inputs = [];
+  const worker = createMichoPersonalityWorker({
+    store,
+    accessProvider: readerAccess,
+    now: () => start,
+    analyze: async (input) => {
+      inputs.push(input);
+      return decision({
+        action: "care",
+        evidence: [input.user.text],
+        cooldownMinutes: 1,
+      });
+    },
+  });
+  const user = ingestExchange(store, {
+    text: "请给一个文件整理思路",
+    includeAnswer: false,
+  });
+
+  const first = await worker.processTurn(user);
+
+  assert.equal(first.status, "generated");
+  assert.equal(first.timeline.answerRef, null);
+  assert.equal(first.timeline.directDelivery.status, "pending");
+  assert.equal(
+    store.findMessages().some((message) => message.role === "assistant"),
+    false,
+  );
+  assert.equal(inputs[0].task, "proactive_action");
+  assert.equal(inputs[0].answer, null);
+  ingestExchange(store, { text: user.text });
+  await worker.processTurn(store.findMessages({ messageId: "one-answer" })[0]);
+  await worker.processTurn(user);
+  await worker.processDue();
+  assert.equal(inputs.length, 1);
+  assert.equal(
+    store.listMichoTimeline().filter((event) => event.kind === "care").length,
+    1,
+  );
+});
+
+test("user-triggered retries survive reopening without importing a late general answer into the input", async (t) => {
+  const f = await fixture(t, { proactiveContactEnabled: true });
+  let clock = start;
+  const first = createMichoPersonalityWorker({
+    store: f.store,
+    accessProvider: readerAccess,
+    now: () => clock,
+    analyze: async () => {
+      throw new Error("synthetic provider failure");
+    },
+  });
+  const user = ingestExchange(f.store, {
+    text: "给一个整理思路",
+    includeAnswer: false,
+  });
+  await assert.rejects(first.processTurn(user));
+  const pending = f.store.getMichoPersonality().pendingAction;
+  assert.equal(pending.answerRef, null);
+  ingestExchange(f.store, { text: user.text });
+  f.store.close();
+  const reopened = openMemoryStore({
+    databasePath: join(f.directory, "memory.sqlite"),
+  });
+  f.cleanup(() => reopened.close());
+  const worker = createMichoPersonalityWorker({
+    store: reopened,
+    accessProvider: readerAccess,
+    now: () => clock,
+    analyze: async (input) => {
+      assert.equal(input.answer, null);
+      assert.equal(input.user.messageId, user.messageId);
+      assert.equal(JSON.stringify(input).includes("先检查服务状态。"), false);
+      return decision({ action: "care", evidence: [user.text] });
+    },
+  });
+  assert.equal((await worker.processDue()).reason, "not_due");
+  clock = pending.retryAt + 1;
+  const result = await worker.processDue();
+  assert.equal(result.status, "generated");
+  assert.equal(result.timeline.userRef.messageId, user.messageId);
+  assert.equal(reopened.getMichoPersonality().pendingAction, null);
+});
+
+test("a question sent during cooldown cannot become a proactive trigger when its answer arrives after expiry", async (t) => {
+  const { store } = await fixture(t, { proactiveContactEnabled: true });
+  let clock = start,
+    calls = 0;
+  const worker = createMichoPersonalityWorker({
+    store,
+    accessProvider: readerAccess,
+    now: () => clock,
+    analyze: async (input) => {
+      calls++;
+      return decision({
+        action: "care",
+        evidence: [input.user.text],
+        cooldownMinutes: 1,
+      });
+    },
+  });
+  await worker.processTurn(
+    ingestExchange(store, { id: "first", includeAnswer: false }),
+  );
+  clock += 1000;
+  const waiting = ingestExchange(store, {
+    id: "waiting",
+    includeAnswer: false,
+    time: clock,
+  });
+  assert.equal((await worker.processTurn(waiting)).reason, "cooldown");
+  clock += 60000;
+  await worker.processDue();
+  assert.equal((await worker.processTurn(waiting)).reason, "cooldown");
+  ingestExchange(store, { id: "waiting", time: clock });
+  await worker.processTurn(
+    store.findMessages({ messageId: "waiting-answer" })[0],
+  );
+  assert.equal(calls, 1);
+  assert.equal(
+    store.listMichoTimeline().filter((event) => event.kind === "care").length,
+    1,
+  );
+  assert.equal(
+    (
+      await worker.processTurn(
+        ingestExchange(store, {
+          id: "fresh",
+          includeAnswer: false,
+          time: clock,
+        }),
+      )
+    ).status,
+    "generated",
+  );
+});
+
+test("incomplete, replayed, disabled-era and direct-chat user messages cannot start a proactive card", async (t) => {
+  const { store } = await fixture(t, { proactiveContactEnabled: true });
+  const worker = createMichoPersonalityWorker({
+    store,
+    accessProvider: readerAccess,
+    now: () => start,
+    analyze: async () => assert.fail("no eligible general question"),
+  });
+  const user = ingestExchange(store, { includeAnswer: false });
+  assert.equal(
+    (await worker.processTurn({ ...user, completion: "partial" })).reason,
+    "not_live_turn",
+  );
+  assert.equal(
+    (
+      await worker.processTurn(
+        ingestExchange(store, {
+          id: "replay",
+          live: false,
+          includeAnswer: false,
+        }),
+      )
+    ).reason,
+    "not_live_turn",
+  );
+  assert.equal(
+    (
+      await worker.processTurn(
+        ingestExchange(store, {
+          id: "direct",
+          sessionId: "micho",
+          includeAnswer: false,
+        }),
+      )
+    ).reason,
+    "waiting_for_answer",
+  );
+  store.setCompanionSettings({ analysisEnabled: false });
+  const disabled = ingestExchange(store, {
+    id: "disabled",
+    includeAnswer: false,
+  });
+  store.setCompanionSettings({ analysisEnabled: true });
+  assert.equal(
+    (await worker.processTurn(disabled)).reason,
+    "analysis_started_later",
+  );
+  assert.equal(store.getMichoPersonality().pendingAction, null);
+});
+
+test("a legacy supplement opt-in does not bypass the proactive switch or create new notes", async (t) => {
+  const { store } = await fixture(t, { proactiveContactEnabled: false });
+  assert.throws(
+    () => store.setCompanionSettings({ inlineCompanionEnabled: true }),
+    { code: "VALIDATION" },
+  );
+  let calls = 0;
+  const worker = createMichoPersonalityWorker({
+    store,
+    accessProvider: readerAccess,
+    now: () => start,
+    analyze: async (input) => {
+      calls++;
+      return decision({ action: "care", evidence: [input.user.text] });
+    },
+  });
+  const user = ingestExchange(store, { includeAnswer: false });
+  assert.equal((await worker.processTurn(user)).reason, "contact_disabled");
+  assert.equal(calls, 0);
+  store.setCompanionSettings({ proactiveContactEnabled: true });
+  assert.equal(
+    (
+      await worker.processTurn(
+        ingestExchange(store, { id: "explicit", includeAnswer: false }),
+      )
+    ).status,
+    "generated",
+  );
+});
+
+test("an incomplete user capture is promoted once to a complete question without marking the agent turn finished", async (t) => {
+  const { store } = await fixture(t, { proactiveContactEnabled: true });
+  let calls = 0;
+  const personality = createMichoPersonalityWorker({
+    store,
+    accessProvider: readerAccess,
+    now: () => start,
+    analyze: async (input) => {
+      calls++;
+      return decision({ action: "care", evidence: [input.user.text] });
+    },
+  });
+  const consumer = createEmotionWorker({
+    store,
+    processTurn: personality.processTurn,
+    now: () => start,
+  });
+  const batch = sampleBatch({
+    messageId: "streamed-user",
+    text: "给我一个整理思路",
+  });
+  batch.messages[0] = {
+    ...batch.messages[0],
+    role: "user",
+    ingestionMode: "live",
+    completion: "incomplete",
+  };
+  store.ingest("source-a", batch);
+  assert.equal((await consumer.processOne()).reason, "not_live_turn");
+  batch.messages[0] = {
+    ...batch.messages[0],
+    completion: "complete",
+    ingestionMode: "backfill",
+  };
+  store.ingest("source-a", batch);
+  assert.equal((await consumer.processOne()).status, "generated");
+  store.ingest("source-a", batch);
+  assert.equal((await consumer.processOne()).status, "idle");
+  const user = store.findMessages({ messageId: "streamed-user" })[0];
+  assert.equal(user.ingestionMode, "live");
+  assert.notEqual(user.turnComplete, true);
+  assert.equal(calls, 1);
+});
 
 test("new Micho bindings start at 60 in every dimension without inventing an interaction", async (t) => {
   const { store } = await fixture(t);
@@ -205,7 +474,6 @@ test("direct Micho exchanges revise the cooldown both ways within thirty minutes
 test("expiry waits for the next general exchange, which always gets a persona action card even at zero closeness", async (t) => {
   const { store } = await fixture(t, {
     proactiveContactEnabled: true,
-    inlineCompanionEnabled: false,
   });
   store.setMichoCloseness({
     binding: store.getMichoSession(),
@@ -239,7 +507,7 @@ test("expiry waits for the next general exchange, which always gets a persona ac
     ingestExchange(store, { id: "next-general", time: clock }),
   );
   assert.equal(second.status, "generated");
-  await worker.processTurn(store.getMessage(second.timeline.answerRef));
+  await worker.processTurn(store.getMessage(second.timeline.userRef));
   assert.equal(calls, 2);
   assert.equal(
     store.listMichoTimeline().filter((event) => event.kind === "care").length,
@@ -283,7 +551,7 @@ test("an unconfirmed direct assessment preserves the initial or existing cooldow
 });
 
 test("direct assessments while proactive actions are off cannot seed a cooldown for later opt-in", async (t) => {
-  const { store } = await fixture(t);
+  const { store } = await fixture(t, { proactiveContactEnabled: false });
   const worker = createMichoPersonalityWorker({
     store,
     accessProvider: () => ({
@@ -300,11 +568,7 @@ test("direct assessments while proactive actions are off cannot seed a cooldown 
 });
 
 test("an explicit direct cooldown request is durable even when grading fails, and cannot be overwritten by its retry", async (t) => {
-  const { store } = await fixture(
-    t,
-    { proactiveContactEnabled: true },
-    { chooseDirectMessage: () => false },
-  );
+  const { store } = await fixture(t, { proactiveContactEnabled: true }, {});
   store.setMichoCloseness({
     binding: store.getMichoSession(),
     score: 77,
@@ -439,7 +703,7 @@ test("explicit cooldown syntax excludes quoted text and other agents, and caps a
 });
 
 test("a direct cooldown request made while actions are off remains inactive after opt-in and retry", async (t) => {
-  const { store } = await fixture(t);
+  const { store } = await fixture(t, { proactiveContactEnabled: false });
   const worker = createMichoPersonalityWorker({
     store,
     accessProvider: () => ({
@@ -465,46 +729,30 @@ test("a direct cooldown request made while actions are off remains inactive afte
   assert.equal(control.cooldownRequest.applied, false);
 });
 
-for (const selected of [false, true]) {
-  test(`every action keeps a card and persists the ${selected ? "direct-message" : "card-only"} draw across restart`, async (t) => {
-    let draws = 0;
-    const f = await fixture(
-      t,
-      { proactiveContactEnabled: true },
-      {
-        chooseDirectMessage: () => {
-          draws++;
-          return selected;
-        },
-      },
-    );
-    const worker = createMichoPersonalityWorker({
-      store: f.store,
-      accessProvider: readerAccess,
-      now: () => start,
-      analyze: async () => decision({ action: "care" }),
-    });
-    const answer = ingestExchange(f.store);
-    const result = await worker.processTurn(answer);
-    await worker.processTurn(answer);
-    assert.equal(result.timeline.kind, "care");
-    assert.equal(
-      result.timeline.directDelivery.status,
-      selected ? "pending" : "skipped",
-    );
-    assert.equal(draws, 1);
-    const destination = f.store.getMichoSession();
-    f.store.close();
-    const reopened = openMemoryStore({
-      databasePath: join(f.directory, "memory.sqlite"),
-      chooseDirectMessage: () => assert.fail("no redraw after restart"),
-    });
-    f.cleanup(() => reopened.close());
-    const saved = reopened.listMichoTimeline()[0];
-    assert.deepEqual(saved.directDelivery.destination, destination);
-    assert.equal(saved.directDelivery.status, selected ? "pending" : "skipped");
+test("every new card persists its guaranteed direct-delivery identity across restart", async (t) => {
+  const f = await fixture(t);
+  const worker = createMichoPersonalityWorker({
+    store: f.store,
+    accessProvider: readerAccess,
+    now: () => start,
+    analyze: async () => decision({ action: "care" }),
   });
-}
+  const answer = ingestExchange(f.store);
+  const result = await worker.processTurn(answer);
+  await worker.processTurn(answer);
+  assert.equal(result.timeline.kind, "care");
+  assert.equal(result.timeline.directDelivery.status, "pending");
+  const destination = f.store.getMichoSession();
+  f.store.close();
+  const reopened = openMemoryStore({
+    databasePath: join(f.directory, "memory.sqlite"),
+  });
+  f.cleanup(() => reopened.close());
+  const saved = reopened.listMichoTimeline()[0];
+  assert.deepEqual(saved.directDelivery.destination, destination);
+  assert.equal(saved.directDelivery.status, "pending");
+  assert.equal(saved.directDelivery.eventId, result.timeline.id);
+});
 
 test("explicit closeness edits preserve history and consent, survive restart and evidence rebuilds", async (t) => {
   const f = await fixture(t);
@@ -1020,110 +1268,8 @@ test("legacy lower-bound clamping does not create an inferred positive baseline 
   assert.equal(reopened.getMichoPersonality().closeness, 0);
 });
 
-test("independent supplement consent ignores legacy model switch and fixed contact limits", async (t) => {
-  const { store } = await fixture(t, {
-    modelAnalysisEnabled: false,
-    dailyLimit: 0,
-    cooldownMs: 999999,
-  });
-  const answer = ingestExchange(store);
-  const worker = createMichoPersonalityWorker({
-    store,
-    accessProvider: readerAccess,
-    analyze: async () => decision(),
-    now: () => start,
-  });
-  assert.equal((await worker.processTurn(answer)).status, "generated");
-  assert.equal(store.listCompanionResponses().length, 1);
-  assert.equal(
-    store.getMichoPersonality().nextEligibleAt,
-    decision().nextEligibleAt,
-  );
-  assert.equal(store.findMessages({ sessionId: "micho" }).length, 0);
-  assert.equal(store.listCareIntents().length, 0);
-});
-
-for (const action of ["care", "supplement"]) {
-  test(`${action} respects independent consent and blocks already-addressed needs`, async (t) => {
-    const { store } = await fixture(t, {
-      proactiveContactEnabled: action === "care",
-      inlineCompanionEnabled: action === "supplement",
-    });
-    let addressed = false;
-    const worker = createMichoPersonalityWorker({
-      store,
-      accessProvider: readerAccess,
-      now: () => start,
-      analyze: async () =>
-        decision({
-          action,
-          mainAnswerAddressed: addressed,
-          nextEligibleAt: null,
-        }),
-    });
-    assert.equal(
-      (await worker.processTurn(ingestExchange(store))).status,
-      "generated",
-    );
-    addressed = true;
-    assert.equal(
-      (await worker.processTurn(ingestExchange(store, { id: "addressed" })))
-        .reason,
-      action === "care" ? "cooldown" : "already_addressed",
-    );
-    assert.equal(
-      store.listMichoTimeline().filter((event) => event.status === "generated")
-        .length,
-      1,
-    );
-    assert.equal(store.findMessages({ sessionId: "micho" }).length, 0);
-  });
-}
-
-test("cooldown exceptions only request model review; duplicate events and rejected exceptions cannot publish", async (t) => {
-  const { store } = await fixture(t);
-  let clock = start,
-    calls = 0,
-    approve = false;
-  const worker = createMichoPersonalityWorker({
-    store,
-    accessProvider: readerAccess,
-    now: () => clock,
-    analyze: async () => {
-      calls++;
-      return decision({ bypassCooldown: approve });
-    },
-  });
-  await worker.processTurn(ingestExchange(store));
-  clock += 60000;
-  await worker.processTurn(
-    ingestExchange(store, {
-      id: "ordinary",
-      text: "今天有哪些安排",
-      time: clock,
-    }),
-  );
-  assert.equal(calls, 1);
-  const urgent = ingestExchange(store, { id: "urgent", time: clock });
-  assert.equal((await worker.processTurn(urgent)).reason, "cooldown");
-  assert.equal(calls, 2);
-  await worker.processTurn(urgent);
-  assert.equal(calls, 2);
-  approve = true;
-  clock += 60000;
-  assert.equal(
-    (
-      await worker.processTurn(
-        ingestExchange(store, { id: "new-urgent", time: clock }),
-      )
-    ).status,
-    "generated",
-  );
-  assert.equal(store.listCompanionResponses().length, 2);
-});
-
 test("completed direct chats update six dimensions with bounded short-term growth and persist across restart", async (t) => {
-  const f = await fixture(t, { inlineCompanionEnabled: false });
+  const f = await fixture(t);
   const access = () => ({
     ...readerAccess(),
     sessionGrants: [{ sourceId: "source-a", sessions: { mode: "all" } }],
@@ -1153,7 +1299,6 @@ test("completed direct chats update six dimensions with bounded short-term growt
   const state = f.store.getMichoPersonality();
   assert.equal(state.closeness, 61);
   assert.equal(Object.keys(state.dimensions).length, 6);
-  assert.equal(f.store.listCompanionResponses().length, 0);
   clock += 3600001;
   await worker.processTurn(
     ingestExchange(f.store, { sessionId: "micho", id: "later", time: clock }),
@@ -1192,7 +1337,6 @@ test("analysis off freezes relationship and all jobs, and imported history never
 test("scheduled care re-evaluates current context, remains outside chat, and cannot run twice", async (t) => {
   const { store } = await fixture(t, {
     proactiveContactEnabled: true,
-    inlineCompanionEnabled: false,
   });
   let clock = start,
     calls = 0;
@@ -1322,7 +1466,6 @@ test("anger and requests for space extend cooling instead of pausing future revi
     }),
   );
   assert.ok(Date.parse(store.getMichoPersonality().nextEligibleAt) >= clock);
-  assert.equal(store.listCompanionResponses().length, 0);
 });
 
 test("a legacy paused relationship recovers a review without rewriting its scores, messages or timeline", async (t) => {
@@ -1585,7 +1728,6 @@ test("revocation, binding and consent changes during analysis reject stale decis
         (await worker.processTurn(ingestExchange(store))).status,
         "ignored",
       );
-      assert.equal(store.listCompanionResponses().length, 0);
     });
 });
 
@@ -1608,7 +1750,6 @@ test("not-now feedback defers the review without changing intimacy; source edits
   );
   assert.equal(store.getMichoPersonality().contactPaused, false);
   assert.equal(store.getMichoPersonality().closeness, 60);
-  assert.equal(store.listCompanionResponses().length, 0);
   const batch = sampleBatch({ messageId: "one-user", text: "更正后的原文" });
   batch.messages[0] = { ...batch.messages[0], role: "user", revision: "r2" };
   store.ingest("source-a", batch);
@@ -1747,7 +1888,6 @@ test("revoking and restoring the same consent in flight still invalidates the mo
     (await worker.processTurn(ingestExchange(store))).reason,
     "settings_changed",
   );
-  assert.equal(store.listCompanionResponses().length, 0);
 });
 
 test("a direct interaction can lower closeness with bounded negative changes and no inactivity penalty", async (t) => {

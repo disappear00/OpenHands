@@ -113,7 +113,6 @@ export const DEFAULT_EMOTION_KEYWORDS: Readonly<{
 }>;
 export type CompanionSettings = {
   closenessAnchors?: MichoClosenessAnchor[];
-  inlineCompanionEnabled?: boolean;
   modelAnalysisEnabled?: boolean;
   timeZone?: string;
   importantDates?: Array<{ id: string; label: string; monthDay: string }>;
@@ -256,14 +255,6 @@ export type MemoryAdminClient = MemoryClient & {
     id: string,
     feedback: CareFeedback,
   ): Promise<MichoTimelineEvent>;
-  listCompanionResponses(input: {
-    sourceId: string;
-    sessionId: string;
-  }): Promise<CompanionResponse[]>;
-  provideCompanionFeedback(
-    id: string,
-    feedback: CareFeedback,
-  ): Promise<CompanionResponse>;
   listConversationFilters(): Promise<ConversationFilters>;
   listSources(): Promise<SourceView[]>;
   setSource(input: SourceConfig): Promise<SourceView>;
@@ -379,7 +370,8 @@ export type MichoContextInput = {
 };
 export type CompanionHistoryItem = {
   id: string;
-  answerRef: SourceRef;
+  userRef: SourceRef;
+  answerRef: SourceRef | null;
   content: string;
   feedback: CareFeedback | null;
   createdAt: string;
@@ -420,18 +412,4 @@ export type MichoContext = {
     weight: number;
   }>;
   truncated: boolean;
-};
-export type CompanionResponse = {
-  id: string;
-  userRef: SourceRef;
-  answerRef: SourceRef;
-  sourceAgentMessageId: string;
-  backendId: string | null;
-  michoProfileId: string;
-  status: "generated" | "suppressed" | "retracted";
-  response: string | null;
-  reason: string;
-  createdAt: string;
-  policyVersion: string;
-  feedback?: CareFeedback;
 };

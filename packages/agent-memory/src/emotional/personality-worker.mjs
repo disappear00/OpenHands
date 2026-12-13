@@ -2,8 +2,7 @@ import { randomUUID } from "node:crypto";
 import { MemoryError } from "../client.mjs";
 import { authorizeConversation } from "../search.mjs";
 import { normalizeCompanionSettings } from "./settings.mjs";
-import { getMichoContext } from "./inline-companion.mjs";
-import { matchMichoSuddenChange } from "./personality-prompt.mjs";
+import { getMichoContext } from "./context.mjs";
 import {
   MICHO_RELATIONSHIP_DIMENSIONS,
   michoBindingKey,
@@ -20,8 +19,9 @@ const refOf = (message) =>
 const clip = (value, size = 3000) => [...value].slice(0, size).join("");
 const ignored = (reason) => ({ status: "ignored", reason });
 const cooldownKey = (user) => JSON.stringify(["user_cooldown", refOf(user)]);
+const proactiveKey = (user) => JSON.stringify(["proactive_user", refOf(user)]);
 
-/** One serialized event/due worker. Keywords only open an early model review. */
+/** One serialized user-question/relationship worker with durable action retries. */
 export function createMichoPersonalityWorker({
   store,
   analyze,
@@ -58,7 +58,11 @@ export function createMichoPersonalityWorker({
     const user = store.getMessage(plan.userRef);
     const answer = plan.answerRef ? store.getMessage(plan.answerRef) : null;
     try {
-      if (!user || !answer || !store.michoMessageIsNew(plan.userRef))
+      if (
+        !user ||
+        (plan.answerRef && !answer) ||
+        !store.michoMessageIsNew(plan.userRef)
+      )
         throw new MemoryError("CONFLICT");
       authorize(user, answer);
       return { user, answer };
@@ -144,7 +148,6 @@ export function createMichoPersonalityWorker({
     context.permissions = {
       analysisEnabled: settings.analysisEnabled,
       proactiveCareEnabled: settings.proactiveContactEnabled,
-      supplementEnabled: settings.inlineCompanionEnabled,
     };
     context.recentExchange = store
       .findMessages({
@@ -152,6 +155,11 @@ export function createMichoPersonalityWorker({
         sessionId: user.sessionId,
         limit: 6,
       })
+      .filter(
+        (message) =>
+          task !== "proactive_action" ||
+          (message.role === "user" && message.rowId <= user.rowId),
+      )
       .reverse()
       .map((message) => ({
         role: message.role,
@@ -167,7 +175,7 @@ export function createMichoPersonalityWorker({
     }
     let analysis = await analyze({
       user: { ...user, text: clip(user.text) },
-      answer: answer ? { ...answer, text: clip(answer.text) } : null,
+      answer: direct && answer ? { ...answer, text: clip(answer.text) } : null,
       context,
       binding,
       task,
@@ -203,7 +211,7 @@ export function createMichoPersonalityWorker({
     }
     if (
       !analysis ||
-      !["none", "supplement", "care"].includes(analysis.action) ||
+      !["none", "care"].includes(analysis.action) ||
       typeof analysis.response !== "string" ||
       analysis.response.length > 2000 ||
       !["unchanged", "welcome", "space"].includes(analysis.contactPreference) ||
@@ -271,56 +279,7 @@ export function createMichoPersonalityWorker({
       });
       throw new MemoryError("VALIDATION");
     }
-    const knownIds = new Set(context.memories.map((memory) => memory.id));
-    let reason = "companion_opportunity";
-    if (direct) reason = "relationship_evaluated";
-    else if (scheduled) reason = "companion_opportunity";
-    else if (analysis.action === "none") reason = "no_opportunity";
-    else if (!confident) reason = "low_confidence";
-    else if (analysis.target !== "self") reason = "not_about_user";
-    else if (!scheduled && analysis.mainAnswerAddressed)
-      reason = "already_addressed";
-    else if (
-      !evidenceValid &&
-      !(
-        analysis.opportunityType === "contextual_reminder" &&
-        analysis.memoryIds?.length &&
-        analysis.memoryIds.every((id) => knownIds.has(id))
-      )
-    )
-      reason = "unconfirmed_evidence";
-    else if (!analysis.response.trim()) reason = "empty_response";
-    else if (
-      cooling &&
-      (analysis.action === "care" ||
-        !(trigger.length && analysis.newSituation && analysis.bypassCooldown))
-    )
-      reason = "cooldown";
-    else if (!scheduled && contactPreference === "space") reason = "cooldown";
-    else if (
-      analysis.action === "supplement" &&
-      (!settings.inlineCompanionEnabled ||
-        !answer?.turnComplete ||
-        task === "proactive_action")
-    )
-      reason = "supplement_disabled";
-    else if (analysis.action === "care" && !settings.proactiveContactEnabled)
-      reason = "contact_disabled";
-    else if (
-      !scheduled &&
-      store
-        .listMichoTimeline({ limit: 100 })
-        .some(
-          (event) =>
-            event.status === "generated" &&
-            event.kind !== "relationship" &&
-            event.userRef.sourceId === user.sourceId &&
-            event.userRef.sessionId === user.sessionId &&
-            event.userRef.messageId === user.messageId &&
-            event.userRef.revision === user.revision,
-        )
-    )
-      reason = "duplicate_action";
+    const reason = direct ? "relationship_evaluated" : "companion_opportunity";
     const relationshipChange =
       direct &&
       confident &&
@@ -333,7 +292,7 @@ export function createMichoPersonalityWorker({
       )
         ? analysis.relationshipChange
         : null;
-    const generated = !direct && reason === "companion_opportunity";
+    const generated = scheduled;
     const userCooldown = direct && store.getMichoDecision(cooldownKey(user));
     const revisesCooldown =
       !userCooldown &&
@@ -342,13 +301,8 @@ export function createMichoPersonalityWorker({
       evidenceValid &&
       (confident || analysis.cooldownMinutes != null);
     const preservePlan =
-      !!userCooldown ||
-      (direct && !settings.proactiveContactEnabled) ||
-      (!scheduled &&
-        (!direct || !revisesCooldown) &&
-        (settings.proactiveContactEnabled ||
-          (contactPreference !== "space" &&
-            !["companion_opportunity", "no_opportunity"].includes(reason))));
+      direct &&
+      (!!userCooldown || !settings.proactiveContactEnabled || !revisesCooldown);
     const event = store.saveMichoDecision({
       id: randomUUID(),
       eventKey,
@@ -372,12 +326,7 @@ export function createMichoPersonalityWorker({
       createdAt: new Date(now()).toISOString(),
       nextEligibleAt: analysis.nextEligibleAt ?? null,
       scheduleCare: settings.proactiveContactEnabled,
-      contactPreference:
-        direct || scheduled
-          ? contactPreference
-          : contactPreference === "space"
-            ? "space"
-            : "unchanged",
+      contactPreference,
       relationshipChange,
       // Emotion confidence does not veto a separately selected, grounded duration.
       revisesCooldown,
@@ -387,10 +336,7 @@ export function createMichoPersonalityWorker({
       status: event.status,
       reason,
       timeline: event,
-      response:
-        generated && analysis.action === "supplement"
-          ? store.getCompanionEvent(refOf(answer))
-          : event,
+      response: event,
     };
   }
 
@@ -414,15 +360,13 @@ export function createMichoPersonalityWorker({
           ?.agentIdentity?.id === binding.profileId)
     )
       return ignored("micho_source");
-    if (message.role === "user") return ignored("waiting_for_answer");
+    if (message.role === "user") {
+      if (direct) return ignored("waiting_for_answer");
+      return processQuestion(message);
+    }
+    if (!direct) return ignored("not_user_trigger");
     if (message.role !== "assistant" || !message.turnComplete)
       return ignored("not_live_turn");
-    if (
-      !direct &&
-      !settings.inlineCompanionEnabled &&
-      !settings.proactiveContactEnabled
-    )
-      return ignored("contact_disabled");
     const rows = store.findMessages({
       sourceId: message.sourceId,
       sessionId: message.sessionId,
@@ -446,10 +390,7 @@ export function createMichoPersonalityWorker({
       user.completion !== "complete"
     )
       return ignored("user_unavailable");
-    const eventKey = JSON.stringify([
-      direct ? "relationship" : "turn",
-      refOf(message),
-    ]);
+    const eventKey = JSON.stringify(["relationship", refOf(message)]);
     try {
       authorize(user, message);
     } catch (error) {
@@ -491,56 +432,71 @@ export function createMichoPersonalityWorker({
     }
     const pendingPlan = store.getMichoPersonality().pendingAction;
     if (pendingPlan) pendingEvidence(pendingPlan);
-    const state = settings.proactiveContactEnabled
-      ? store.refreshMichoCooldown(now())
-      : store.getMichoPersonality();
-    const required =
-      !direct &&
-      settings.proactiveContactEnabled &&
-      (!state.nextEligibleAt || Date.parse(state.nextEligibleAt) <= now());
-    if (required && !store.getMichoDecision(eventKey)) {
-      if (state.pendingAction && state.pendingAction.eventKey !== eventKey)
-        return ignored("action_pending");
-      store.reserveMichoAction({
-        eventKey,
-        userRef: refOf(user),
-        answerRef: refOf(message),
-        now: now(),
-      });
+    return evaluate({
+      user,
+      answer: message,
+      task: "relationship_update",
+      eventKey,
+    });
+  }
+
+  async function processQuestion(user) {
+    const settings = normalizeCompanionSettings(store.getCompanionSettings());
+    if (!settings.proactiveContactEnabled) return ignored("contact_disabled");
+    try {
+      authorize(user);
+    } catch (error) {
+      if (error instanceof MemoryError) return ignored("unauthorized");
+      throw error;
     }
+    if (!store.michoMessageIsNew(refOf(user)))
+      return ignored("analysis_started_later");
+    const eventKey = proactiveKey(user);
+    const previous = store.getMichoDecision(eventKey);
+    if (previous)
+      return {
+        status: previous.status,
+        reason: "duplicate",
+        timeline: previous,
+      };
+    const pendingPlan = store.getMichoPersonality().pendingAction;
+    if (pendingPlan) pendingEvidence(pendingPlan);
+    const state = store.refreshMichoCooldown(now());
+    if (state.pendingAction && state.pendingAction.eventKey !== eventKey)
+      return ignored("action_pending");
+    if (state.pendingAction?.retryAt > now()) return ignored("not_due");
+    const eligibleAt = Date.parse(state.nextEligibleAt);
+    const submittedAt = Date.parse(user.sourceTime ?? user.capturedAt);
+    // A slow consumer must not turn a question received during cooling into
+    // fresh contact later. Already-authorized pending jobs retain their retry.
     if (
-      !direct &&
-      !required &&
-      !settings.inlineCompanionEnabled &&
-      !store.getMichoDecision(eventKey)
+      !state.pendingAction &&
+      (eligibleAt > now() || submittedAt < eligibleAt)
     )
       return ignored("cooldown");
+    const plan = store.reserveMichoAction({
+      eventKey,
+      userRef: refOf(user),
+      answerRef: null,
+      now: now(),
+    });
     try {
       const result = await evaluate({
         user,
-        answer: message,
-        task: direct
-          ? "relationship_update"
-          : required
-            ? "proactive_action"
-            : "completed_exchange",
-        trigger: direct ? [] : matchMichoSuddenChange(user.text),
+        answer: null,
+        task: "proactive_action",
         eventKey,
+        plan,
       });
       if (
-        required &&
         ["unauthorized", "evidence_changed", "analysis_started_later"].includes(
           result.reason,
         )
       )
-        store.cancelMichoAction(store.getMichoPersonality().pendingAction?.id);
+        store.cancelMichoAction(plan.id);
       return result;
     } catch (error) {
-      if (required)
-        store.failMichoAction(
-          store.getMichoPersonality().pendingAction?.id,
-          now(),
-        );
+      store.failMichoAction(plan.id, now());
       throw error;
     }
   }
@@ -557,11 +513,11 @@ export function createMichoPersonalityWorker({
     const evidence = pendingEvidence(plan);
     if (!evidence) return ignored("evidence_changed");
     if (plan.retryAt > now()) return ignored("not_due");
-    const { user, answer } = evidence;
+    const { user } = evidence;
     try {
       const result = await evaluate({
         user,
-        answer,
+        answer: null,
         task: "proactive_action",
         eventKey: plan.eventKey,
         plan,

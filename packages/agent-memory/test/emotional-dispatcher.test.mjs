@@ -26,16 +26,10 @@ function userBatch(text) {
   return batch;
 }
 
-test("direct action retry uses the same persisted draw and message UUID after an ambiguous HTTP failure", async (t) => {
-  let draws = 0,
-    clock = Date.parse("2026-12-08T12:00:00Z"),
+test("direct action retry retains its card and message UUID after an ambiguous HTTP failure", async (t) => {
+  let clock = Date.parse("2026-12-08T12:00:00Z"),
     analyzed = 0;
-  const f = await memoryFixture(t, {
-    chooseDirectMessage: () => {
-      draws++;
-      return true;
-    },
-  });
+  const f = await memoryFixture(t);
   f.store.setSource(sampleSource());
   f.store.setMichoSession({
     conversationId: "micho",
@@ -77,7 +71,7 @@ test("direct action retry uses the same persisted draw and message UUID after an
     },
   });
   const card = await worker.processTurn(
-    f.store.findMessages({ messageId: "answer" })[0],
+    f.store.findMessages({ messageId: "user-care" })[0],
   );
   const received = [],
     committed = new Map();
@@ -129,7 +123,6 @@ test("direct action retry uses the same persisted draw and message UUID after an
   f.store.close();
   const reopened = openMemoryStore({
     databasePath: join(f.directory, "memory.sqlite"),
-    chooseDirectMessage: () => assert.fail("do not redraw"),
   });
   f.cleanup(() => reopened.close());
   clock += 60001;
@@ -149,7 +142,6 @@ test("direct action retry uses the same persisted draw and message UUID after an
     text: card.timeline.response,
     run: false,
   });
-  assert.equal(draws, 1);
   assert.equal(analyzed, 1);
 });
 
@@ -163,9 +155,7 @@ for (const guard of [
   "profile",
 ]) {
   test(`direct delivery rechecks ${guard} without losing the published card or sending a user turn`, async (t) => {
-    const { store } = await memoryFixture(t, {
-      chooseDirectMessage: () => true,
-    });
+    const { store } = await memoryFixture(t);
     const clock = Date.parse("2026-12-08T12:00:00Z");
     store.setSource(sampleSource());
     store.setMichoSession({
@@ -205,7 +195,7 @@ for (const guard of [
       }),
     });
     const { timeline: card } = await worker.processTurn(
-      store.findMessages({ messageId: "answer" })[0],
+      store.findMessages({ messageId: "user-care" })[0],
     );
     if (guard === "consent") {
       store.setCompanionSettings({ proactiveContactEnabled: false });

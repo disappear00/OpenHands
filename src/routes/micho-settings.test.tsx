@@ -61,7 +61,6 @@ function installMemoryFixture() {
   let settings: CompanionSettings = {
     analysisEnabled: false,
     proactiveContactEnabled: false,
-    inlineCompanionEnabled: false,
     timeZone: "UTC",
   };
   const writes: CompanionSettings[] = [];
@@ -726,7 +725,7 @@ describe("Micho settings page", () => {
     expect(writes).toBe(2);
   });
 
-  it("has three independent opt-ins and enables platform memory without a model-analysis switch", async () => {
+  it("has one linked reply opt-in and enables platform memory without a model-analysis switch", async () => {
     const f = installMemoryFixture();
     const platformWrites: unknown[] = [];
     server.use(
@@ -739,28 +738,26 @@ describe("Micho settings page", () => {
     const analysis = await screen.findByRole("checkbox", {
       name: I18nKey.MEMORY$MICHO_ANALYSIS,
     });
-    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
-    const supplement = screen.getByRole("checkbox", {
-      name: I18nKey.MICHO$INLINE_COMPANION,
-    });
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
     const care = screen.getByRole("checkbox", {
       name: I18nKey.MEMORY$MICHO_PROACTIVE,
     });
-    expect(supplement).toBeDisabled();
+    expect(care).toBeDisabled();
     await userEvent.click(analysis);
-    await waitFor(() => expect(supplement).toBeEnabled());
+    await waitFor(() => expect(care).toBeEnabled());
     expect(platformWrites[0]).toMatchObject({
       agent_settings_diff: { agent_context: { load_memory: true } },
     });
-    await userEvent.click(supplement);
+    await userEvent.click(care);
     await waitFor(() =>
-      expect(f.writes.at(-1)?.inlineCompanionEnabled).toBe(true),
+      expect(f.writes.at(-1)?.proactiveContactEnabled).toBe(true),
     );
-    expect(care).not.toBeChecked();
+    expect(care).toBeChecked();
+    expect(f.writes.at(-1)).not.toHaveProperty("inlineCompanionEnabled");
     expect(f.writes.at(-1)).not.toHaveProperty("modelAnalysisEnabled");
     await userEvent.click(analysis);
     await waitFor(() => expect(f.writes.at(-1)?.analysisEnabled).toBe(false));
-    expect(supplement).toBeDisabled();
+    expect(care).toBeDisabled();
   });
 
   it("shows read-only closeness and editable anchor descriptions without fixed limits or keyword editors", async () => {
@@ -782,7 +779,6 @@ describe("Micho settings page", () => {
     expect(f.writes[0]).toMatchObject({
       analysisEnabled: false,
       proactiveContactEnabled: false,
-      inlineCompanionEnabled: false,
       timeZone: "Asia/Shanghai",
     });
     expect(f.writes[0].closenessAnchors?.map((anchor) => anchor.score)).toEqual(
@@ -1100,7 +1096,6 @@ describe("Micho settings page", () => {
           : HttpResponse.json({
               analysisEnabled: true,
               proactiveContactEnabled: true,
-              inlineCompanionEnabled: false,
               timeZone: "UTC",
             }),
       ),

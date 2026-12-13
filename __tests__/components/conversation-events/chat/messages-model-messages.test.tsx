@@ -1,6 +1,5 @@
 import React from "react";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { QueryClient, useQueryClient } from "@tanstack/react-query";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -25,9 +24,7 @@ import { getActiveBackend } from "#/api/backend-registry/active-store";
 import {
   MEMORY_ADMIN_TOKEN_KEY,
   MEMORY_SERVICE_ENDPOINT,
-  MEMORY_INSTANCE_ID,
 } from "#/api/memory-service/memory-service.api";
-import { MEMORY_QUERY_KEYS } from "#/hooks/query/query-keys";
 import { MichoConversationContext } from "#/components/features/micho/micho-conversation-context";
 
 const CONVERSATION_ID = "test-conversation-id";
@@ -127,7 +124,7 @@ describe("Messages model entries", () => {
     sessionStorage.removeItem(MEMORY_ADMIN_TOKEN_KEY);
   });
 
-  it("anchors an independent Micho supplement below the main answer, but excludes direct Micho and shared views", async () => {
+  it("does not fetch or render retired Micho chat supplements", async () => {
     sessionStorage.setItem(MEMORY_ADMIN_TOKEN_KEY, "synthetic-memory-token");
     const backendId = getActiveBackend().backend.id;
     const endpoint = `${new URL(MEMORY_SERVICE_ENDPOINT).origin}/api/agent-memory/v1`;
@@ -138,6 +135,7 @@ describe("Messages model entries", () => {
       messageId: "answer",
       revision: "r1",
     };
+    let retiredReads = 0;
     server.use(
       http.get(`${endpoint}/healthz`, () =>
         HttpResponse.json({ protocolVersion: 1 }),
@@ -181,8 +179,9 @@ describe("Messages model entries", () => {
           },
         ]),
       ),
-      http.post(`${endpoint}/companion/responses/search`, () =>
-        HttpResponse.json([
+      http.post(`${endpoint}/companion/responses/search`, () => {
+        retiredReads++;
+        return HttpResponse.json([
           {
             id: "supplement",
             userRef: { ...ref, messageId: "question" },
@@ -193,8 +192,8 @@ describe("Messages model entries", () => {
             response: "Leave room to rest tonight.",
             createdAt: new Date().toISOString(),
           },
-        ]),
-      ),
+        ]);
+      }),
     );
     const original = createUserMessageEvent("answer");
     const answer = {
@@ -207,58 +206,15 @@ describe("Messages model entries", () => {
       },
     } as OpenHandsEvent;
     const props = { messages: [answer], allEvents: [answer] };
-    let client: QueryClient;
     function Consumer({ readOnly = false }: { readOnly?: boolean }) {
-      const queryClient = useQueryClient();
-      React.useEffect(() => {
-        client = queryClient;
-      }, [queryClient]);
       return <Messages {...props} readOnly={readOnly} />;
     }
     const { rerender } = renderWithProviders(<Consumer />);
-    const supplement = await screen.findByText("Leave room to rest tonight.");
-    const main = screen.getByText("Prepare your interview materials.");
+    await screen.findByText("Prepare your interview materials.");
+    expect(retiredReads).toBe(0);
     expect(
-      main.compareDocumentPosition(supplement) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("link", { name: "MICHO$OPEN_CHAT" }),
-    ).toHaveAttribute("href", "/conversations/micho-chat");
-    act(() =>
-      client.setQueryData(
-        MEMORY_QUERY_KEYS.companionSettings(MEMORY_INSTANCE_ID),
-        (settings: Record<string, unknown>) => ({
-          ...settings,
-          proactiveContactEnabled: false,
-        }),
-      ),
-    );
-    await screen.findByText("Leave room to rest tonight.");
-    act(() =>
-      client.setQueryData(
-        MEMORY_QUERY_KEYS.companionSettings(MEMORY_INSTANCE_ID),
-        (settings: Record<string, unknown>) => ({
-          ...settings,
-          inlineCompanionEnabled: false,
-        }),
-      ),
-    );
-    await waitFor(() =>
-      expect(
-        screen.queryByText("Leave room to rest tonight."),
-      ).not.toBeInTheDocument(),
-    );
-    act(() =>
-      client.setQueryData(
-        MEMORY_QUERY_KEYS.companionSettings(MEMORY_INSTANCE_ID),
-        (settings: Record<string, unknown>) => ({
-          ...settings,
-          inlineCompanionEnabled: true,
-        }),
-      ),
-    );
-    await screen.findByText("Leave room to rest tonight.");
+      screen.queryByText("Leave room to rest tonight."),
+    ).not.toBeInTheDocument();
     rerender(<Consumer readOnly />);
     expect(
       screen.queryByText("Leave room to rest tonight."),

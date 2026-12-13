@@ -125,7 +125,6 @@ test(
     );
     const store = openMemoryStore({
       databasePath: join(stateDir, "memory.sqlite"),
-      chooseDirectMessage: () => true,
     });
     let card;
     try {
@@ -183,7 +182,7 @@ test(
       });
       card = (
         await worker.processTurn(
-          store.findMessages({ messageId: "card-answer" })[0],
+          store.findMessages({ messageId: "card-user" })[0],
         )
       ).timeline;
       const direct = exchange("micho", "failed");

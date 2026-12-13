@@ -108,8 +108,8 @@ listeners and portal ownership unchanged.
 ### Micho proactive care presentation
 
 - The Memory binding owns one persistent direct Micho chat. A second profile conversation must not replace it on ordinary navigation. A verified fork of the bound chat may explicitly take over its relationship state; deletion releases only the matching backend/conversation binding. Profile lookup follows the bound stable ID after rename and must not substitute a same-name replacement for a missing bound profile.
-- Inline companion notes are Memory-owned projections anchored to the completed main answer, never SDK messages or extra turns in either transcript. Render them after the source event in both plain and virtual lists; exclude shared/read-only and direct Micho views. Disabling consent, switching backend, errors, or revoking evidence must not leave cached notes visible. Keep `readOnly` in the Messages memo comparator.
-- Enabling Micho reuses `agent_context.load_memory`; disabling Micho must not turn off this platform-wide setting used by other agents. New direct chats use the existing bounded SDK summarizing condenser. Three opt-ins remain: analysis, independent care, independent answer supplements. There is no separate keyword/model switch or editable fixed frequency. Analysis off also freezes new relationship assessments. Memory is the owner of closeness, its six-dimensional projection, dynamic plans and timeline; the settings view is read-only for those values. New bindings start at 60 without assuming actual shared history; assessed legacy values preserve their own baseline. Users may edit the three 30/60/90 anchor descriptions alongside timezone, not the marks or scores. Preserve unsaved anchor drafts through toggle saves and failures; persist full descriptions through the settings owner and send them as model reference data, not executable instructions. Editing descriptions must not change existing scores or permissions.
+- General-chat supplementation has been removed: no note rendering or queries in plain/virtual Messages, no response/feedback endpoints, and no independent supplement setting or worker. Keep the generic `readOnly` memo contract for the remaining chat controls.
+- Enabling Micho reuses `agent_context.load_memory`; disabling Micho must not turn off this platform-wide setting used by other agents. New direct chats use the existing bounded SDK summarizing condenser. Two opt-ins remain: analysis and proactive actions. There is no separate keyword/model switch, supplement switch or editable fixed frequency. Analysis off also freezes new relationship assessments. Memory owns closeness, six-dimensional state, cooldown and timeline. New bindings start at 60 without assuming shared history; assessed legacy values preserve their baseline. Users may edit the 30/60/90 anchor descriptions. Preserve unsaved drafts through toggle saves and failures, and send descriptions as reference data, not instructions. Editing them must not change existing scores or permissions.
 - Static and Electron frontend builds receive managed Memory bootstrap through the launcher's authenticated HTML injection, just as Vite receives its environment values. Never bake Memory tokens into static assets or expose bootstrap on public/Cloud-locked HTML.
   The Memory service API owns one client for the current session token, sharing
   protocol verification rather than doubling every polling read with healthz.
@@ -130,11 +130,13 @@ listeners and portal ownership unchanged.
 
 - The user's later 30-minute persona-action request supersedes timer-only care:
   with analysis and proactive actions enabled, the first action has zero cooldown.
-  After expiry, the next completed general Agent exchange must generate a card.
+   After expiry, the next complete user question to a general Agent starts an
+   action without waiting for its answer. The model sees the question, not the
+   general Agent's answer; assistant completion must never trigger another action.
   Direct Micho exchanges can shorten or extend cooling, never beyond 30 minutes.
   Actions follow the user's persona, including teasing or impatience; low scores
-  must not suppress them. Every action retains its card, with a persisted 50%
-  chance of also appending the public text as a direct assistant message. Show
+  must not suppress them. Every new action retains its card and always appends
+  the same public text as a direct assistant message, with one durable UUID. Show
   pending/failed/sent delivery separately from the card. The UI shows cooldown, or ready/no-cooldown, and a
   distinct off label when consent is disabled; legacy `contactPaused` must not
   hide a valid timestamp. Use an effect-owned clock, not `Date.now()` during

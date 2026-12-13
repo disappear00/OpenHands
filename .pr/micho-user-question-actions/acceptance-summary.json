@@ -1,0 +1,21 @@
+{
+  "test": "real user-question-triggered Micho actions",
+  "passed": true,
+  "testMinutes": 3.7,
+  "totalMinutes": 4.0,
+  "generatedBeforeGeneralAnswer": true,
+  "noGeneralAnswerInput": true,
+  "cards": 2,
+  "directMessages": 2,
+  "guaranteedDirectDelivery": true,
+  "forwardingAttempts": 12,
+  "genuineSuccessfulAzureResponses": 11,
+  "forwardFailuresRecovered": 1,
+  "parsedProactiveQuestionInputs": 3,
+  "proactiveAnswerFieldCount": 0,
+  "sameBinding": true,
+  "manualScoreBaseline": 0,
+  "telemetryRequests": 0,
+  "formalServiceRestarts": 0,
+  "formalDatabaseWrites": 0
+}
