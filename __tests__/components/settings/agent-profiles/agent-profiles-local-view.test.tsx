@@ -9,12 +9,15 @@ import { AgentProfilesLocalView } from "#/components/features/settings/agent-pro
 import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-service.api";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import { ensureDefaultAgentProfileMigrated } from "#/hooks/use-migrate-default-agent-profile";
+import { NavigationProvider } from "#/context/navigation-context";
+import { buildMichoPersona } from "@openhands/agent-memory";
 
 // The embedded Agent settings form is stubbed to emit a caller-provided
 // control, so the tests exercise the view's mapping to AgentProfileSaveInput.
 let emitControl: AgentSettingsSaveControl | null = null;
 const ADD_PROFILE_LABEL = "add";
 let editTarget = "my-agent";
+const navigate = vi.fn();
 const EDIT_PROFILE_LABEL = "edit";
 
 vi.mock("react-i18next", () => ({
@@ -156,7 +159,16 @@ function renderView() {
   return render(<AgentProfilesLocalView />, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={new QueryClient()}>
-        {children}
+        <NavigationProvider
+          value={{
+            currentPath: "/settings/agents",
+            conversationId: null,
+            isNavigating: false,
+            navigate,
+          }}
+        >
+          {children}
+        </NavigationProvider>
       </QueryClientProvider>
     ),
   });
@@ -192,6 +204,25 @@ describe("AgentProfilesLocalView save mapping", () => {
     editTarget = "my-agent";
     profileSupportsSkillsMock.mockReturnValue(true);
     backendKind.current = "local";
+  });
+
+  it("routes Micho and renamed wrapped personas to the dedicated editor without exposing internal prompts", async () => {
+    editTarget = "renamed-micho";
+    vi.mocked(AgentProfilesService.getProfile).mockResolvedValueOnce({
+      profile: {
+        id: "micho-profile",
+        name: editTarget,
+        agent_kind: "openhands",
+        persona: buildMichoPersona("A playful character"),
+        llm_profile_ref: "default",
+      },
+    } as never);
+    renderView();
+    await userEvent.click(screen.getByTestId("edit-agent-profile"));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith("/settings/micho"),
+    );
+    expect(screen.queryByTestId("mock-agent-settings")).not.toBeInTheDocument();
   });
 
   it("opens a new profile on the settings lists when there is no OpenHands default", async () => {

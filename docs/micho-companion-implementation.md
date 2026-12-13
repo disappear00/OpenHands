@@ -1,5 +1,10 @@
 # Micho companion implementation
 
+The newer personality/relationship work is documented in
+[`micho-personality-model.md`](micho-personality-model.md). This file records the
+earlier checkpoint and its limitations; its live results do not verify the newer
+dynamic-timing implementation.
+
 ## Agreed product boundaries
 
 - One persistent direct-chat conversation per local Memory binding. Opening another Micho-profile conversation must not silently replace it. Only an explicit clear/delete may release the binding.

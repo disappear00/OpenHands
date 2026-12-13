@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   clearLastConversationId,
+  getLastConversationId,
   LAST_CONVERSATION_STORAGE_KEY,
   setLastConversationId,
 } from "#/api/backend-registry/last-conversation-store";
@@ -19,6 +20,15 @@ afterEach(() => {
 });
 
 describe("last-conversation-store", () => {
+  it("reads only the selected backend and organization's latest conversation", () => {
+    setLastConversationId("local", null, "local-chat");
+    setLastConversationId("cloud", "org-a", "org-a-chat");
+    expect(getLastConversationId("local", null)).toBe("local-chat");
+    expect(getLastConversationId("cloud", "org-a")).toBe("org-a-chat");
+    expect(getLastConversationId("cloud", "org-b")).toBeNull();
+    clearLastConversationId("local", null);
+    expect(getLastConversationId("local", null)).toBeNull();
+  });
   it("remembers the most recently selected conversation per backend", () => {
     setLastConversationId("backend-a", null, "convo-a-1");
     setLastConversationId("backend-b", null, "convo-b-1");

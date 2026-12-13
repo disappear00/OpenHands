@@ -5,13 +5,12 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useMichoProfileDetail } from "#/hooks/query/use-micho-profile";
 import {
   useSaveMichoPersona,
+  MichoPersonaApplyError,
   type MichoPersonaDraft,
 } from "#/hooks/mutation/use-save-micho-persona";
 import { I18nKey } from "#/i18n/declaration";
-import {
-  MICHO_PERSONA,
-  MICHO_SYSTEM_MESSAGE_SUFFIX,
-} from "#/utils/micho-profile";
+import { MICHO_PERSONA } from "#/utils/micho-profile";
+import { getMichoUserPersona } from "@openhands/agent-memory";
 
 const INPUT_CLASS =
   "w-full rounded-md border border-border-input bg-transparent px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-focus";
@@ -24,14 +23,14 @@ function MichoPersonaForm({
   const { t } = useTranslation("openhands");
   const save = useSaveMichoPersona();
   const [draft, setDraft] = useState<MichoPersonaDraft | null>(null);
-  const [notice, setNotice] = useState<"saved" | "failed" | null>(null);
+  const [notice, setNotice] = useState<
+    "saved" | "failed" | "apply-failed" | null
+  >(null);
+  const failed = notice === "failed" || notice === "apply-failed";
   const value = draft ?? {
-    persona: profile.persona ?? "",
-    systemMessageSuffix: profile.system_message_suffix ?? "",
+    persona: getMichoUserPersona(profile.persona),
   };
-  const dirty =
-    value.persona !== (profile.persona ?? "") ||
-    value.systemMessageSuffix !== (profile.system_message_suffix ?? "");
+  const dirty = value.persona !== getMichoUserPersona(profile.persona);
   const change = (patch: Partial<MichoPersonaDraft>) => {
     setDraft({ ...value, ...patch });
     setNotice(null);
@@ -42,14 +41,17 @@ function MichoPersonaForm({
       className="space-y-4"
       onSubmit={async (event) => {
         event.preventDefault();
-        if (!dirty || !value.persona.trim() || save.isPending) return;
+        if ((!dirty && !failed) || !value.persona.trim() || save.isPending)
+          return;
         setNotice(null);
         try {
           await save.mutateAsync({ profileId: profile.id, ...value });
           setDraft(null);
           setNotice("saved");
-        } catch {
-          setNotice("failed");
+        } catch (error) {
+          setNotice(
+            error instanceof MichoPersonaApplyError ? "apply-failed" : "failed",
+          );
         }
       }}
     >
@@ -64,17 +66,6 @@ function MichoPersonaForm({
             onChange={(event) => change({ persona: event.target.value })}
           />
         </label>
-        <label className="flex flex-col gap-2 text-sm">
-          <span>{t(I18nKey.MICHO$PERSONA_SUFFIX)}</span>
-          <textarea
-            rows={3}
-            className={INPUT_CLASS}
-            value={value.systemMessageSuffix}
-            onChange={(event) =>
-              change({ systemMessageSuffix: event.target.value })
-            }
-          />
-        </label>
         <div className="flex flex-wrap gap-3">
           <button
             type="button"
@@ -82,7 +73,6 @@ function MichoPersonaForm({
             onClick={() =>
               change({
                 persona: MICHO_PERSONA,
-                systemMessageSuffix: MICHO_SYSTEM_MESSAGE_SUFFIX,
               })
             }
           >
@@ -90,7 +80,9 @@ function MichoPersonaForm({
           </button>
           <button
             type="submit"
-            disabled={!dirty || !value.persona.trim() || save.isPending}
+            disabled={
+              (!dirty && !failed) || !value.persona.trim() || save.isPending
+            }
             className="rounded-md border border-border-input px-4 py-2 text-sm hover:bg-tertiary disabled:opacity-50"
           >
             {t(
@@ -99,6 +91,34 @@ function MichoPersonaForm({
                 : I18nKey.MICHO$SAVE_PERSONA,
             )}
           </button>
+          <button
+            type="button"
+            disabled={
+              dirty ||
+              save.isPending ||
+              !getMichoUserPersona(profile.persona).trim()
+            }
+            className="rounded-md border border-border-input px-3 py-2 text-sm hover:bg-tertiary disabled:opacity-50"
+            onClick={async () => {
+              setNotice(null);
+              try {
+                await save.mutateAsync({
+                  profileId: profile.id,
+                  persona: getMichoUserPersona(profile.persona),
+                  applySavedOnly: true,
+                });
+                setNotice("saved");
+              } catch (error) {
+                setNotice(
+                  error instanceof MichoPersonaApplyError
+                    ? "apply-failed"
+                    : "failed",
+                );
+              }
+            }}
+          >
+            {t(I18nKey.MICHO$APPLY_SAVED_PERSONA)}
+          </button>
         </div>
       </fieldset>
       {notice === "saved" && (
@@ -106,9 +126,13 @@ function MichoPersonaForm({
           {t(I18nKey.MICHO$PERSONA_SAVED)}
         </p>
       )}
-      {notice === "failed" && (
+      {failed && (
         <p role="alert" className="text-sm text-status-error">
-          {t(I18nKey.MICHO$PERSONA_SAVE_FAILED)}
+          {t(
+            notice === "apply-failed"
+              ? I18nKey.MICHO$PERSONA_APPLY_FAILED
+              : I18nKey.MICHO$PERSONA_SAVE_FAILED,
+          )}
         </p>
       )}
     </form>
@@ -129,7 +153,7 @@ export function MichoPersonaSettings({ profileId }: { profileId?: string }) {
         {t(I18nKey.MICHO$PERSONA_TITLE)}
       </h3>
       <p className="text-xs leading-5 text-acp-settings-muted">
-        {t(I18nKey.MICHO$PERSONA_DESCRIPTION)}
+        {t(I18nKey.MICHO$PERSONA_ONLY_DESCRIPTION)}
       </p>
       {backend.kind !== "local" ? (
         <p role="status" className="text-sm text-acp-settings-muted">

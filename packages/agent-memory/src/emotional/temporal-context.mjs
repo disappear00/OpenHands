@@ -34,6 +34,7 @@ export function buildTemporalContext(now, settings = {}) {
   if (lunar.month === "8" && lunar.day === "15")
     calendarHints.push("mid_autumn");
   return {
+    now: date.toISOString(),
     timeZone,
     localDate: `${parts.year}-${monthDay}`,
     localTime: `${parts.hour}:${parts.minute}`,

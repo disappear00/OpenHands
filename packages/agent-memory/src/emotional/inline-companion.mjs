@@ -125,6 +125,7 @@ export function getMichoContext(store, input, access, now = Date.now()) {
   };
   const binding = store.getMichoSession();
   let lastDirectInteractionAt = null;
+  let bindingAuthorized = false;
   if (binding) {
     try {
       authorizeConversation(
@@ -133,6 +134,7 @@ export function getMichoContext(store, input, access, now = Date.now()) {
         input.sourceId,
         binding.conversationId,
       );
+      bindingAuthorized = true;
       const recent = store
         .findMessages({
           sourceId: input.sourceId,
@@ -160,6 +162,22 @@ export function getMichoContext(store, input, access, now = Date.now()) {
     ),
     inferredCloseness: null,
   };
+  if (bindingAuthorized && (access.role === "admin" || access.allowPersonal)) {
+    const personality = store.getMichoPersonality();
+    context.relationship.closeness = personality.closeness;
+    context.relationship.dimensions = personality.dimensions;
+    context.relationship.nextEligibleAt = personality.nextEligibleAt;
+    context.relationship.contactPaused = personality.contactPaused;
+    context.relationship.closenessAnchors = settings.closenessAnchors.map(
+      (anchor) => ({ ...anchor, description: clip(anchor.description, 300) }),
+    );
+    if (
+      settings.closenessAnchors.some(
+        (anchor) => [...anchor.description].length > 300,
+      )
+    )
+      context.truncated = true;
+  }
   // A bounded overview; exact original text remains available via memory_get_excerpt.
   while (JSON.stringify(context).length > 5500) {
     context.truncated = true;

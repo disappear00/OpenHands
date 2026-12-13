@@ -573,6 +573,14 @@ export function buildAgentServerCommand(env = process.env, uvVersion) {
   const localPath = env.OH_AGENT_SERVER_LOCAL_PATH;
   const gitRef = env.OH_AGENT_SERVER_GIT_REF;
   const version = env.OH_AGENT_SERVER_VERSION;
+  const useLocalVenv = ["1", "true"].includes(
+    env.OH_AGENT_SERVER_USE_LOCAL_VENV ?? "",
+  );
+  if (useLocalVenv && !localPath) {
+    throw new Error(
+      "OH_AGENT_SERVER_USE_LOCAL_VENV requires OH_AGENT_SERVER_LOCAL_PATH.",
+    );
+  }
 
   const uvxArgs = buildUvxPythonArgs(env);
   let source = "";
@@ -582,6 +590,31 @@ export function buildAgentServerCommand(env = process.env, uvVersion) {
       throw new Error(
         `OH_AGENT_SERVER_LOCAL_PATH must be an absolute path, got: ${localPath}`,
       );
+    }
+    if (useLocalVenv) {
+      const python = path.join(
+        localPath,
+        ".venv",
+        process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
+      );
+      if (!existsSync(python) || !statSync(python).isFile()) {
+        throw new Error(
+          `Local SDK Python is missing: ${python}. ` +
+            "Run uv sync --frozen in the SDK checkout first.",
+        );
+      }
+      // Explicit opt-in: use the checkout's already-installed environment, not
+      // a new uvx resolution. Ordinary local/released/git launches stay unchanged.
+      return {
+        command: python,
+        args: [
+          "-m",
+          "openhands.agent_server",
+          "--import-modules",
+          AGENT_SERVER_IMPORT_MODULES,
+        ],
+        source: `local (${localPath}, existing .venv)`,
+      };
     }
     uvxArgs.push(
       "--reinstall",

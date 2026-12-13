@@ -1,3 +1,9 @@
+import {
+  DEFAULT_MICHO_CLOSENESS_ANCHORS,
+  michoClosenessAnchorsValid,
+  normalizeMichoClosenessAnchors,
+} from "./closeness-anchors.mjs";
+
 const object = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 export const DEFAULT_EMOTION_KEYWORDS = Object.freeze({
@@ -37,6 +43,7 @@ export const DEFAULT_COMPANION_SETTINGS = Object.freeze({
   modelAnalysisEnabled: false,
   timeZone: "UTC",
   importantDates: Object.freeze([]),
+  closenessAnchors: DEFAULT_MICHO_CLOSENESS_ANCHORS,
 });
 
 export function keywordRulesValid(value) {
@@ -69,6 +76,7 @@ const quietHoursValid = (value) =>
         /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(value[key]),
     ));
 const fields = {
+  closenessAnchors: michoClosenessAnchorsValid,
   inlineCompanionEnabled: (value) => typeof value === "boolean",
   modelAnalysisEnabled: (value) => typeof value === "boolean",
   timeZone: (value) => {
@@ -132,11 +140,17 @@ export function companionSettingsValid(
       ? valid(value[key])
       : partial ||
         [
+          "cooldownMs",
+          "dailyLimit",
+          "observationTtlMs",
+          "quietHours",
+          "michoSourceIds",
           "keywordRules",
           "inlineCompanionEnabled",
           "modelAnalysisEnabled",
           "timeZone",
           "importantDates",
+          "closenessAnchors",
         ].includes(key),
   );
 }
@@ -164,6 +178,7 @@ export function normalizeKeywordRules(value) {
 export function normalizeCompanionSettings(value) {
   const settings = { ...DEFAULT_COMPANION_SETTINGS, ...(value ?? {}) };
   return {
+    closenessAnchors: normalizeMichoClosenessAnchors(settings.closenessAnchors),
     inlineCompanionEnabled: settings.inlineCompanionEnabled === true,
     modelAnalysisEnabled: settings.modelAnalysisEnabled === true,
     timeZone: fields.timeZone(settings.timeZone) ? settings.timeZone : "UTC",

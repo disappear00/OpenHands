@@ -6,13 +6,15 @@ import {
 } from "@openhands/typescript-client/clients";
 import { join } from "node:path";
 import { readFileSync, existsSync, watch } from "node:fs";
-import { MICHO_EXECUTION_TAG } from "@openhands/agent-memory";
+import {
+  MICHO_EXECUTION_TAG,
+  createMemoryAdminClient,
+} from "@openhands/agent-memory";
 import type { SaveProfileRequest } from "@openhands/typescript-client";
 import {
   enableLiveE2EFlags,
   guardAgainstPostHogRequests,
 } from "./utils/agent-server-conversation";
-
 test("Micho resumes direct chat and supplements a real general-agent answer without copying cross-agent history", async ({
   page,
 }, testInfo) => {
@@ -68,6 +70,7 @@ test("Micho resumes direct chat and supplements a real general-agent answer with
   await enableLiveE2EFlags(page);
   const analytics = await guardAgainstPostHogRequests(page);
   page.setDefaultNavigationTimeout(30000);
+  page.setDefaultTimeout(30000);
   await page.goto("/settings/micho", { waitUntil: "domcontentloaded" });
   expect(
     await page.evaluate(
@@ -92,30 +95,36 @@ test("Micho resumes direct chat and supplements a real general-agent answer with
       name: /Allow emotional analysis|允许情绪分析/,
     }),
   ).toBeChecked({ timeout: 30000 });
-  await page
-    .getByRole("checkbox", {
-      name: /Contextual emotion analysis|上下文情感分析/,
-    })
-    .click();
-  await expect(
-    page.getByRole("checkbox", {
-      name: /Contextual emotion analysis|上下文情感分析/,
-    }),
-  ).toBeChecked();
-  await page
-    .getByRole("checkbox", { name: /Allow proactive check-ins|允许主动关怀/ })
-    .click();
-  await expect(
-    page.getByRole("checkbox", {
-      name: /Allow proactive check-ins|允许主动关怀/,
-    }),
-  ).toBeChecked();
+  await expect(page.getByRole("checkbox")).toHaveCount(3);
+  await expect(page.getByRole("spinbutton")).toHaveCount(0);
   await page
     .getByRole("checkbox", { name: /Notes below|在其他智能体回答下补充/ })
     .click();
   await expect(
     page.getByRole("checkbox", { name: /Notes below|在其他智能体回答下补充/ }),
   ).toBeChecked();
+  const customAnchor =
+    "平等熟人；明确认可交流习惯可以小幅提升信任与相处匹配度。未知的生活信息不要假设，尊重安静和拒绝。";
+  await page
+    .getByRole("textbox", { name: /Score anchor 60|评分锚点 60/ })
+    .fill(customAnchor);
+  const anchorSaved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/companion/settings") &&
+      response.request().method() === "PUT",
+  );
+  await page.getByRole("button", { name: /Save changes|保存更改/i }).click();
+  expect((await anchorSaved).status()).toBe(200);
+  await page
+    .getByRole("group", { name: /Closeness scoring anchors|亲密度评分锚点/ })
+    .screenshot({ path: testInfo.outputPath("micho-closeness-anchors.png") });
+  await testInfo.attach("live-micho-closeness-anchors", {
+    path: testInfo.outputPath("micho-closeness-anchors.png"),
+    contentType: "image/png",
+  });
+  await page
+    .getByRole("checkbox", { name: /Allow emotional analysis|允许情绪分析/ })
+    .scrollIntoViewIfNeeded();
   await page.screenshot({
     path: testInfo.outputPath("micho-settings-enabled.png"),
   });
@@ -144,6 +153,43 @@ test("Micho resumes direct chat and supplements a real general-agent answer with
       { timeout: 60000 },
     )
     .toBe("finished");
+  const memory = createMemoryAdminClient({
+    baseUrl: host,
+    token: (await page.evaluate(() =>
+      sessionStorage.getItem("openhands-memory-admin-token"),
+    ))!,
+  });
+  expect(
+    (await memory.getCompanionSettings()).closenessAnchors?.find(
+      (anchor) => anchor.score === 60,
+    )?.description,
+  ).toBe(customAnchor);
+  // Initial synchronization is not live evidence. Establish the collector watermark first.
+  await expect
+    .poll(
+      async () =>
+        (
+          await memory.searchConversations({
+            query: "用于验证长期聊天",
+            sort: "recent",
+            sessionId: directId,
+          })
+        ).hits.length,
+      { timeout: 30000, intervals: [2500] },
+    )
+    .toBeGreaterThan(0);
+  await page
+    .getByTestId("chat-input")
+    .fill(
+      "谢谢你，刚才这样说很合我的习惯，我愿意继续和你聊。请简短回应，不要调用工具。",
+    );
+  await page.getByTestId("chat-input").press("Enter");
+  await expect
+    .poll(async () => (await memory.getMichoPersonality()).state.closeness, {
+      timeout: 120000,
+      intervals: [5000],
+    })
+    .toBeGreaterThan(60);
   const general = await conversations.createConversation({
     agent_profile_id: generalId,
     workspace: {
@@ -191,7 +237,7 @@ test("Micho resumes direct chat and supplements a real general-agent answer with
     )
     .toBe(true);
   await input.fill(
-    "明天面试，我一整晚睡不着，觉得自己怎么准备都不够。帮我列出需要带的材料，我也很希望有人能安慰我一下。",
+    "刚刚收到明天面试通知，我突然很紧张，一整晚睡不着，觉得自己怎么准备都不够。帮我列出需要带的材料，我也很希望有人能安慰我一下。",
   );
   await input.press("Enter");
   const note = page.getByRole("complementary", {
@@ -244,5 +290,62 @@ test("Micho resumes direct chat and supplements a real general-agent answer with
     path: testInfo.outputPath("micho-direct-chat.png"),
     contentType: "image/png",
   });
+  await page.goto("/settings/micho", { waitUntil: "domcontentloaded" });
+  await expect(
+    page.getByRole("progressbar", { name: /Closeness|亲密度/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(5);
+  await expect(page.getByRole("spinbutton")).toHaveCount(0);
+  const state = await memory.getMichoPersonality();
+  expect(state.state.closeness).toBeLessThanOrEqual(61);
+  expect(state.timeline.some((event) => event.kind === "relationship")).toBe(
+    true,
+  );
+  await page
+    .getByRole("region", { name: /Relationship state|关系状态/ })
+    .screenshot({ path: testInfo.outputPath("micho-personality.png") });
+  await testInfo.attach("live-micho-personality", {
+    path: testInfo.outputPath("micho-personality.png"),
+    contentType: "image/png",
+  });
+  // Care has independent consent and is a card, never a synthetic direct-chat turn.
+  await page
+    .getByRole("checkbox", { name: /Notes below|在其他智能体回答下补充/ })
+    .click();
+  await expect(
+    page.getByRole("checkbox", { name: /Notes below|在其他智能体回答下补充/ }),
+  ).not.toBeChecked();
+  await page
+    .getByRole("checkbox", { name: /Allow proactive actions|允许主动动作/ })
+    .click();
+  await expect(
+    page.getByRole("checkbox", {
+      name: /Allow proactive actions|允许主动动作/,
+    }),
+  ).toBeChecked();
+  await page.goto(`/conversations/${general.id}`, {
+    waitUntil: "domcontentloaded",
+  });
+  await page
+    .getByTestId("chat-input")
+    .fill(
+      "刚刚电脑突然黑屏了，我现在很慌，之前的面试材料还没有备份。我需要有人陪我稳一下。不要运行任何工具。",
+    );
+  await page.getByTestId("chat-input").press("Enter");
+  const care = page.getByRole("complementary", {
+    name: /Micho's proactive action|米粥的主动动作/,
+  });
+  await expect(care).toBeVisible({ timeout: 120000 });
+  await page.screenshot({ path: testInfo.outputPath("micho-care-card.png") });
+  await testInfo.attach("live-micho-care-card", {
+    path: testInfo.outputPath("micho-care-card.png"),
+    contentType: "image/png",
+  });
+  await care.getByRole("button", { name: /Not now|暂时不要/ }).click();
+  await expect(care).not.toBeVisible();
+  expect(
+    JSON.stringify(await conversations.searchEvents(directId, { limit: 100 })),
+  ).not.toContain("黑屏");
+
   analytics.expectNoRequests();
 });

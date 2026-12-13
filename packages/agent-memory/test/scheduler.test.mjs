@@ -303,3 +303,43 @@ test("transient source errors back off by five, ten and thirty seconds", async (
   }
   await collectors.stop();
 });
+
+test("an unsupported read is retried after thirty seconds without losing the committed cursor", async (t) => {
+  const { startCollectors } = await import("../src/connectors/scheduler.mjs");
+  const f = await fixture(t);
+  f.store.ingest("source-a", batchFor("source-a"));
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 100000 });
+  const cursors = [];
+  const collectors = startCollectors({
+    sources: f.sources,
+    store: f.store,
+    connectors: {
+      agent_server: async ({ cursor }) => {
+        cursors.push(cursor);
+        if (cursors.length === 1) throw new MemoryError("UNSUPPORTED_SOURCE");
+        return batchFor("source-a");
+      },
+    },
+    intervalMs: 5000,
+    signal: new AbortController().signal,
+  });
+  f.cleanup(() => collectors.stop());
+
+  await flush();
+  assert.equal(collectors.statuses()[0].lastErrorCode, "UNSUPPORTED_SOURCE");
+  t.mock.timers.tick(29999);
+  await flush();
+  assert.equal(cursors.length, 1);
+  t.mock.timers.tick(1);
+  await flush();
+  await collectors.stop();
+
+  assert.deepEqual(cursors, ["cursor-source-a", "cursor-source-a"]);
+  assert.equal(collectors.statuses()[0].state, "ready");
+  assert.equal(collectors.statuses()[0].lastErrorCode, null);
+  assert.equal(
+    f.store.findMessages({ sourceId: "source-a", sessionId: "session-a" })
+      .length,
+    1,
+  );
+});

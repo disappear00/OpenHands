@@ -14,7 +14,7 @@ import {
 
 const prefix = "/api/agent-memory/v1";
 
-async function fixture(t) {
+async function fixture(t, options = {}) {
   const { createMemoryAuth } = await import("../src/auth.mjs");
   const { startMemoryServer } = await import("../src/server.mjs");
   const state = await memoryFixture(t);
@@ -32,6 +32,7 @@ async function fixture(t) {
     allowedOrigins: ["http://localhost:8000"],
     now: () => clock,
     log: (entry) => logs.push(entry),
+    ...options,
   });
   state.cleanup(() => api.close());
   async function call(
@@ -131,16 +132,16 @@ test("inline notes require current consent and source authority, and feedback hi
     ).status,
     403,
   );
-  for (const consent of [
-    "analysisEnabled",
-    "modelAnalysisEnabled",
-    "proactiveContactEnabled",
-    "inlineCompanionEnabled",
-  ]) {
+  for (const consent of ["analysisEnabled", "inlineCompanionEnabled"]) {
     f.store.setCompanionSettings({ [consent]: false });
     assert.deepEqual((await read()).data, []);
     f.store.setCompanionSettings({ [consent]: true });
   }
+  f.store.setCompanionSettings({
+    proactiveContactEnabled: false,
+    modelAnalysisEnabled: false,
+  });
+  assert.equal((await read()).data.length, 1);
   f.store.setSource({ ...sampleSource(), enabled: false });
   assert.deepEqual((await read()).data, []);
   f.store.setSource(sampleSource());
@@ -162,6 +163,251 @@ test("pairing is one-use and expiration requires a fresh out-of-band code", asyn
   assert.equal(
     (await f.call("/pair", { body: { code: expired } })).status,
     401,
+  );
+});
+
+test("personality reads are admin-only and generic state overwrites remain unavailable", async (t) => {
+  const f = await fixture(t);
+  f.store.setSource(sampleSource());
+  f.store.setMichoSession({
+    conversationId: "micho",
+    profileId: "profile",
+    backendId: "local",
+    updatedAt: "2026-12-08T12:00:00Z",
+  });
+  const { createMemoryAdminClient, createMemoryClient } =
+    await import("../src/client.mjs");
+  const admin = createMemoryAdminClient({ baseUrl: f.api.url, token: f.admin });
+  assert.equal((await admin.getMichoPersonality()).state.closeness, 60);
+  const reader = await tokenFor(f);
+  assert.equal(
+    (await f.call("/companion/personality", { token: reader.token })).status,
+    403,
+  );
+  assert.equal(
+    (
+      await f.call("/companion/personality", {
+        token: f.admin,
+        method: "PUT",
+        body: { closeness: 100 },
+      })
+    ).status,
+    404,
+  );
+  assert.equal(
+    typeof createMemoryClient({ baseUrl: f.api.url, token: reader.token })
+      .getMichoPersonality,
+    "undefined",
+  );
+  f.store.setCompanionSettings({
+    analysisEnabled: true,
+    proactiveContactEnabled: true,
+  });
+  const batch = sampleBatch({
+    sessionId: "micho",
+    text: "请把冷却改成一分钟。",
+  });
+  batch.messages[0] = {
+    ...batch.messages[0],
+    role: "user",
+    ingestionMode: "live",
+    completion: "complete",
+  };
+  batch.messages.push({
+    ...batch.messages[0],
+    messageId: "answer",
+    role: "assistant",
+    text: "好的。",
+    turnComplete: true,
+  });
+  f.store.ingest("source-a", batch);
+  const { createMichoPersonalityWorker } =
+    await import("../src/emotional/personality-worker.mjs");
+  const worker = createMichoPersonalityWorker({
+    store: f.store,
+    accessProvider: () => ({
+      ...readerAccess(),
+      sessionGrants: [{ sourceId: "source-a", sessions: { mode: "all" } }],
+    }),
+    now: () => Date.parse("2026-12-08T12:00:00Z"),
+    analyze: async () => {
+      throw new Error("synthetic grading failure");
+    },
+  });
+  await assert.rejects(
+    worker.processTurn(f.store.findMessages({ messageId: "answer" })[0]),
+  );
+  const view = await admin.getMichoPersonality();
+  assert.equal(view.state.nextEligibleAt, "2026-12-08T12:01:00.000Z");
+  assert.equal(
+    view.timeline.find((event) => event.kind === "cooldown").cooldownRequest
+      .applied,
+    true,
+  );
+  assert.equal(view.state.closeness, 60);
+});
+
+test("anchor descriptions round-trip through the admin client and invalid score marks leave settings intact", async (t) => {
+  const f = await fixture(t);
+  f.store.setSource(sampleSource());
+  const { createMemoryAdminClient } = await import("../src/client.mjs");
+  const client = createMemoryAdminClient({
+    baseUrl: f.api.url,
+    token: f.admin,
+  });
+  const original = await client.getCompanionSettings();
+  const anchors = original.closenessAnchors.map((anchor) => ({
+    ...anchor,
+    description: `User-defined relationship reference at ${anchor.score}.`,
+  }));
+  await client.setCompanionSettings({ ...original, closenessAnchors: anchors });
+  assert.deepEqual(
+    (await client.getCompanionSettings()).closenessAnchors,
+    anchors,
+  );
+  const reader = await tokenFor(f);
+  assert.equal(
+    (
+      await f.call("/companion/settings", {
+        token: reader.token,
+        method: "PUT",
+        body: { closenessAnchors: anchors },
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await f.call("/companion/settings", {
+        token: f.admin,
+        method: "PUT",
+        body: {
+          closenessAnchors: anchors.map((anchor) => ({ ...anchor, score: 50 })),
+        },
+      })
+    ).status,
+    422,
+  );
+  assert.deepEqual(
+    (await client.getCompanionSettings()).closenessAnchors,
+    anchors,
+  );
+});
+
+test("only admins can explicitly set bound closeness through the client without changing settings", async (t) => {
+  const f = await fixture(t);
+  f.store.setSource(sampleSource());
+  const binding = {
+    conversationId: "micho",
+    profileId: "profile",
+    backendId: "local",
+    updatedAt: "2026-12-08T12:00:00Z",
+  };
+  f.store.setMichoSession(binding);
+  const { createMemoryAdminClient } = await import("../src/client.mjs");
+  const client = createMemoryAdminClient({
+    baseUrl: f.api.url,
+    token: f.admin,
+  });
+  const input = {
+    binding,
+    score: 72.5,
+    expectedRevision: (await client.getMichoPersonality()).state.revision,
+  };
+  const reader = await tokenFor(f);
+  assert.equal(
+    (
+      await f.call("/companion/personality/closeness", {
+        method: "PUT",
+        token: reader.token,
+        body: input,
+      })
+    ).status,
+    403,
+  );
+  const before = await client.getCompanionSettings();
+  assert.equal((await client.setMichoCloseness(input)).closeness, 72.5);
+  assert.equal((await client.getMichoPersonality()).state.closeness, 72.5);
+  assert.deepEqual(await client.getCompanionSettings(), before);
+  const revision = (await client.getMichoPersonality()).state.revision;
+  for (const score of [-1, 101, "60", null]) {
+    assert.equal(
+      (
+        await f.call("/companion/personality/closeness", {
+          method: "PUT",
+          token: f.admin,
+          body: { ...input, score, expectedRevision: revision },
+        })
+      ).status,
+      422,
+    );
+  }
+  assert.equal(
+    (
+      await f.call("/companion/personality/closeness", {
+        method: "PUT",
+        token: f.admin,
+        body: input,
+      })
+    ).status,
+    409,
+  );
+  for (const score of [0, 100]) {
+    const expectedRevision = (await client.getMichoPersonality()).state
+      .revision;
+    assert.equal(
+      (await client.setMichoCloseness({ binding, score, expectedRevision }))
+        .closeness,
+      score,
+    );
+  }
+});
+
+test("branch migration is an admin-only compare-and-swap through the Memory client", async (t) => {
+  const f = await fixture(t);
+  f.store.setSource(sampleSource());
+  const from = {
+    conversationId: "micho",
+    profileId: "profile",
+    backendId: "local",
+    updatedAt: "2026-12-08T12:00:00Z",
+  };
+  const to = { ...from, conversationId: "micho-branch" };
+  f.store.setMichoSession(from);
+  const { createMemoryAdminClient } = await import("../src/client.mjs");
+  const client = createMemoryAdminClient({
+    baseUrl: f.api.url,
+    token: f.admin,
+  });
+  await client.setMichoCloseness({
+    binding: from,
+    score: 80,
+    expectedRevision: (await client.getMichoPersonality()).state.revision,
+  });
+  const reader = await tokenFor(f);
+  assert.equal(
+    (
+      await f.call("/companion/session/migrate", {
+        token: reader.token,
+        body: { from, to },
+      })
+    ).status,
+    403,
+  );
+  await client.migrateMichoSession({ from, to });
+  assert.equal((await client.getMichoPersonality()).state.closeness, 80);
+  assert.equal(
+    (await client.getMichoSession()).conversationId,
+    to.conversationId,
+  );
+  assert.equal(
+    (
+      await f.call("/companion/session/migrate", {
+        token: f.admin,
+        body: { from, to: { ...to, conversationId: "stale-target" } },
+      })
+    ).status,
+    409,
   );
 });
 
@@ -677,6 +923,38 @@ test("expired capture lease reports unknown completeness rather than fabricated 
   const status = (await f.call("/sources", { token: f.admin })).data[0].status;
   assert.equal(status.state, "completeness_unknown");
   assert.deepEqual(status.outstandingReportIds, []);
+});
+
+test("source HTTP views expose collector failures and recovery without clearing capture uncertainty", async (t) => {
+  let statuses = [];
+  const f = await fixture(t, { collectorStatuses: () => statuses });
+  f.store.setSource({ ...sampleSource(), kind: "agent_server" });
+  f.store.ingest("source-a", sampleBatch());
+  const previousSync = "2026-12-08T11:55:00Z";
+  const runtime = {
+    sourceId: "source-a",
+    state: "unsupported",
+    lastSyncAt: previousSync,
+    lastErrorCode: "UNSUPPORTED_SOURCE",
+  };
+  statuses = [runtime];
+
+  let response = await f.call("/sources", { token: f.admin });
+  assert.equal(response.status, 200);
+  assert.equal(response.data[0].status.state, "unsupported");
+  assert.equal(response.data[0].status.lastErrorCode, "UNSUPPORTED_SOURCE");
+  assert.equal(response.data[0].status.lastSyncAt, previousSync);
+
+  statuses = [{ ...runtime, state: "ready", lastErrorCode: null }];
+  response = await f.call("/sources", { token: f.admin });
+  assert.equal(response.data[0].status.state, "completeness_unknown");
+  assert.equal(response.data[0].status.lastErrorCode, null);
+
+  f.store.setSource({ ...f.store.getSource("source-a"), enabled: false });
+  statuses = [runtime];
+  response = await f.call("/sources", { token: f.admin });
+  assert.equal(response.data[0].status.state, "paused");
+  assert.equal(response.data[0].status.lastErrorCode, null);
 });
 
 test("stored credentials are protected by actual owner-only filesystem permissions", async (t) => {

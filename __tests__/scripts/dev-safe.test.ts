@@ -8,7 +8,7 @@
 import net from "node:net";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -49,7 +49,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 
 beforeAll(() => mswServer.close());
 afterAll(() => mswServer.listen({ onUnhandledFrame: "bypass" }));
@@ -778,6 +777,53 @@ describe("buildAgentServerCommand", () => {
       "git+https://github.com/OpenHands/software-agent-sdk@feature-branch#subdirectory=openhands-agent-server",
     );
     expect(cmd.args).not.toContain("openhands-agent-server==1.18.0");
+  });
+
+  it("explicitly reuses an installed local SDK environment without invoking uvx", () => {
+    const sdk = mkdtempSync(path.join(tmpdir(), "local-sdk-launch-"));
+    const python = path.join(
+      sdk,
+      ".venv",
+      process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
+    );
+    mkdirSync(path.dirname(python), { recursive: true });
+    writeFileSync(python, "");
+    try {
+      const cmd = buildAgentServerCommand({
+        OH_AGENT_SERVER_LOCAL_PATH: sdk,
+        OH_AGENT_SERVER_USE_LOCAL_VENV: "1",
+      });
+      expect(cmd.command).toBe(python);
+      expect(cmd.args).toEqual([
+        "-m",
+        "openhands.agent_server",
+        "--import-modules",
+        "canvas_ui_tool",
+      ]);
+      expect(cmd.source).toContain("existing .venv");
+    } finally {
+      rmSync(sdk, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects an environment-only launch without a local checkout", () => {
+    expect(() =>
+      buildAgentServerCommand({ OH_AGENT_SERVER_USE_LOCAL_VENV: "1" }),
+    ).toThrow(/OH_AGENT_SERVER_LOCAL_PATH/);
+  });
+
+  it("fails clearly when the requested local SDK environment is not installed", () => {
+    const sdk = mkdtempSync(path.join(tmpdir(), "missing-local-sdk-launch-"));
+    try {
+      expect(() =>
+        buildAgentServerCommand({
+          OH_AGENT_SERVER_LOCAL_PATH: sdk,
+          OH_AGENT_SERVER_USE_LOCAL_VENV: "1",
+        }),
+      ).toThrow(/uv sync --frozen/);
+    } finally {
+      rmSync(sdk, { recursive: true, force: true });
+    }
   });
 
   it("passes --import-modules to the agent-server, after the executable, in every source mode", () => {

@@ -22,12 +22,12 @@ export function useMichoSupplements(
     enabled &&
     backend.kind === "local" &&
     !!conversationId &&
+    !settings.isError &&
+    !binding.isError &&
     !!sessionStorage.getItem(MEMORY_ADMIN_TOKEN_KEY) &&
     binding.data?.backendId === backend.id &&
     conversationId !== binding.data.conversationId &&
     settings.data?.analysisEnabled &&
-    settings.data.proactiveContactEnabled &&
-    settings.data.modelAnalysisEnabled &&
     settings.data.inlineCompanionEnabled;
   const query = useQuery({
     queryKey: MEMORY_QUERY_KEYS.supplements(

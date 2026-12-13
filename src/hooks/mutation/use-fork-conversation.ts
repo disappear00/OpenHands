@@ -5,6 +5,14 @@ import { useNavigation } from "#/context/navigation-context";
 import { setConversationState } from "#/utils/conversation-local-storage";
 import i18n from "#/i18n";
 import { I18nKey } from "#/i18n/declaration";
+import { getActiveBackend } from "#/api/backend-registry/active-store";
+import { adoptMichoBranch } from "#/api/memory-service/micho-branch.api";
+import {
+  getMemoryServiceClient,
+  MEMORY_ADMIN_TOKEN_KEY,
+  MEMORY_INSTANCE_ID,
+} from "#/api/memory-service/memory-service.api";
+import { MEMORY_QUERY_KEYS } from "#/hooks/query/query-keys";
 import {
   displayErrorToast,
   displaySuccessToastWithLink,
@@ -68,6 +76,7 @@ interface ForkConversationVariables {
 
 interface ForkConversationResult {
   info: DirectConversationInfo;
+  owner: ReturnType<typeof getActiveBackend>;
 }
 
 /**
@@ -114,6 +123,7 @@ export const useForkConversation = (sourceConversationId: string) => {
         throw new Error(i18n.t(I18nKey.CONVERSATION$BRANCH_MISSING_SOURCE));
       }
       let fromEventId = eventId;
+      const owner = getActiveBackend();
       let excluded = false;
 
       if (editText != null) {
@@ -126,6 +136,15 @@ export const useForkConversation = (sourceConversationId: string) => {
           excluded = true;
         }
       }
+
+      const active = getActiveBackend();
+      if (
+        active.backend.id !== owner.backend.id ||
+        active.orgId !== owner.orgId ||
+        (active.backend.connectionRevision ?? 0) !==
+          (owner.backend.connectionRevision ?? 0)
+      )
+        throw new Error(i18n.t(I18nKey.ERROR$GENERIC));
 
       const info = await AgentServerConversationService.forkConversation(
         sourceConversationId,
@@ -151,24 +170,71 @@ export const useForkConversation = (sourceConversationId: string) => {
         setConversationState(info.id, { draftMessage: editText });
       }
 
-      return { info };
+      return { info, owner };
     },
-    onSuccess: ({ info }) => {
+    onSuccess: async ({ info, owner }) => {
       // Guard a stale settle: with no source there is no route to compare
       // against and no conversation to branch from (mutationFn already throws).
       if (!sourceConversationId) return;
       // Surface the fork in the sidebar without wiping loaded pages.
       queryClient.invalidateQueries({ queryKey: ["user", "conversations"] });
-      const forkPath = conversationPath(info.id);
       // Read the route from the navigation owner, not `window.location`: an
       // embedding host can route Canvas without touching the document URL, so
       // the document path would report the reader as having left the source
       // when they are still viewing it.
-      const stillViewingSource = isViewingConversation(
-        sourceConversationId,
-        resolveCurrentAppPath(getCurrentPath, currentPath),
-      );
-      if (stillViewingSource) {
+      const stillViewing = () =>
+        isViewingConversation(
+          sourceConversationId,
+          resolveCurrentAppPath(getCurrentPath, currentPath),
+        );
+      const stillOnOwner = () => {
+        const active = getActiveBackend();
+        return (
+          active.backend.id === owner.backend.id &&
+          active.orgId === owner.orgId &&
+          (active.backend.connectionRevision ?? 0) ===
+            (owner.backend.connectionRevision ?? 0)
+        );
+      };
+      if (
+        stillViewing() &&
+        stillOnOwner() &&
+        owner.backend.kind === "local" &&
+        sessionStorage.getItem(MEMORY_ADMIN_TOKEN_KEY)
+      ) {
+        try {
+          const from = await getMemoryServiceClient().getMichoSession();
+          if (
+            from?.conversationId === sourceConversationId &&
+            from.backendId === owner.backend.id &&
+            stillViewing() &&
+            stillOnOwner()
+          ) {
+            const binding = await adoptMichoBranch({
+              from,
+              conversationId: info.id,
+              owner,
+              canContinue: () => stillViewing() && stillOnOwner(),
+            });
+            queryClient.setQueryData(
+              MEMORY_QUERY_KEYS.michoSession(MEMORY_INSTANCE_ID),
+              binding,
+            );
+            await queryClient.invalidateQueries({
+              queryKey: MEMORY_QUERY_KEYS.root(MEMORY_INSTANCE_ID),
+            });
+          }
+        } catch {
+          // The branch already exists. Keep it accessible and offer adoption
+          // retry in that chat instead of issuing a second fork.
+          if (stillViewing() && stillOnOwner())
+            displayErrorToast(i18n.t(I18nKey.MICHO$BRANCH_MIGRATION_FAILED));
+        }
+      }
+      const forkPath = stillOnOwner()
+        ? conversationPath(info.id)
+        : `${conversationPath(info.id)}?backend=${encodeURIComponent(owner.backend.id)}${owner.orgId ? `&org=${encodeURIComponent(owner.orgId)}` : ""}`;
+      if (stillViewing() && stillOnOwner()) {
         navigate(forkPath);
       } else {
         // The reader moved on while the fork was in flight. Announce it with a

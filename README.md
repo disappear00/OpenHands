@@ -80,6 +80,18 @@ agent-canvas --backend-only   # agent server + automation backend + ingress only
 
 When the startup summary shows `Main UI: http://localhost:8000/`, open [http://localhost:8000](http://localhost:8000).
 
+From a Canvas source checkout, to use a local SDK whose `.venv` was prepared with `uv sync --frozen`,
+opt into its existing environment instead of another uvx installation:
+
+```sh
+OH_AGENT_SERVER_LOCAL_PATH=/absolute/path/to/software-agent-sdk \
+OH_AGENT_SERVER_USE_LOCAL_VENV=1 npm run dev
+```
+
+This leaves automation and existing data paths unchanged. See the
+[Windows instructions](./README.windows.md#using-an-already-installed-local-sdk)
+for PowerShell and desktop mode.
+
 ### Option 2: With a Docker Sandbox
 
 Install Docker Desktop on macOS/Windows, or Docker Engine/Docker Desktop on Linux.

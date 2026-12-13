@@ -3,12 +3,15 @@ import assert from "node:assert/strict";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { once } from "node:events";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { memoryFixture, sampleSource } from "./helpers.mjs";
+import { memoryFixture, sampleSource, sampleBatch } from "./helpers.mjs";
 import { buildCollectorSource } from "../src/main.mjs";
+import { openMemoryStore } from "../src/store.mjs";
+import { createMichoPersonalityWorker } from "../src/emotional/personality-worker.mjs";
+import { createServer } from "node:http";
 
 const entry = fileURLToPath(new URL("../src/main.mjs", import.meta.url));
 const run = promisify(execFile);
@@ -66,6 +69,173 @@ test("CLI service exits on parent IPC disconnect without leaving its listener al
   assert.equal((await child.exited)[0], 0);
   await assert.rejects(fetch(`${child.ready.url}/api/agent-memory/v1/healthz`));
 });
+
+test(
+  "a failed new assessment does not block an already authorized direct-message outbox",
+  { timeout: 20000 },
+  async (t) => {
+    const f = await memoryFixture(t);
+    let assessmentStarted, delivered;
+    const assessment = new Promise((resolve) => {
+      assessmentStarted = resolve;
+    });
+    const delivery = new Promise((resolve) => {
+      delivered = resolve;
+    });
+    const backend = createServer(async (req, res) => {
+      res.setHeader("content-type", "application/json");
+      if (req.url === "/api/agent-profiles") {
+        assessmentStarted();
+        res.writeHead(503).end('{"error":"synthetic provider failure"}');
+      } else if (req.url === "/server_info")
+        res.end(
+          JSON.stringify({
+            capabilities: ["conversation_assistant_messages_v1"],
+          }),
+        );
+      else if (req.method === "GET" && req.url === "/api/conversations/micho")
+        res.end(
+          JSON.stringify({
+            id: "micho",
+            launched_agent_profile: { agent_profile_id: "profile" },
+          }),
+        );
+      else if (
+        req.method === "POST" &&
+        req.url.startsWith("/api/conversations/micho/events")
+      ) {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        delivered(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        res.end('{"success":true}');
+      } else res.end('{"items":[],"next_page_id":null}');
+    });
+    backend.listen(0, "127.0.0.1");
+    await once(backend, "listening");
+    f.cleanup(async () => {
+      backend.closeAllConnections();
+      await new Promise((resolve) => backend.close(resolve));
+    });
+    const host = `http://127.0.0.1:${backend.address().port}`;
+    const stateDir = join(f.directory, "cli-state");
+    await mkdir(stateDir);
+    await writeFile(
+      join(stateDir, ".memory-state.json"),
+      JSON.stringify({ owner: "agent-memory-companion", version: 1 }),
+    );
+    const store = openMemoryStore({
+      databasePath: join(stateDir, "memory.sqlite"),
+      chooseDirectMessage: () => true,
+    });
+    let card;
+    try {
+      store.setSource(buildCollectorSource({ agentServerUrl: host }));
+      store.setMichoSession({
+        conversationId: "micho",
+        profileId: "profile",
+        backendId: "local",
+        updatedAt: new Date().toISOString(),
+      });
+      store.setCompanionSettings({
+        analysisEnabled: true,
+        proactiveContactEnabled: true,
+      });
+      const exchange = (sessionId, id) => {
+        const batch = sampleBatch({
+          sourceId: "local-agent-server",
+          sessionId,
+          messageId: `${id}-user`,
+          text: "整理文件夹",
+          capturedAt: new Date().toISOString(),
+          projectId: null,
+        });
+        batch.conversations[0].scopeMapping = "unmapped";
+        batch.messages[0] = {
+          ...batch.messages[0],
+          role: "user",
+          ingestionMode: "live",
+          completion: "complete",
+        };
+        batch.messages.push({
+          ...batch.messages[0],
+          messageId: `${id}-answer`,
+          role: "assistant",
+          text: "主回答",
+          turnComplete: true,
+        });
+        return batch;
+      };
+      store.ingest("local-agent-server", exchange("general", "card"));
+      const worker = createMichoPersonalityWorker({
+        store,
+        accessProvider: () => ({ role: "admin" }),
+        analyze: async () => ({
+          action: "care",
+          response: "啧，记得整理文件夹。",
+          evidence: ["整理文件夹"],
+          confidence: "high",
+          target: "self",
+          mainAnswerAddressed: true,
+          contactPreference: "unchanged",
+          bypassCooldown: false,
+          newSituation: false,
+        }),
+      });
+      card = (
+        await worker.processTurn(
+          store.findMessages({ messageId: "card-answer" })[0],
+        )
+      ).timeline;
+      const direct = exchange("micho", "failed");
+      store.ingest("local-agent-server", {
+        ...direct,
+        messages: [direct.messages[0]],
+      });
+      for (const job of store.claimMessageChanges({ consumerId: "prepare" }))
+        store.finishMessageChange({
+          consumerId: "prepare",
+          changeId: job.change.id,
+          leaseId: job.leaseId,
+        });
+      store.ingest("local-agent-server", {
+        ...direct,
+        messages: [direct.messages[1]],
+      });
+    } finally {
+      store.close();
+    }
+    await start(f, [
+      "--agent-server-url",
+      host,
+      "--agent-server-key",
+      "synthetic-key",
+    ]);
+    await Promise.race([
+      assessment,
+      new Promise((_, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("Assessment did not start")),
+          12000,
+        );
+        timer.unref();
+      }),
+    ]);
+    const event = await Promise.race([
+      delivery,
+      new Promise((_, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("Failed assessment blocked direct delivery")),
+          1000,
+        );
+        timer.unref();
+      }),
+    ]);
+    assert.equal(event.event_id, card.id);
+    assert.equal(event.text, card.response);
+    assert.equal(event.kind, "AssistantMessage");
+    assert.equal(event.run, false);
+  },
+);
 
 test("managed collector restart preserves explicitly paused source and selected session grants", async (t) => {
   const f = await memoryFixture(t);

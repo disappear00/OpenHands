@@ -2,7 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { memoryFixture, sampleBatch, sampleSource } from "./helpers.mjs";
 import { createEmotionWorker } from "../src/emotional/companion.mjs";
-import { createCareDispatcher } from "../src/emotional/dispatcher.mjs";
+import {
+  createCareDispatcher,
+  createMichoDirectDispatcher,
+} from "../src/emotional/dispatcher.mjs";
+import { createMichoPersonalityWorker } from "../src/emotional/personality-worker.mjs";
+import {
+  ConversationClient,
+  ServerClient,
+} from "@openhands/typescript-client/clients";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { readerAccess } from "./helpers.mjs";
 import { isMichoCarePrompt } from "../src/client.mjs";
 import { openMemoryStore } from "../src/store.mjs";
 import { join } from "node:path";
@@ -13,6 +24,269 @@ function userBatch(text) {
   batch.messages[0].ingestionMode = "live";
   batch.messages[0].completion = "complete";
   return batch;
+}
+
+test("direct action retry uses the same persisted draw and message UUID after an ambiguous HTTP failure", async (t) => {
+  let draws = 0,
+    clock = Date.parse("2026-12-08T12:00:00Z"),
+    analyzed = 0;
+  const f = await memoryFixture(t, {
+    chooseDirectMessage: () => {
+      draws++;
+      return true;
+    },
+  });
+  f.store.setSource(sampleSource());
+  f.store.setMichoSession({
+    conversationId: "micho",
+    profileId: "profile",
+    backendId: "local",
+    updatedAt: new Date(clock).toISOString(),
+  });
+  f.store.setCompanionSettings({
+    analysisEnabled: true,
+    proactiveContactEnabled: true,
+  });
+  const batch = userBatch("又遇到这个问题了");
+  batch.messages.push({
+    ...batch.messages[0],
+    messageId: "answer",
+    role: "assistant",
+    text: "主回答已完成。",
+    turnComplete: true,
+  });
+  f.store.ingest("source-a", batch);
+  const worker = createMichoPersonalityWorker({
+    store: f.store,
+    accessProvider: readerAccess,
+    now: () => clock,
+    analyze: async () => {
+      analyzed++;
+      return {
+        action: "care",
+        response: "啧，又来折腾啦？我看着呢。",
+        evidence: ["又遇到这个问题了"],
+        confidence: "low",
+        target: "self",
+        mainAnswerAddressed: true,
+        nextEligibleAt: null,
+        contactPreference: "unchanged",
+        bypassCooldown: false,
+        newSituation: false,
+      };
+    },
+  });
+  const card = await worker.processTurn(
+    f.store.findMessages({ messageId: "answer" })[0],
+  );
+  const received = [],
+    committed = new Map();
+  const server = createServer(async (req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/server_info")
+      return res.end(
+        JSON.stringify({
+          version: "1.66.0",
+          capabilities: ["conversation_assistant_messages_v1"],
+        }),
+      );
+    if (req.method === "GET")
+      return res.end(
+        JSON.stringify({
+          id: "micho",
+          launched_agent_profile: { agent_profile_id: "profile" },
+        }),
+      );
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    received.push(body);
+    committed.set(body.event_id, body.text);
+    if (received.length === 1) return res.destroy();
+    res.end(JSON.stringify({ success: true }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  f.cleanup(async () => {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  const options = {
+    host: `http://127.0.0.1:${server.address().port}`,
+    apiKey: "artificial-key",
+    timeout: 2000,
+  };
+  const client = new ConversationClient(options),
+    info = new ServerClient(options);
+  const first = createMichoDirectDispatcher({
+    store: f.store,
+    client,
+    server: info,
+    now: () => clock,
+  });
+  assert.equal((await first.processOne()).status, "failed");
+  assert.equal(f.store.listMichoTimeline()[0].status, "generated");
+  f.store.close();
+  const reopened = openMemoryStore({
+    databasePath: join(f.directory, "memory.sqlite"),
+    chooseDirectMessage: () => assert.fail("do not redraw"),
+  });
+  f.cleanup(() => reopened.close());
+  clock += 60001;
+  const retry = createMichoDirectDispatcher({
+    store: reopened,
+    client,
+    server: info,
+    now: () => clock,
+  });
+  assert.equal((await retry.processOne()).status, "dispatched");
+  assert.equal((await retry.processOne()).status, "idle");
+  assert.equal(committed.size, 1);
+  assert.deepEqual(received[0], received[1]);
+  assert.deepEqual(received[0], {
+    kind: "AssistantMessage",
+    event_id: card.timeline.id,
+    text: card.timeline.response,
+    run: false,
+  });
+  assert.equal(draws, 1);
+  assert.equal(analyzed, 1);
+});
+
+for (const guard of [
+  "consent",
+  "consent-inflight",
+  "binding",
+  "feedback",
+  "reader",
+  "capability",
+  "profile",
+]) {
+  test(`direct delivery rechecks ${guard} without losing the published card or sending a user turn`, async (t) => {
+    const { store } = await memoryFixture(t, {
+      chooseDirectMessage: () => true,
+    });
+    const clock = Date.parse("2026-12-08T12:00:00Z");
+    store.setSource(sampleSource());
+    store.setMichoSession({
+      conversationId: "micho",
+      profileId: "profile",
+      backendId: "local",
+      updatedAt: new Date(clock).toISOString(),
+    });
+    store.setCompanionSettings({
+      analysisEnabled: true,
+      proactiveContactEnabled: true,
+    });
+    const batch = userBatch("又遇到这个问题了");
+    batch.messages.push({
+      ...batch.messages[0],
+      messageId: "answer",
+      role: "assistant",
+      text: "主回答已完成。",
+      turnComplete: true,
+    });
+    store.ingest("source-a", batch);
+    const worker = createMichoPersonalityWorker({
+      store,
+      accessProvider: readerAccess,
+      now: () => clock,
+      analyze: async () => ({
+        action: "care",
+        response: "啧，又来折腾啦？",
+        evidence: ["又遇到这个问题了"],
+        confidence: "high",
+        target: "self",
+        mainAnswerAddressed: true,
+        nextEligibleAt: null,
+        contactPreference: "unchanged",
+        bypassCooldown: false,
+        newSituation: false,
+      }),
+    });
+    const { timeline: card } = await worker.processTurn(
+      store.findMessages({ messageId: "answer" })[0],
+    );
+    if (guard === "consent") {
+      store.setCompanionSettings({ proactiveContactEnabled: false });
+      store.setCompanionSettings({ proactiveContactEnabled: true });
+    }
+    if (guard === "binding")
+      store.migrateMichoSession({
+        from: store.getMichoSession(),
+        to: { ...store.getMichoSession(), conversationId: "branch" },
+      });
+    if (guard === "feedback") store.provideMichoFeedback(card.id, "not_now");
+    let posts = 0;
+    const server = createServer((req, res) => {
+      res.setHeader("content-type", "application/json");
+      if (req.method === "POST") {
+        posts++;
+        return res.end('{"success":true}');
+      }
+      if (guard === "consent-inflight" && req.url !== "/server_info") {
+        store.setCompanionSettings({ proactiveContactEnabled: false });
+        store.setCompanionSettings({ proactiveContactEnabled: true });
+      }
+      res.end(
+        JSON.stringify(
+          req.url === "/server_info"
+            ? {
+                capabilities:
+                  guard === "capability"
+                    ? []
+                    : ["conversation_assistant_messages_v1"],
+              }
+            : {
+                id: "micho",
+                launched_agent_profile: {
+                  agent_profile_id:
+                    guard === "profile" ? "replacement" : "profile",
+                },
+              },
+        ),
+      );
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const options = {
+      host: `http://127.0.0.1:${server.address().port}`,
+      apiKey: "artificial-key",
+      timeout: 2000,
+    };
+    const client = new ConversationClient(options),
+      info = new ServerClient(options);
+    t.after(async () => {
+      client.close();
+      info.close();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    });
+    const dispatcher = createMichoDirectDispatcher({
+      store,
+      client,
+      server: info,
+      now: () => clock,
+      accessProvider: () =>
+        guard === "reader"
+          ? { ...readerAccess(), sessionGrants: [] }
+          : readerAccess(),
+    });
+    await dispatcher.processOne();
+    const saved = store
+      .listMichoTimeline()
+      .find((event) => event.id === card.id);
+    assert.equal(posts, 0);
+    assert.equal(saved.response, card.response);
+    assert.equal(
+      saved.directDelivery.status,
+      ["capability", "profile"].includes(guard) ? "failed" : "cancelled",
+    );
+    assert.equal(
+      store.findMessages().filter((message) => message.role === "user").length,
+      1,
+    );
+  });
 }
 
 test("dispatcher stays inert without an explicit Micho session binding", async (t) => {

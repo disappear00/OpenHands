@@ -18,12 +18,14 @@ export type ObservedCompletion = {
   inputItems: number;
   originalMessages: number;
   inputTokens: number | null;
+  systemPromptMarkers: string[];
 };
 
 /** Forward every completion to the real provider; retain only synthetic-QA metrics. */
 export async function observeRealLlm(
   config: LlmConfig,
   originals: Set<string>,
+  promptMarkers: Set<string> = new Set(),
 ) {
   if (!config.base_url || !config.api_key)
     throw new Error(
@@ -53,6 +55,14 @@ export async function observeRealLlm(
       // Responses can serialize conversation context into `instructions` as
       // well as `input`; match only our known synthetic records, never log text.
       const texts = stringsIn(payload);
+      const systemTexts = stringsIn([
+        payload.instructions,
+        ...(Array.isArray(items)
+          ? items.filter(
+              (item) => item?.role === "system" || item?.role === "developer",
+            )
+          : []),
+      ]);
       const path = new URL(
         request.url ?? "/",
         "http://localhost",
@@ -66,6 +76,9 @@ export async function observeRealLlm(
           texts.some((text) => text.includes(original.trim())),
         ).length,
         inputTokens: null,
+        systemPromptMarkers: [...promptMarkers].filter((marker) =>
+          systemTexts.some((text) => text.includes(marker)),
+        ),
       };
       completions.push(observed);
       if (!["/chat/completions", "/responses"].includes(path)) {

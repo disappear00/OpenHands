@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { ConversationClient } from "@openhands/typescript-client/clients";
 import { createAgentServerClient } from "../src/connectors/agent-server.mjs";
 import { memoryFixture, sampleSource, readerAccess } from "./helpers.mjs";
@@ -118,6 +119,56 @@ test("published events from unknown ACP and native agents use the same visible-t
   assert.equal(
     f.requests.every((request) => request.key === "artificial-runtime-key"),
     true,
+  );
+});
+
+test("a catalogued conversation returning HTTP 404 at startup does not permanently stop memory collection", async (t) => {
+  const { syncAgentServer } =
+    await import("../src/connectors/agent-server.mjs");
+  const { startCollectors } = await import("../src/connectors/scheduler.mjs");
+  let unavailable = true;
+  const f = await fixture(t, (url) => {
+    if (url.pathname.endsWith("/conversations/search"))
+      return { items: [conversation("session-a")], next_page_id: null };
+    if (unavailable) return { status: 404, body: { detail: "Not found" } };
+    return {
+      items: [message("recovered", "Visible after startup")],
+      next_page_id: null,
+    };
+  });
+  t.mock.timers.enable({
+    apis: ["Date", "setTimeout"],
+    now: Date.parse("2026-12-08T12:01:00Z"),
+  });
+  const collectors = startCollectors({
+    sources: [f.source],
+    store: f.store,
+    connectors: {
+      agent_server: (input) => syncAgentServer({ ...input, client: f.client }),
+    },
+    intervalMs: 5000,
+  });
+  f.cleanup(() => collectors.stop());
+  const waitFor = async (predicate) => {
+    for (let attempt = 0; attempt < 400; attempt++) {
+      if (predicate()) return;
+      await delay(5);
+    }
+    assert.fail("HTTP collector did not settle");
+  };
+  await waitFor(() => collectors.statuses()[0].lastErrorCode !== null);
+  assert.equal(f.store.getCursor(f.source.id, "agent-server-reconcile"), null);
+
+  unavailable = false;
+  t.mock.timers.tick(30000);
+  await waitFor(() => collectors.statuses()[0].lastSyncAt !== null);
+  await collectors.stop();
+
+  assert.equal(collectors.statuses()[0].lastErrorCode, null);
+  assert.equal(
+    f.store.findMessages({ sourceId: f.source.id, sessionId: "session-a" })[0]
+      .text,
+    "Visible after startup",
   );
 });
 
@@ -620,6 +671,73 @@ test("published FinishAction captures only the final user-facing answer, never t
   );
   assert.equal(batch.messages[0].messageId, "finish-1");
   assert.equal(JSON.stringify(batch).includes("hidden"), false);
+});
+
+test("external assistant text remains searchable without completing a turn or replacing the main answer", async (t) => {
+  const { syncAgentServer } =
+    await import("../src/connectors/agent-server.mjs");
+  let live = false;
+  const f = await fixture(t, (url) =>
+    url.pathname.endsWith("/conversations/search")
+      ? {
+          items: [
+            {
+              ...conversation("session-a", "Agent"),
+              execution_status: "finished",
+            },
+          ],
+          next_page_id: null,
+        }
+      : {
+          items: live
+            ? [
+                message(
+                  "main-answer",
+                  "The real main answer.",
+                  "assistant",
+                  "2026-12-08T12:00:00Z",
+                ),
+                {
+                  ...message(
+                    "external",
+                    "啧，我看着呢。",
+                    "assistant",
+                    "2026-12-08T12:00:01Z",
+                  ),
+                  sender: "external-assistant:external",
+                },
+              ]
+            : [
+                message(
+                  "warmup",
+                  "A previous user turn.",
+                  "user",
+                  "2026-12-08T11:59:00Z",
+                ),
+              ],
+          next_page_id: null,
+        },
+  );
+  const initial = await syncAgentServer({
+    source: f.source,
+    client: f.client,
+    cursor: null,
+  });
+  live = true;
+  const batch = await syncAgentServer({
+    source: f.source,
+    client: f.client,
+    cursor: initial.nextCursor,
+  });
+  f.store.ingest(f.source.id, batch);
+  assert.equal(
+    batch.messages.find((item) => item.messageId === "main-answer")
+      .turnComplete,
+    true,
+  );
+  const external = f.store.findMessages({ messageId: "external" })[0];
+  assert.equal(external.text, "啧，我看着呢。");
+  assert.equal(external.turnComplete, false);
 });
 
 test("missing required visible message content is unsupported rather than silently complete", async (t) => {

@@ -6,6 +6,21 @@ import AgentServerConversationService from "#/api/conversation-service/agent-ser
 import { getConversationState } from "#/utils/conversation-local-storage";
 import i18n from "#/i18n";
 import { I18nKey } from "#/i18n/declaration";
+import { http, HttpResponse } from "msw";
+import { server } from "#/mocks/node";
+import {
+  getActiveBackend,
+  getActiveSelection,
+  getRegisteredBackends,
+  setRegisteredBackends,
+  setActiveSelection,
+} from "#/api/backend-registry/active-store";
+import {
+  MEMORY_ADMIN_TOKEN_KEY,
+  MEMORY_SERVICE_ENDPOINT,
+  MEMORY_INSTANCE_ID,
+} from "#/api/memory-service/memory-service.api";
+import { MEMORY_QUERY_KEYS } from "#/hooks/query/query-keys";
 import {
   displayErrorToast,
   displaySuccessToastWithLink,
@@ -70,6 +85,192 @@ describe("useForkConversation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    sessionStorage.removeItem(MEMORY_ADMIN_TOKEN_KEY);
+  });
+
+  function installMichoBranchFixture() {
+    sessionStorage.setItem(MEMORY_ADMIN_TOKEN_KEY, "synthetic-admin");
+    const endpoint = `${new URL(MEMORY_SERVICE_ENDPOINT).origin}/api/agent-memory/v1`;
+    let binding = {
+      conversationId: "conv-1",
+      profileId: "micho-profile",
+      backendId: getActiveBackend().backend.id,
+      updatedAt: "2026-12-13T01:00:00Z",
+    };
+    const migrations: unknown[] = [];
+    let fail = false;
+    server.use(
+      http.get(`${endpoint}/companion/session`, () =>
+        HttpResponse.json(binding),
+      ),
+      http.post(
+        `${endpoint}/companion/session/migrate`,
+        async ({ request }) => {
+          const input = (await request.json()) as { to: typeof binding };
+          migrations.push(input);
+          if (fail) return HttpResponse.json({}, { status: 503 });
+          binding = input.to;
+          return HttpResponse.json(binding);
+        },
+      ),
+      http.get("*/api/conversations/fork-1", () =>
+        HttpResponse.json({
+          id: "fork-1",
+          launched_agent_profile: {
+            agent_profile_id: "micho-profile",
+            revision: 1,
+          },
+        }),
+      ),
+      http.get("*/api/conversations/conv-1/events/search", () =>
+        HttpResponse.json({
+          items: [{ id: "shared-root", kind: "SystemPromptEvent" }],
+        }),
+      ),
+      http.get("*/api/conversations/fork-1/events/shared-root", () =>
+        HttpResponse.json({ id: "shared-root", kind: "SystemPromptEvent" }),
+      ),
+    );
+    vi.mocked(
+      AgentServerConversationService.forkConversation,
+    ).mockResolvedValue({ id: "fork-1" } as never);
+    return {
+      migrations,
+      getBinding: () => binding,
+      fail: () => {
+        fail = true;
+      },
+    };
+  }
+
+  it("adopts a verified fork of the bound Micho before navigating and updates the binding cache", async () => {
+    const f = installMichoBranchFixture();
+    const { Wrapper, queryClient } = createWrapper();
+    const { result } = renderHook(() => useForkConversation("conv-1"), {
+      wrapper: Wrapper,
+    });
+    await result.current.mutateAsync({ eventId: "evt-2" });
+    expect(f.migrations).toEqual([
+      expect.objectContaining({
+        from: expect.objectContaining({ conversationId: "conv-1" }),
+        to: expect.objectContaining({ conversationId: "fork-1" }),
+      }),
+    ]);
+    expect(
+      queryClient.getQueryData(
+        MEMORY_QUERY_KEYS.michoSession(MEMORY_INSTANCE_ID),
+      ),
+    ).toMatchObject({ conversationId: "fork-1" });
+    expect(navigateMock).toHaveBeenCalledWith("/conversations/fork-1");
+  });
+
+  it("keeps a completed branch accessible when migration fails, without replacing the original binding", async () => {
+    const f = installMichoBranchFixture();
+    f.fail();
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(() => useForkConversation("conv-1"), {
+      wrapper: Wrapper,
+    });
+    await result.current.mutateAsync({ eventId: "evt-2" });
+    expect(f.getBinding().conversationId).toBe("conv-1");
+    expect(displayErrorToast).toHaveBeenCalledWith(
+      i18n.t(I18nKey.MICHO$BRANCH_MIGRATION_FAILED),
+    );
+    expect(navigateMock).toHaveBeenCalledWith("/conversations/fork-1");
+    expect(
+      AgentServerConversationService.forkConversation,
+    ).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not move the Micho binding if the reader left the source before the fork completed", async () => {
+    const f = installMichoBranchFixture();
+    navigationState.currentPath = "/conversations/elsewhere";
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(() => useForkConversation("conv-1"), {
+      wrapper: Wrapper,
+    });
+    await result.current.mutateAsync({ eventId: "evt-2" });
+    expect(f.migrations).toHaveLength(0);
+    expect(f.getBinding().conversationId).toBe("conv-1");
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("does not migrate or navigate under a different backend and pins the completed fork link to its owner", async () => {
+    const backends = getRegisteredBackends(),
+      selection = getActiveSelection();
+    const ownerId = getActiveBackend().backend.id;
+    const f = installMichoBranchFixture();
+    try {
+      setRegisteredBackends([
+        ...backends,
+        {
+          id: "other-local",
+          name: "Other",
+          kind: "local",
+          host: "https://other.invalid",
+          apiKey: "synthetic",
+        },
+      ]);
+      vi.mocked(
+        AgentServerConversationService.forkConversation,
+      ).mockImplementation(async () => {
+        setActiveSelection({ backendId: "other-local", orgId: null });
+        return { id: "fork-1" } as never;
+      });
+      const { Wrapper } = createWrapper();
+      const { result } = renderHook(() => useForkConversation("conv-1"), {
+        wrapper: Wrapper,
+      });
+      await result.current.mutateAsync({ eventId: "evt-2" });
+      expect(f.migrations).toHaveLength(0);
+      expect(navigateMock).not.toHaveBeenCalled();
+      expect(displaySuccessToastWithLink).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        `/conversations/fork-1?backend=${encodeURIComponent(ownerId)}`,
+        expect.any(Function),
+      );
+    } finally {
+      setRegisteredBackends(backends);
+      setActiveSelection(selection);
+    }
+  });
+
+  it("does not send a fork to a backend switched during the edit-parent lookup", async () => {
+    const backends = getRegisteredBackends(),
+      selection = getActiveSelection();
+    try {
+      setRegisteredBackends([
+        ...backends,
+        {
+          id: "other-local",
+          name: "Other",
+          kind: "local",
+          host: "https://other.invalid",
+          apiKey: "synthetic",
+        },
+      ]);
+      vi.mocked(
+        AgentServerConversationService.getEventParentId,
+      ).mockImplementation(async () => {
+        setActiveSelection({ backendId: "other-local", orgId: null });
+        return "evt-parent";
+      });
+      const { Wrapper } = createWrapper();
+      const { result } = renderHook(() => useForkConversation("conv-1"), {
+        wrapper: Wrapper,
+      });
+      await expect(
+        result.current.mutateAsync({ eventId: "evt-2", editText: "draft" }),
+      ).rejects.toThrow();
+      expect(
+        AgentServerConversationService.forkConversation,
+      ).not.toHaveBeenCalled();
+      expect(navigateMock).not.toHaveBeenCalled();
+    } finally {
+      setRegisteredBackends(backends);
+      setActiveSelection(selection);
+    }
   });
 
   it("navigates to the fork and seeds its composer draft when the message is excluded", async () => {

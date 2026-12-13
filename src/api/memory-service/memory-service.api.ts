@@ -60,10 +60,27 @@ export class MemoryServiceAuthError extends Error {
   }
 }
 
+// One client owns protocol verification for the current session credential.
+// Requests still authenticate individually; rotation/logout replaces the owner.
+let currentMemoryClient:
+  { token: string; client: MemoryAdminClient } | undefined;
+
 export function getMemoryServiceClient(): MemoryAdminClient {
   const token = sessionStorage.getItem(MEMORY_ADMIN_TOKEN_KEY);
-  if (!token) throw new MemoryServiceAuthError();
-  return createMemoryAdminClient({ baseUrl: MEMORY_SERVICE_ENDPOINT, token });
+  if (!token) {
+    currentMemoryClient = undefined;
+    throw new MemoryServiceAuthError();
+  }
+  if (currentMemoryClient?.token !== token) {
+    currentMemoryClient = {
+      token,
+      client: createMemoryAdminClient({
+        baseUrl: MEMORY_SERVICE_ENDPOINT,
+        token,
+      }),
+    };
+  }
+  return currentMemoryClient.client;
 }
 
 export async function pairMemoryAdminSession(
@@ -78,5 +95,6 @@ export async function pairMemoryAdminSession(
 }
 
 export function clearMemoryAdminSession(): void {
+  currentMemoryClient = undefined;
   sessionStorage.removeItem(MEMORY_ADMIN_TOKEN_KEY);
 }

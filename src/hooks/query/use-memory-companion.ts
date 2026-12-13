@@ -5,7 +5,11 @@ import {
   MEMORY_INSTANCE_ID,
 } from "#/api/memory-service/memory-service.api";
 import { MEMORY_QUERY_KEYS } from "./query-keys";
-import type { CareIntent, EmotionObservation } from "@openhands/agent-memory";
+import {
+  MemoryError,
+  type CareIntent,
+  type EmotionObservation,
+} from "@openhands/agent-memory";
 
 function memoryEnabled() {
   return (
@@ -20,6 +24,13 @@ export function useMemoryCompanionSettings() {
     queryFn: () => getMemoryServiceClient().getCompanionSettings(),
     enabled: memoryEnabled(),
     retry: false,
+    // Hide projections while consent cannot be read, then recover boundedly.
+    // An initial/refocus 429 must not leave proactive cards hidden forever.
+    refetchInterval: (query) =>
+      query.state.error instanceof MemoryError &&
+      query.state.error.code === "UNAVAILABLE"
+        ? 5_000
+        : false,
     meta: { disableToast: true },
   });
 }

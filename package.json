@@ -98,6 +98,8 @@
     "test:e2e": "playwright test --pass-with-no-tests",
     "test:e2e:live": "node --env-file-if-exists=.env tests/e2e/live/scripts/run-live-e2e.mjs",
     "test:e2e:micho": "playwright test --config=playwright.micho.config.ts",
+    "test:e2e:micho:persona": "playwright test --config=playwright.micho-persona.config.ts",
+    "test:e2e:micho:cooldown": "playwright test --config=playwright.micho-cooldown.config.ts",
     "test:e2e:micho:condensation": "playwright test --config=playwright.micho-condensation.config.ts",
     "test:e2e:mock-llm": "playwright test --config=playwright.mock-llm.config.ts",
     "test:e2e:mock-llm:docker": "playwright test --config=playwright.mock-llm-docker.config.ts",

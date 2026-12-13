@@ -1,87 +1,45 @@
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
-import {
-  useMemoryCareIntents,
-  useMemoryCompanionSettings,
-  useMemoryEmotionObservations,
-} from "#/hooks/query/use-memory-companion";
+import { useMemoryCompanionSettings } from "#/hooks/query/use-memory-companion";
 import { useUpdateMemoryCompanionSettings } from "#/hooks/mutation/use-memory-companion-settings";
-import { useMemoryCareFeedback } from "#/hooks/mutation/use-memory-care-feedback";
 import { useMichoProfile } from "#/hooks/query/use-micho-profile";
 import { useEnsureMichoProfile } from "#/hooks/mutation/use-ensure-micho-profile";
 import { MICHO_AVATAR_PATH } from "#/constants/micho";
 import { MichoRulesForm } from "./micho-rules-form";
 import { MichoPersonaSettings } from "./micho-persona-settings";
+import { MichoPersonalityPanel } from "./micho-personality-panel";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useOpenMicho } from "#/hooks/mutation/use-open-micho";
 import { useNavigation } from "#/context/navigation-context";
 
-function Toggle({
-  checked,
-  disabled,
-  id,
-  label,
-  description,
-  onChange,
-}: {
-  checked: boolean;
-  disabled: boolean;
-  id: string;
-  label: string;
-  description: string;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex items-start gap-3 rounded-lg border border-border-input p-3">
-      <input
-        id={id}
-        aria-labelledby={`${id}-label`}
-        type="checkbox"
-        className="mt-1 size-4 accent-accent"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <span className="flex flex-col gap-1">
-        <label
-          id={`${id}-label`}
-          htmlFor={id}
-          className="cursor-pointer text-sm font-medium text-foreground"
-        >
-          {label}
-        </label>
-        <span className="text-xs text-acp-settings-muted">{description}</span>
-      </span>
-    </div>
-  );
-}
+const TOGGLES = [
+  {
+    field: "analysisEnabled",
+    label: I18nKey.MEMORY$MICHO_ANALYSIS,
+    description: I18nKey.MICHO$DYNAMIC_ANALYSIS_DESCRIPTION,
+  },
+  {
+    field: "proactiveContactEnabled",
+    label: I18nKey.MEMORY$MICHO_PROACTIVE,
+    description: I18nKey.MICHO$DYNAMIC_CARE_DESCRIPTION,
+  },
+  {
+    field: "inlineCompanionEnabled",
+    label: I18nKey.MICHO$INLINE_COMPANION,
+    description: I18nKey.MICHO$INLINE_COMPANION_DESCRIPTION,
+  },
+] as const;
 
 export function MichoCompanionPanel() {
   const { t } = useTranslation("openhands");
   const settings = useMemoryCompanionSettings();
-  const observations = useMemoryEmotionObservations();
-  const intents = useMemoryCareIntents();
   const update = useUpdateMemoryCompanionSettings();
-  const feedback = useMemoryCareFeedback();
   const { backend } = useActiveBackend();
   const profile = useMichoProfile({ enabled: backend.kind === "local" });
   const ensureProfile = useEnsureMichoProfile();
   const open = useOpenMicho();
   const { navigate } = useNavigation();
   const value = settings.data;
-
-  const change = (
-    field:
-      | "analysisEnabled"
-      | "proactiveContactEnabled"
-      | "modelAnalysisEnabled"
-      | "inlineCompanionEnabled",
-    checked: boolean,
-  ) => {
-    if (!value) return;
-    update.mutate({ ...value, [field]: checked });
-  };
-
   return (
     <section
       aria-labelledby="micho-companion-title"
@@ -98,67 +56,47 @@ export function MichoCompanionPanel() {
             {t(I18nKey.MEMORY$MICHO_TITLE)}
           </h2>
           <p className="mt-1 text-sm text-acp-settings-muted">
-            {t(I18nKey.MEMORY$MICHO_DESCRIPTION)}
+            {t(I18nKey.MICHO$PERSONALITY_DESCRIPTION)}
           </p>
         </div>
       </div>
-      {settings.isError ? (
+      {settings.isError || (!settings.isLoading && !value) ? (
         <p role="status" className="mt-4 text-sm text-status-error">
           {t(I18nKey.MEMORY$UNAVAILABLE)}
         </p>
       ) : value ? (
         <div className="mt-4 grid gap-3 md:grid-cols-2">
-          <Toggle
-            id="micho-analysis-toggle"
-            checked={value.analysisEnabled}
-            disabled={update.isPending}
-            label={t(I18nKey.MEMORY$MICHO_ANALYSIS)}
-            description={t(I18nKey.MEMORY$MICHO_ANALYSIS_DESCRIPTION)}
-            onChange={(checked) => change("analysisEnabled", checked)}
-          />
-          <Toggle
-            id="micho-proactive-toggle"
-            checked={value.proactiveContactEnabled}
-            disabled={update.isPending || !value.analysisEnabled}
-            label={t(I18nKey.MEMORY$MICHO_PROACTIVE)}
-            description={t(I18nKey.MEMORY$MICHO_PROACTIVE_DESCRIPTION)}
-            onChange={(checked) => change("proactiveContactEnabled", checked)}
-          />
-          <Toggle
-            id="micho-model-toggle"
-            checked={value.modelAnalysisEnabled ?? false}
-            disabled={
-              update.isPending ||
-              !value.analysisEnabled ||
-              backend.kind !== "local"
-            }
-            label={t(I18nKey.MICHO$MODEL_ANALYSIS)}
-            description={t(I18nKey.MICHO$MODEL_ANALYSIS_DESCRIPTION)}
-            onChange={(checked) => change("modelAnalysisEnabled", checked)}
-          />
-          <Toggle
-            id="micho-inline-toggle"
-            checked={value.inlineCompanionEnabled ?? false}
-            disabled={
-              update.isPending ||
-              !value.analysisEnabled ||
-              !value.modelAnalysisEnabled ||
-              !value.proactiveContactEnabled ||
-              backend.kind !== "local"
-            }
-            label={t(I18nKey.MICHO$INLINE_COMPANION)}
-            description={t(I18nKey.MICHO$INLINE_COMPANION_DESCRIPTION)}
-            onChange={(checked) => change("inlineCompanionEnabled", checked)}
-          />
+          {TOGGLES.map(({ field, label, description }) => (
+            <label
+              key={field}
+              className="flex items-start gap-3 rounded-lg border border-border-input p-3"
+            >
+              <input
+                type="checkbox"
+                className="mt-1 size-4 accent-accent"
+                aria-label={t(label)}
+                checked={value[field] ?? false}
+                disabled={
+                  update.isPending ||
+                  backend.kind !== "local" ||
+                  (field !== "analysisEnabled" && !value.analysisEnabled)
+                }
+                onChange={(event) =>
+                  update.mutate({ ...value, [field]: event.target.checked })
+                }
+              />
+              <span className="flex flex-col gap-1">
+                <span className="text-sm font-medium">{t(label)}</span>
+                <span className="text-xs text-acp-settings-muted">
+                  {t(description)}
+                </span>
+              </span>
+            </label>
+          ))}
         </div>
       ) : null}
-      {!settings.isLoading && !settings.isError && !value && (
-        <p role="status" className="mt-4 text-sm text-status-error">
-          {t(I18nKey.MEMORY$UNAVAILABLE)}
-        </p>
-      )}
       <p className="mt-4 text-xs text-acp-settings-muted">
-        {t(I18nKey.MEMORY$MICHO_PRIVACY)}
+        {t(I18nKey.MICHO$PERSONALITY_PRIVACY)}
       </p>
       {(profile.data?.id || backend.kind !== "local") && (
         <MichoPersonaSettings
@@ -166,11 +104,17 @@ export function MichoCompanionPanel() {
           profileId={profile.data?.id ?? undefined}
         />
       )}
-      {value && (
+      {value && backend.kind === "local" && (
         <MichoRulesForm
           settings={value}
           isSaving={update.isPending}
           onSave={update.mutateAsync}
+        />
+      )}
+      {value && backend.kind === "local" && (
+        <MichoPersonalityPanel
+          timeZone={value.timeZone ?? "UTC"}
+          careEnabled={value.analysisEnabled && value.proactiveContactEnabled}
         />
       )}
       {update.isError && (
@@ -178,9 +122,6 @@ export function MichoCompanionPanel() {
           {t(I18nKey.ERROR$GENERIC)}
         </p>
       )}
-      <p className="mt-4 text-xs leading-5 text-acp-settings-muted">
-        {t(I18nKey.MICHO$PLANNED_CAPABILITIES)}
-      </p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -193,10 +134,9 @@ export function MichoCompanionPanel() {
           }
           onClick={async () => {
             try {
-              const id = await open.mutateAsync();
-              navigate(`/conversations/${id}`);
+              navigate(`/conversations/${await open.mutateAsync()}`);
             } catch {
-              /* Keep settings open with a retryable error; never replace a missing history silently. */
+              /* Show retryable error, never replace history. */
             }
           }}
         >
@@ -216,66 +156,12 @@ export function MichoCompanionPanel() {
             {t(I18nKey.MEMORY$MICHO_PROFILE_SETUP)}
           </button>
         )}
-        <span className="text-xs text-acp-settings-muted">
-          {t(I18nKey.MEMORY$MICHO_PROFILE_SETUP_DESCRIPTION)}
-        </span>
       </div>
       {open.isError && (
         <p role="alert" className="mt-3 text-sm text-status-error">
           {t(I18nKey.ERROR$GENERIC)}
         </p>
       )}
-      <div className="mt-3 flex flex-wrap gap-4 text-xs text-acp-settings-muted">
-        <span>
-          {t(I18nKey.MEMORY$MICHO_OBSERVATIONS)}:{" "}
-          {observations.data?.length ?? 0}
-        </span>
-        <span>
-          {t(I18nKey.MEMORY$MICHO_PENDING)}: {intents.data?.length ?? 0}
-        </span>
-      </div>
-      {intents.data?.length ? (
-        <div className="mt-3 space-y-2">
-          {intents.data.slice(0, 3).map((intent) => (
-            <div
-              key={intent.id}
-              className="flex flex-wrap items-center gap-2 rounded-md border border-border-input p-2"
-            >
-              <span className="mr-auto text-xs text-acp-settings-muted">
-                {t(I18nKey.MEMORY$MICHO_PENDING)}
-              </span>
-              <button
-                type="button"
-                className="rounded border border-border-input px-2 py-1 text-xs hover:bg-tertiary"
-                disabled={feedback.isPending}
-                onClick={() =>
-                  feedback.mutate({
-                    intentId: intent.id,
-                    feedback: "not_now",
-                    expectedStatus: intent.status,
-                  })
-                }
-              >
-                {t(I18nKey.MEMORY$MICHO_FEEDBACK_NOT_NOW)}
-              </button>
-              <button
-                type="button"
-                className="rounded border border-border-input px-2 py-1 text-xs hover:bg-tertiary"
-                disabled={feedback.isPending}
-                onClick={() =>
-                  feedback.mutate({
-                    intentId: intent.id,
-                    feedback: "incorrect",
-                    expectedStatus: intent.status,
-                  })
-                }
-              >
-                {t(I18nKey.MEMORY$MICHO_FEEDBACK_INCORRECT)}
-              </button>
-            </div>
-          ))}
-        </div>
-      ) : null}
     </section>
   );
 }

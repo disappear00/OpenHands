@@ -1,6 +1,84 @@
 import { inQuietHours, normalizeCompanionSettings } from "./companion.mjs";
 import { createMichoCarePrompt } from "./care-prompt.mjs";
 import { localDay } from "./temporal-context.mjs";
+import { MemoryError } from "../client.mjs";
+import { authorizeConversation } from "../search.mjs";
+
+/** Card publication and the persisted 50% direct-message outbox are separate. */
+export function createMichoDirectDispatcher({
+  store,
+  client,
+  server,
+  now = () => Date.now(),
+  signal,
+  accessProvider,
+}) {
+  async function processOne() {
+    if (signal?.aborted) return { status: "disabled" };
+    const job = store.claimMichoDirectMessage({ now: now() });
+    if (!job) return { status: "idle" };
+    try {
+      const info = await server.getServerInfo();
+      if (!info.capabilities?.includes("conversation_assistant_messages_v1"))
+        throw new MemoryError("UNSUPPORTED_SOURCE");
+      const target = await client.getConversation(
+        job.destination.conversationId,
+      );
+      if (
+        target.id !== job.destination.conversationId ||
+        target.launched_agent_profile?.agent_profile_id !==
+          job.destination.profileId
+      )
+        throw new MemoryError("CONFLICT");
+      if (signal?.aborted || !store.checkMichoDirectMessage(job)) {
+        store.finishMichoDirectMessage({
+          ...job,
+          status: "cancelled",
+          now: now(),
+        });
+        return { status: "cancelled" };
+      }
+      // Recheck the managed reader grant immediately before delivery.
+      if (accessProvider)
+        for (const ref of [job.userRef, job.answerRef].filter(Boolean))
+          authorizeConversation(
+            store,
+            accessProvider(),
+            ref.sourceId,
+            ref.sessionId,
+          );
+      await client.sendEvent(
+        job.destination.conversationId,
+        {
+          kind: "AssistantMessage",
+          event_id: job.eventId,
+          text: job.text,
+          run: false,
+        },
+        { run: false },
+      );
+      store.finishMichoDirectMessage({
+        ...job,
+        status: "dispatched",
+        now: now(),
+      });
+      return { status: "dispatched", id: job.id };
+    } catch (error) {
+      const code = error instanceof MemoryError ? error.code : "UNAVAILABLE";
+      const status = ["FORBIDDEN", "UNAUTHORIZED"].includes(code)
+        ? "cancelled"
+        : "failed";
+      store.finishMichoDirectMessage({
+        ...job,
+        status,
+        now: now(),
+        code,
+      });
+      return { status, id: job.id };
+    }
+  }
+  return Object.freeze({ processOne });
+}
 
 /** Sends only queued, authorized care intents to the explicitly bound Micho conversation. */
 export function createCareDispatcher({

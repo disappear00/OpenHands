@@ -1,0 +1,34 @@
+{
+  "verification": "copied-state genuine Azure assessment on isolated Agent Server",
+  "formalDataMutations": 0,
+  "formalServiceRestarts": 0,
+  "preservedInputs": [
+    "latest completed direct exchange",
+    "saved persona",
+    "relationship state",
+    "Memory MCP"
+  ],
+  "beforeRepair": {
+    "internalCondenserEnabled": true,
+    "internalCondenserTokenCap": 6000,
+    "genuineResponses": 8,
+    "providerHttpStatus": 200,
+    "executionStatus": "error",
+    "timelineEventGenerated": false
+  },
+  "productionCodeAfterRepair": {
+    "internalCondenserEnabled": false,
+    "genuineResponses": 1,
+    "responseId": "resp_058e1889209cf1a3016b1e59d16c9087d19c9eb9f750b28bd8",
+    "providerHttpStatus": 200,
+    "inputTokens": 9170,
+    "executionStatus": "finished",
+    "timelineEventKind": "relationship",
+    "executionEventKinds": {
+      "SystemPromptEvent": 1,
+      "MessageEvent": 2,
+      "ConversationStateUpdateEvent": 4
+    }
+  },
+  "notAFullStackUiAcceptance": true
+}

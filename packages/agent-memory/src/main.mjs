@@ -18,18 +18,16 @@ import {
 } from "./connectors/agent-server.mjs";
 import { startCollectors } from "./connectors/scheduler.mjs";
 import { createEmotionWorker } from "./emotional/companion.mjs";
-import { createCareDispatcher } from "./emotional/dispatcher.mjs";
 import { validEventTimeZone } from "./connectors/event-time.mjs";
 import {
   ConversationClient,
   AgentProfilesClient,
   ProfilesClient,
+  ServerClient,
 } from "@openhands/typescript-client/clients";
 import { createMichoModelAnalyzer } from "./emotional/model-analyzer.mjs";
-import {
-  createInlineCompanionWorker,
-  getMichoContext,
-} from "./emotional/inline-companion.mjs";
+import { createMichoPersonalityWorker } from "./emotional/personality-worker.mjs";
+import { createMichoDirectDispatcher } from "./emotional/dispatcher.mjs";
 import { authorizeConversation } from "./search.mjs";
 
 function options(argv) {
@@ -162,16 +160,45 @@ export async function main(argv = process.argv.slice(2)) {
       return;
     }
     let collector;
-    let emotionWorker = createEmotionWorker({ store });
-    let careDispatcher;
+    let emotionWorker = createEmotionWorker({
+      store,
+      processTurn: async () => ({
+        status: "ignored",
+        reason: "model_unavailable",
+      }),
+    });
+    let personality;
+    let directDispatcher;
     const scheduleEmotionWork = () => {
       if (emotionStopped) return;
       emotionTimer = setTimeout(async () => {
         try {
           emotionRun = (async () => {
-            await emotionWorker.processOne();
-            if (!store.getCompanionSettings()?.inlineCompanionEnabled)
-              await careDispatcher?.processOne();
+            // Independent durable jobs must survive one another's failures.
+            // Keep serial execution and shutdown draining, but never let a
+            // failed assessment starve a pending action or published outbox.
+            for (const [stage, work] of [
+              ["message_change", () => emotionWorker.processOne()],
+              ["pending_action", () => personality?.processDue()],
+              ["direct_delivery", () => directDispatcher?.processOne()],
+            ]) {
+              if (emotionStopped) break;
+              try {
+                await work();
+              } catch (error) {
+                console.error(
+                  JSON.stringify({
+                    type: "micho-model-error",
+                    stage,
+                    code:
+                      error instanceof MemoryError ? error.code : "UNAVAILABLE",
+                    status: Number.isInteger(error?.status)
+                      ? error.status
+                      : null,
+                  }),
+                );
+              }
+            }
           })();
           await emotionRun;
         } catch {
@@ -206,8 +233,7 @@ export async function main(argv = process.argv.slice(2)) {
           ),
         authorizeInput: (input) => {
           const settings = store.getCompanionSettings();
-          if (!settings?.analysisEnabled || !settings?.modelAnalysisEnabled)
-            throw new MemoryError("FORBIDDEN");
+          if (!settings?.analysisEnabled) throw new MemoryError("FORBIDDEN");
           const user = input.user ?? input.message;
           authorizeConversation(
             store,
@@ -234,31 +260,39 @@ export async function main(argv = process.argv.slice(2)) {
         }),
         signal: emotionAbort.signal,
       });
-      const inline = createInlineCompanionWorker({
+      personality = createMichoPersonalityWorker({
         store,
         analyze: model.analyze,
         accessProvider,
+        onFailure: (failure) =>
+          console.error(
+            JSON.stringify({ type: "micho-model-error", ...failure }),
+          ),
+      });
+      directDispatcher = createMichoDirectDispatcher({
+        store,
+        accessProvider,
+        client: new ConversationClient({
+          host: config.agentServerUrl,
+          apiKey: config.agentServerKey,
+          timeout: 30000,
+        }),
+        server: new ServerClient({
+          host: config.agentServerUrl,
+          apiKey: config.agentServerKey,
+          timeout: 10000,
+        }),
+        signal: emotionAbort.signal,
       });
       emotionWorker = createEmotionWorker({
         store,
         leaseMs: 180000,
-        processTurn: inline.processTurn,
-        analyzer: async (input) => {
-          if (!store.getCompanionSettings()?.modelAnalysisEnabled)
-            return model.analyzeWithFallback(input);
-          const context = getMichoContext(
-            store,
-            { sourceId: input.ref.sourceId, sessionId: input.ref.sessionId },
-            accessProvider(),
-          );
-          return model.analyzeWithFallback({ ...input, context });
-        },
+        processTurn: personality.processTurn,
       });
       const agentClient = createAgentServerClient({
         host: config.agentServerUrl,
         apiKey: config.agentServerKey,
       });
-      careDispatcher = createCareDispatcher({ store, client: agentClient });
       collector = startCollectors({
         sources: [source],
         store,
@@ -276,6 +310,7 @@ export async function main(argv = process.argv.slice(2)) {
       host: "127.0.0.1",
       port: config.port,
       allowedOrigins: config.allowedOrigins,
+      collectorStatuses: () => collector?.statuses() ?? [],
     });
     const ready = {
       type: "ready",

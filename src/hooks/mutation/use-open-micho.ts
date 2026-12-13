@@ -17,6 +17,10 @@ import {
   findMichoProfile,
 } from "#/utils/micho-profile";
 import { mergeAgentProfileSaveInput } from "#/components/features/settings/agent-profiles/merge-agent-profile-save-input";
+import {
+  buildMichoPersona,
+  MICHO_INTERNAL_SUFFIX,
+} from "@openhands/agent-memory";
 
 /** The Memory binding, not browser state, owns the persistent direct-chat destination. */
 export function useOpenMicho() {
@@ -59,6 +63,8 @@ export function useOpenMicho() {
         current.name,
         mergeAgentProfileSaveInput(profile, {
           agent_kind: "openhands",
+          persona: buildMichoPersona(profile.persona ?? ""),
+          system_message_suffix: MICHO_INTERNAL_SUFFIX,
           condenser: MICHO_CONDENSER_SETTINGS,
           mcp_server_refs:
             profile.mcp_server_refs === null

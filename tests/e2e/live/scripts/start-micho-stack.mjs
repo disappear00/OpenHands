@@ -43,6 +43,11 @@ for (const name of [
   "OH_AUTOMATION_GIT_REF",
 ])
   delete process.env[name];
+// Only this explicit test override may select a development SDK. Normal runs
+// still test the pinned release and never inherit the operator's local checkout.
+if (process.env.MICHO_LIVE_AGENT_SERVER_PATH)
+  process.env.OH_AGENT_SERVER_LOCAL_PATH =
+    process.env.MICHO_LIVE_AGENT_SERVER_PATH;
 process.argv = [process.execPath, process.argv[1], "--port", String(port)];
 await main({
   staticMode: true,
@@ -60,6 +65,7 @@ await main({
             code: data.code,
             status: data.status,
             fields: data.fields,
+            types: data.types,
           });
           appendFileSync(
             join(root, "micho-model-errors.jsonl"),

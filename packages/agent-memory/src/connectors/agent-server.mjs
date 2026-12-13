@@ -51,6 +51,9 @@ const visibleMessage = (event) =>
           content: [{ type: "text", text: event.action.message }],
         }
       : null;
+const externalAssistant = (event) =>
+  typeof event.sender === "string" &&
+  event.sender.startsWith("external-assistant:");
 
 /** Collector-owned clients always have the approved two-second drain bound. */
 export function createAgentServerClient({ host, apiKey }) {
@@ -351,7 +354,11 @@ export async function syncAgentServer({
           info.execution_status,
         )
           ? events
-              .filter((event) => visibleMessage(event)?.role === "assistant")
+              .filter(
+                (event) =>
+                  visibleMessage(event)?.role === "assistant" &&
+                  !externalAssistant(event),
+              )
               .at(-1)?.id
           : undefined;
         function project(event, revision = event.id, editedText) {
@@ -396,8 +403,9 @@ export async function syncAgentServer({
             ingestionMode: mode,
             completion: "complete",
             turnComplete:
-              event.action?.kind === "FinishAction" ||
-              event.id === finalMessageId,
+              !externalAssistant(event) &&
+              (event.action?.kind === "FinishAction" ||
+                event.id === finalMessageId),
           });
         }
         for (const event of events) {

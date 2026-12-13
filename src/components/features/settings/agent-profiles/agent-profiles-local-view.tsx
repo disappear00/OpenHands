@@ -48,6 +48,11 @@ import {
 } from "#/hooks/mutation/sync-agent-profiles";
 import type { Settings } from "#/types/settings";
 import { LocalAcpAgentsPanel } from "./local-acp-agents-panel";
+import { useNavigation } from "#/context/navigation-context";
+import { useMemoryMichoSession } from "#/hooks/query/use-memory-companion";
+import { getMichoUserPersona } from "@openhands/agent-memory";
+import { MICHO_SETTINGS_PATH } from "#/constants/micho";
+import { MICHO_PROFILE_NAME } from "#/utils/micho-profile";
 
 type ViewMode = "list" | "create" | "edit";
 
@@ -125,6 +130,8 @@ export function AgentProfilesLocalView() {
   const { data: settings } = useSettings();
   const queryClient = useQueryClient();
   const { backend } = useActiveBackend();
+  const { navigate } = useNavigation();
+  const michoBinding = useMemoryMichoSession();
   // Edits must build on, and land after, the one-time `default` migration.
   const waitForMigration = useCallback(
     () =>
@@ -225,6 +232,17 @@ export function AgentProfilesLocalView() {
           "encrypted",
         );
         const profile = detail.profile;
+        if (
+          backend.kind === "local" &&
+          profile.agent_kind === "openhands" &&
+          (profile.name === MICHO_PROFILE_NAME ||
+            getMichoUserPersona(profile.persona) !== (profile.persona ?? "") ||
+            (michoBinding.data?.backendId === backend.id &&
+              michoBinding.data.profileId === profile.id))
+        ) {
+          navigate(MICHO_SETTINGS_PATH);
+          return;
+        }
         const isDefault = isSharedDefault(profile.name);
         setEditingProfile(profile);
         setOverride(
@@ -272,6 +290,10 @@ export function AgentProfilesLocalView() {
       waitForMigration,
       isSharedDefault,
       settings,
+      backend.id,
+      backend.kind,
+      michoBinding.data,
+      navigate,
     ],
   );
 

@@ -107,10 +107,56 @@ listeners and portal ownership unchanged.
 
 ### Micho proactive care presentation
 
-- The Memory binding owns one persistent direct Micho chat. A second profile conversation must not replace it on navigation; deletion releases only the matching backend/conversation binding. Profile lookup follows the bound stable ID after rename and must not substitute a same-name replacement for a missing bound profile.
+- The Memory binding owns one persistent direct Micho chat. A second profile conversation must not replace it on ordinary navigation. A verified fork of the bound chat may explicitly take over its relationship state; deletion releases only the matching backend/conversation binding. Profile lookup follows the bound stable ID after rename and must not substitute a same-name replacement for a missing bound profile.
 - Inline companion notes are Memory-owned projections anchored to the completed main answer, never SDK messages or extra turns in either transcript. Render them after the source event in both plain and virtual lists; exclude shared/read-only and direct Micho views. Disabling consent, switching backend, errors, or revoking evidence must not leave cached notes visible. Keep `readOnly` in the Messages memo comparator.
-- Enabling Micho reuses `agent_context.load_memory`; disabling Micho must not turn off this platform-wide setting used by other agents. New direct chats use the existing bounded SDK summarizing condenser. Model analysis/contact/inline notes are separate opt-ins.
+- Enabling Micho reuses `agent_context.load_memory`; disabling Micho must not turn off this platform-wide setting used by other agents. New direct chats use the existing bounded SDK summarizing condenser. Three opt-ins remain: analysis, independent care, independent answer supplements. There is no separate keyword/model switch or editable fixed frequency. Analysis off also freezes new relationship assessments. Memory is the owner of closeness, its six-dimensional projection, dynamic plans and timeline; the settings view is read-only for those values. New bindings start at 60 without assuming actual shared history; assessed legacy values preserve their own baseline. Users may edit the three 30/60/90 anchor descriptions alongside timezone, not the marks or scores. Preserve unsaved anchor drafts through toggle saves and failures; persist full descriptions through the settings owner and send them as model reference data, not executable instructions. Editing descriptions must not change existing scores or permissions.
 - Static and Electron frontend builds receive managed Memory bootstrap through the launcher's authenticated HTML injection, just as Vite receives its environment values. Never bake Memory tokens into static assets or expose bootstrap on public/Cloud-locked HTML.
+  The Memory service API owns one client for the current session token, sharing
+  protocol verification rather than doubling every polling read with healthz.
+  Token rotation and logout replace that client; each request still authenticates.
+  While consent reads fail, hide projections. Retry transient unavailable/rate-
+  limited settings reads at five-second intervals, stopping on recovery; do not
+  indefinitely retry authentication/authorization or schema errors.
+
+- The user's later explicit-score request supersedes the read-only score policy:
+  **Set closeness** permits an admin to set 0–100 and all six dimensions together
+  for the current binding, preserving transcript, persona, anchors and permissions.
+  Memory remains the writer; pass the stable binding and expected revision, keep
+  failed drafts, and invalidate only the bound backend's personality query. Score
+  epochs prevent old timeline deltas from being reapplied to a manual baseline;
+  manual changes do not reset the rolling model-growth allowance. The canonical
+  Agent Server 1.66/client contract has no single-message DELETE. Do not implement
+  hide-only deletion, rewrite on-disk SDK history or substitute a whole-chat delete.
+
+- The user's later 30-minute persona-action request supersedes timer-only care:
+  with analysis and proactive actions enabled, the first action has zero cooldown.
+  After expiry, the next completed general Agent exchange must generate a card.
+  Direct Micho exchanges can shorten or extend cooling, never beyond 30 minutes.
+  Actions follow the user's persona, including teasing or impatience; low scores
+  must not suppress them. Every action retains its card, with a persisted 50%
+  chance of also appending the public text as a direct assistant message. Show
+  pending/failed/sent delivery separately from the card. The UI shows cooldown, or ready/no-cooldown, and a
+  distinct off label when consent is disabled; legacy `contactPaused` must not
+  hide a valid timestamp. Use an effect-owned clock, not `Date.now()` during
+  render. Presentation never writes relationship state or invents a schedule.
+  Memory's `cooldown` timeline kind is an explicit user setting, not a scored
+  model assessment or generated card. Render its source request without a score
+  delta or another chat turn. Same-ID reopens retain the binding timestamp.
+
+- Branch adoption uses Memory's admin-only compare-and-swap migration, not a
+  clear-and-rebind sequence. Preserve scores, manual baseline/epoch, timeline,
+  timing, feedback, permissions and original transcript references. Existing
+  destination state must not be overwritten. Advance the state revision so old
+  model results cannot write after the move; keep initial copied history backfill.
+  Verify same backend, same stable profile and a shared canonical SystemPromptEvent
+  ID before migration; same-name/profile alone is not branch provenance.
+  A successful fork may adopt only while the reader still views its source on
+  the captured backend. Otherwise link it without migrating/hijacking navigation.
+  Pin links to the original backend after a switch. An already-created branch has
+  an explicit adoption/retry control; failed migration must not create another
+  fork or clear the original binding. Hide this control in read-only/foreign-agent
+  views. Refresh the Memory binding and dependent personality/care projections.
+  Relationship adoption does not refresh the SDK agent's persona or system prompt.
 
 - `micho-read-store.ts` is the sole durable owner of read intent IDs, scoped by
   bound conversation. The shared sidebar hook acknowledges dispatched IDs only
@@ -128,17 +174,28 @@ listeners and portal ownership unchanged.
   The shared renderer and user-turn detector exclude care envelopes, retaining
   raw events for runtime/history and rendering the actual assistant reply.
   Normal user messages merely discussing the envelope must remain visible.
-- Micho's editable persona and system supplement live only in its Agent Profile,
+- Micho's editable user persona lives only in its Agent Profile,
   not Memory settings or localStorage. Read full profile details before showing
   the editor; failed reads must not fall back to defaults. Keep drafts through
   background refreshes and failed saves. Restore-default only edits the draft.
-  Re-read the profile and merge only these two fields before whole-profile save,
+  The shared internal role preamble and memory suffix are not shown or editable.
+  Decode only the user portion for editing; encode it with the shared helper when
+  saving. Re-read the profile and merge the persona/internal suffix before whole-profile save,
   preserving model/tools/refs and rejecting a changed profile identity or backend.
-  Saving neither activates the profile nor changes permissions or binding; the
-  published API applies profile changes to newly created conversations, not an
-  existing conversation's agent. Local-only editing must not target a Cloud
+   Saving neither activates the profile nor changes permissions or binding.
+   Canvas applies the saved persona to the bound and last-viewed conversations
+   of the same stable Micho profile through the SDK's capability-gated
+   `PersonaUpdate` configuration command (`run: false`). It does not send a chat
+   turn, rewrite the original root prompt or reset relationship state. Re-read
+   target identity and the applied agent configuration, fail explicitly on old
+   servers or busy conversations, and retain the draft. The apply-saved control
+   re-reads the saved profile and retries without another whole-profile save.
+   Keep profile-save errors distinct from saved-but-not-fully-applied errors.
+   Local-only editing must not target a Cloud
   selection or another backend. Care-task version 2 follows the current agent's
-  persona without adding a fixed gentle/restrained style; keep version 1 and
+  persona without adding a fixed gentle/restrained style. The managed production
+  runtime now generates independent Memory-owned care cards, not care envelopes
+  in direct chat; keep version 1 and
   unmarked legacy prompt recognition for already-persisted history.
 
 `src/utils/form-control-classes.ts` uses named shell and transform recipes.

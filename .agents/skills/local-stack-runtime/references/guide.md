@@ -18,6 +18,58 @@ GitHub automation includes `.github/workflows/ci.yml` for `npm ci`, `npm test`, 
 
 ## Runtime Services in Dev Stacks
 
+- Managed Micho work is model-only: the leased message-change consumer runs a serialized personality worker. Its timer retries only previously triggered pending actions and the direct-message outbox, never initiating fresh contact on expiry. Without a configured Agent Server/model it remains unavailable, never falling back to keyword contact. Internal task execution is isolated. Parent shutdown aborts and drains the same worker before closing Memory.
+  A short internal assessment already has bounded source/context input: disable
+  its condenser so primary evidence is not summarized away and fixed system/MCP
+  tokens cannot cause a repeated-condensation loop. Do not disable the bound
+  chat's long-history condenser. Run the message consumer, pending-action retry
+  and direct outbox serially with independent failure boundaries; an unrelated
+  grading error must not starve an already published action's delivery.
+
+- Micho's 30-minute persona-action policy has no initial cooldown. After expiry,
+  the next completed general Agent exchange requires a fresh, nonempty,
+  evidence-validated model action card, then another
+  future cooldown; a model `none` result retries instead of silently succeeding.
+  Direct Micho exchanges may shorten or extend cooling, bounded to 30 minutes.
+  Initial/replayed/disabled-era messages cannot bootstrap contact. Every action
+  retains its card; one persisted 50% draw can also append the same public text
+  through the capability-gated SDK AssistantMessage command with run=false. Do not
+  send care/user envelopes or start another direct model run. Recheck source
+  grants, consent, binding and stable target profile before dispatch. Failure
+  preserves the card and same UUID; consent revocation cancels unsent delivery.
+  Provider retries use 15 seconds, 30 seconds, then five minutes without
+  inventing contact. No keyword response fallback is allowed.
+  The analyzer selects its task from a fixed controller allow-list and puts that
+  control value in system context, not user data. Literal evidence candidates
+  are bounded contiguous excerpts of the real current user message; the model
+  still selects quotes and the worker validates the unchanged original text.
+  Prefer model-selected relative `cooldownMinutes`; Memory computes the deadline
+  from its own clock, supports sub-minute requests and enforces the 30-minute cap.
+  Keep emotion-confidence scoring separate from a valid grounded duration, and
+  preserve initial readiness/existing cooling for unconfirmed assessments.
+  Never fill in missing model evidence or expose private output in diagnostics;
+  log only failure field names/types.
+  The private model protocol may select `evidenceCandidateIds` from the current
+  quote table. Resolve only model-selected known IDs to their original text;
+  reject absent/empty/unknown selections instead of inventing evidence. The
+  worker still validates resolved quotes against the current authorized message.
+  Direct assessments while proactive contact is off must not seed cooling for
+  the later opt-in.
+  Explicit unquoted direct-chat cooldown commands are user settings, not model
+  assessments: record a distinct `cooldown` event before grading, revalidate its
+  source at the store writer, and never let a grading failure/retry overwrite or
+  renew it. Quotation, other agents and disabled contact do not activate it.
+  A same-ID binding reopen is idempotent and must not refresh binding.updatedAt
+  or invalidate in-flight work; actual hydration/adoption still changes ownership.
+
+- Managed Memory collectors must not permanently stop after an unsupported read:
+  a catalogued Agent Server conversation can briefly return 404 during startup.
+  Keep the committed cursor and retry after a bounded 30-second backoff. Wire
+  the collector's transient status into `/sources`; errors must not be hidden
+  behind lease-derived completeness. Recovery clears runtime errors, not capture
+  gaps or uncertainty. This retry changes neither source approval nor the rule
+  that initial/backfilled history cannot trigger proactive care.
+
 - Managed Memory uses the same frontend bootstrap values in Vite and static/Electron modes. Static children receive `OH_CANVAS_MEMORY_RUNTIME_CONFIG` only when the hosting key policy permits authenticated local HTML; the static server safely serializes it into `__AGENT_CANVAS_MEMORY_RUNTIME_CONFIG__` before frontend module evaluation. Public and Cloud-locked documents must not expose the Memory admin token. The injected document is `no-store`; normal assets contain no credential. Memory routes remain owned by the existing longest-prefix proxy and loopback service.
 
 - A locally launched Agent Server may publish offset-less event timestamps in
@@ -106,6 +158,14 @@ you are running inside of — NOT the automation backend.
 - Windows-specific command syntax (PowerShell) lives in `README.windows.md`. When changing install / Docker sandbox instructions in `README.md`, update `README.windows.md` in the same PR to keep them in sync.
 - `scripts/dev-safe.mjs` uses `uvx` for temporary agent-server installation — no permanent `uv tool install` needed. Environment variables (highest precedence first):
   - `OH_AGENT_SERVER_LOCAL_PATH` — absolute path to a local `software-agent-sdk` checkout. Runs the local checkout via `uvx` with `--with-editable` for `openhands-sdk`/`openhands-tools`/`openhands-workspace` and `--reinstall` for `openhands-agent-server`, so SDK edits are picked up on restart. Highest precedence.
+  - `OH_AGENT_SERVER_USE_LOCAL_VENV=1` — explicit opt-in with
+    `OH_AGENT_SERVER_LOCAL_PATH` to launch that checkout's `.venv` Python directly
+    (`.venv/Scripts/python.exe` on Windows, `.venv/bin/python` elsewhere). Prepare
+    it with the committed `uv.lock` using `uv sync --frozen` in the SDK checkout.
+    This avoids a new uvx resolution/download for the Agent Server only; automation
+    retains its normal pinned uvx launch. Missing environments fail with setup
+    guidance. Never enable this for released/git sources or silently substitute a
+    global Python. Preserve the ordinary state directories and encryption keys.
   - `OH_AGENT_SERVER_GIT_REF` — git commit SHA or branch name (takes precedence over version)
   - `OH_AGENT_SERVER_VERSION` — specific PyPI version (e.g., "1.66.0")
   - `UV_PYTHON` — Python version or range uvx may use for agent-server and automation. Defaults to `python.uvxRequest` in `config/defaults.json` (`>=3.12,<3.15`), so a machine with no supported Python downloads the newest 3.14 instead of the newest CPython, whose wheels the SDK's compiled dependencies lag behind (#18654).

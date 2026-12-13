@@ -376,7 +376,7 @@ function validSource(value) {
   return value;
 }
 
-function sourceView(store, config, now) {
+function sourceView(store, config, now, runtime) {
   const reports = store.getCaptureReports(config.id);
   const covered = new Set(
     reports
@@ -401,13 +401,21 @@ function sourceView(store, config, now) {
   const last = leases.length
     ? Math.max(...leases.map((lease) => lease.lastHeartbeatAt))
     : null;
+  const activeRuntime = config.enabled ? runtime : undefined;
+  if (
+    activeRuntime &&
+    ["unsupported", "unavailable", "syncing"].includes(activeRuntime.state)
+  )
+    state = activeRuntime.state;
   return {
     config,
     status: {
       sourceId: config.id,
       state,
-      lastSyncAt: last === null ? null : new Date(last).toISOString(),
-      lastErrorCode: null,
+      lastSyncAt:
+        activeRuntime?.lastSyncAt ??
+        (last === null ? null : new Date(last).toISOString()),
+      lastErrorCode: activeRuntime?.lastErrorCode ?? null,
       outstandingReportIds: outstanding.map((report) => report.id),
     },
   };
@@ -422,6 +430,7 @@ export async function startMemoryServer({
   allowedOrigins = [],
   now = Date.now,
   log = () => {},
+  collectorStatuses = () => [],
 }) {
   if (
     host !== "127.0.0.1" ||
@@ -431,6 +440,13 @@ export async function startMemoryServer({
   )
     throw new MemoryError("VALIDATION");
   const rates = new Map();
+  const viewSource = (config) =>
+    sourceView(
+      store,
+      config,
+      now(),
+      collectorStatuses().find((status) => status.sourceId === config.id),
+    );
   function rate(key, maximum) {
     const time = now();
     for (const [name, entry] of rates)
@@ -537,9 +553,7 @@ export async function startMemoryServer({
           res,
           200,
           settings.analysisEnabled &&
-            settings.modelAnalysisEnabled &&
             settings.inlineCompanionEnabled &&
-            settings.proactiveContactEnabled &&
             permitted
             ? store.listCompanionResponses({
                 sourceId: input.sourceId,
@@ -581,6 +595,62 @@ export async function startMemoryServer({
             ),
           );
       }
+      if (route === "/companion/personality" && req.method === "GET") {
+        requireAdmin(access);
+        const settings = normalizeCompanionSettings(
+          store.getCompanionSettings(),
+        );
+        const timeline = store
+          .listMichoTimeline({ limit: 30 })
+          .filter((event) => {
+            if (event.status === "retracted") return true;
+            try {
+              authorizeConversation(
+                store,
+                access,
+                event.userRef.sourceId,
+                event.userRef.sessionId,
+              );
+            } catch (error) {
+              if (error instanceof MemoryError) return false;
+              throw error;
+            }
+            return true;
+          })
+          .map((event) => ({
+            ...event,
+            response:
+              event.kind === "care" &&
+              (!settings.analysisEnabled || !settings.proactiveContactEnabled)
+                ? null
+                : event.response,
+          }));
+        return json(res, 200, {
+          binding: store.getMichoSession(),
+          state: store.getMichoPersonality(),
+          timeline,
+        });
+      }
+      if (
+        route === "/companion/personality/closeness" &&
+        req.method === "PUT"
+      ) {
+        requireAdmin(access);
+        return json(res, 200, store.setMichoCloseness(await body(req)));
+      }
+      if (
+        route === "/companion/personality/feedback" &&
+        req.method === "POST"
+      ) {
+        requireAdmin(access);
+        const input = await body(req);
+        if (!id(input?.id)) throw new MemoryError("VALIDATION");
+        return json(
+          res,
+          200,
+          store.provideMichoFeedback(input.id, input.feedback),
+        );
+      }
       if (route === "/companion/session") {
         requireAdmin(access);
         if (req.method === "GET")
@@ -592,6 +662,10 @@ export async function startMemoryServer({
           store.clearMichoSession(input?.conversationId, input?.backendId);
           return json(res, 204);
         }
+      }
+      if (route === "/companion/session/migrate" && req.method === "POST") {
+        requireAdmin(access);
+        return json(res, 200, store.migrateMichoSession(await body(req)));
       }
       if (route === "/companion/observations" && req.method === "GET") {
         requireAdmin(access);
@@ -659,20 +733,12 @@ export async function startMemoryServer({
       }
       requireAdmin(access);
       if (req.method === "GET" && route === "/sources")
-        return json(
-          res,
-          200,
-          store.listSources().map((config) => sourceView(store, config, now())),
-        );
+        return json(res, 200, store.listSources().map(viewSource));
       if (req.method === "POST" && route === "/sources")
         return json(
           res,
           200,
-          sourceView(
-            store,
-            store.setSource(validSource(await body(req))),
-            now(),
-          ),
+          viewSource(store.setSource(validSource(await body(req)))),
         );
       if (req.method === "PATCH" && route.startsWith("/sources/")) {
         const sourceId = decodeURIComponent(route.slice("/sources/".length));
@@ -683,11 +749,7 @@ export async function startMemoryServer({
         return json(
           res,
           200,
-          sourceView(
-            store,
-            store.setSource(validSource({ ...existing, ...changes })),
-            now(),
-          ),
+          viewSource(store.setSource(validSource({ ...existing, ...changes }))),
         );
       }
       if (req.method === "POST" && route === "/tokens") {

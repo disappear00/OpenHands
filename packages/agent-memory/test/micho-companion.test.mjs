@@ -295,7 +295,22 @@ test("isolated model execution uses the selected LLM, disables task tools and de
         requests.push(request);
         return { id: "execution" };
       },
-      getAgentFinalResponse: async () => ({ response: JSON.stringify(result) }),
+      getAgentFinalResponse: async () => ({
+        response: JSON.stringify({
+          ...result,
+          cooldownMinutes: 1,
+          evidence: [],
+          evidenceCandidateIds: [
+            JSON.parse(
+              requests
+                .at(-1)
+                .initial_message.content[0].text.split("\n")
+                .slice(1)
+                .join("\n"),
+            ).evidenceCandidates[0].id,
+          ],
+        }),
+      }),
       deleteConversation: async (id) => {
         deleted.push(id);
       },
@@ -306,9 +321,46 @@ test("isolated model execution uses the selected LLM, disables task tools and de
     answer: exchange().messages[1],
     context: { relationship: "explicit preferences only" },
   });
-  assert.equal(analysis.analyzerVersion, "codeact-emotion-v1");
+  assert.match(analysis.analyzerVersion, /^codeact-/);
+  assert.equal(analysis.cooldownMinutes, 1);
   assert.deepEqual(requests[0].agent_settings.tools, []);
+  assert.equal(
+    typeof requests[0].agent_settings.agent_context.system_message_suffix,
+    "string",
+  );
+  assert.equal(
+    Object.hasOwn(requests[0].agent_settings, "system_message_suffix"),
+    false,
+  );
   assert.equal(requests[0].agent_settings.llm.api_key, "synthetic-key");
+  // The grading task is already bounded. Summarizing its only exchange can
+  // discard the original evidence or loop on uncompressible system/MCP tokens.
+  assert.equal(requests[0].agent_settings.condenser.enabled, false);
+  const inputData = JSON.parse(
+    requests[0].initial_message.content[0].text.split("\n").slice(1).join("\n"),
+  );
+  assert.ok(inputData.evidenceCandidates.length);
+  assert.ok(
+    inputData.evidenceCandidates.every(
+      ({ id, text: quote }) =>
+        typeof id === "string" &&
+        id.length > 0 &&
+        typeof quote === "string" &&
+        quote.length > 0 &&
+        quote.length <= 200 &&
+        exchange().messages[0].text.includes(quote),
+    ),
+  );
+  assert.equal(analysis.evidence[0], inputData.evidenceCandidates[0].text);
+  for (const ids of [[], ["missing-id"]])
+    assert.throws(
+      () =>
+        parseEmotionModelResult(
+          JSON.stringify({ ...result, evidenceCandidateIds: ids }),
+          { evidenceCandidates: inputData.evidenceCandidates },
+        ),
+      { code: "VALIDATION" },
+    );
   assert.deepEqual(Object.keys(requests[0].agent_settings.mcp_config), [
     "agent-memory",
   ]);
@@ -321,8 +373,78 @@ test("isolated model execution uses the selected LLM, disables task tools and de
       parseEmotionModelResult(
         JSON.stringify({ ...result, confidence: "certain" }),
       ),
+    (error) =>
+      error.code === "VALIDATION" &&
+      error.validationErrors?.some(
+        (item) => item.loc.includes("confidence") && item.type === "enum",
+      ),
+  );
+  assert.throws(
+    () =>
+      parseEmotionModelResult(
+        JSON.stringify({ ...result, cooldownMinutes: "1" }),
+      ),
     { code: "VALIDATION" },
   );
+  await assert.rejects(
+    analyzer.analyze({ user: exchange().messages[0], task: "unknown-task" }),
+    { code: "VALIDATION" },
+  );
+  assert.equal(requests.length, 1);
+});
+
+test("a terminal internal execution failure is diagnosed and cleans up only its execution", async (t) => {
+  const { store } = await memoryFixture(t);
+  store.setMichoSession({
+    conversationId: "micho",
+    profileId: "profile",
+    backendId: "local",
+    updatedAt: new Date().toISOString(),
+  });
+  const failures = [],
+    deleted = [];
+  const analyzer = createMichoModelAnalyzer({
+    store,
+    profiles: {
+      listAgentProfiles: async () => ({
+        profiles: [
+          {
+            id: "profile",
+            name: "micho",
+            agent_kind: "openhands",
+            llm_profile_ref: "selected",
+          },
+        ],
+      }),
+      materializeAgentProfile: async () => ({
+        valid: true,
+        resolved_settings: {},
+      }),
+    },
+    llmProfiles: {
+      getProfile: async () => ({ config: { model: "synthetic-model" } }),
+    },
+    client: {
+      getConversation: async (id) =>
+        id === "micho"
+          ? { workspace: { working_dir: "/approved" } }
+          : { execution_status: "error" },
+      createConversation: async () => ({ id: "internal" }),
+      deleteConversation: async (id) => {
+        deleted.push(id);
+      },
+    },
+    onFailure: (failure) => {
+      failures.push(failure);
+    },
+  });
+
+  await assert.rejects(analyzer.analyze({ user: exchange().messages[0] }), {
+    code: "UNAVAILABLE",
+  });
+
+  assert.equal(failures[0]?.stage, "execution_status");
+  assert.deepEqual(deleted, ["internal"]);
 });
 
 test("policy blocks unapproved, replayed, low confidence and already-addressed exchanges before publishing", async (t) => {

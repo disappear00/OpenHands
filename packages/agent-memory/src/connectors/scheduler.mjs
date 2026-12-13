@@ -97,9 +97,11 @@ export function startCollectors({
       state.view.state =
         code === "UNSUPPORTED_SOURCE" ? "unsupported" : "unavailable";
       state.view.lastErrorCode = code;
+      // A catalogued conversation can briefly return 404 during server startup.
+      // An unsupported read must not disable collection forever.
       state.nextDue =
         code === "UNSUPPORTED_SOURCE"
-          ? Infinity
+          ? Date.now() + BACKOFF.at(-1)
           : Date.now() +
             BACKOFF[Math.min(state.failures++, BACKOFF.length - 1)];
     }

@@ -234,6 +234,16 @@ describe("Messages model entries", () => {
         }),
       ),
     );
+    await screen.findByText("Leave room to rest tonight.");
+    act(() =>
+      client.setQueryData(
+        MEMORY_QUERY_KEYS.companionSettings(MEMORY_INSTANCE_ID),
+        (settings: Record<string, unknown>) => ({
+          ...settings,
+          inlineCompanionEnabled: false,
+        }),
+      ),
+    );
     await waitFor(() =>
       expect(
         screen.queryByText("Leave room to rest tonight."),
@@ -244,7 +254,7 @@ describe("Messages model entries", () => {
         MEMORY_QUERY_KEYS.companionSettings(MEMORY_INSTANCE_ID),
         (settings: Record<string, unknown>) => ({
           ...settings,
-          proactiveContactEnabled: true,
+          inlineCompanionEnabled: true,
         }),
       ),
     );

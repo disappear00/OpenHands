@@ -212,7 +212,7 @@ export function createEmotionWorker({
     if (!job) return { status: "idle" };
     try {
       const message = store.getMessage(job.change.ref);
-      if (processTurn && settings.inlineCompanionEnabled) {
+      if (processTurn) {
         const result = message
           ? await processTurn(message)
           : { status: "ignored", reason: "message_unavailable" };

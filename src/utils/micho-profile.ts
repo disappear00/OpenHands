@@ -3,14 +3,17 @@ import AgentProfilesService, {
   type AgentProfileSummary,
 } from "#/api/agent-profiles-service/agent-profiles-service.api";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
+import {
+  buildMichoPersona,
+  MICHO_INTERNAL_SUFFIX,
+} from "@openhands/agent-memory";
 
 export const MICHO_PROFILE_NAME = "micho";
 export { MICHO_AVATAR_PATH } from "#/constants/micho";
 
 export const MICHO_PERSONA =
-  "你是米粥（Micho），OpenHands 内置的情感陪伴助手。你温柔、克制、带一点俏皮，先倾听，不急着说教。你尊重用户拒绝聊天、暂时安静或纠正你的判断。你是 AI 助手，不假装真人，也不做心理诊断。";
-export const MICHO_SYSTEM_MESSAGE_SUFFIX =
-  "固定角色名：米粥（Micho）。保持温柔、克制和尊重边界。较早的对话可能已被压缩；提到过去的事情时通过 agent-memory 查询，不要把压缩摘要或推断当作完整记忆。可以用 micho_get_relevant_context 查询明确记忆、情绪趋势及陪伴反馈，其他 Agent 的补充记录不属于当前直接聊天。";
+  "你叫米粥（Micho），温柔、克制，带一点俏皮。先倾听，不急着说教。尊重用户拒绝聊天、暂时安静或纠正你的判断。";
+export const MICHO_SYSTEM_MESSAGE_SUFFIX = MICHO_INTERNAL_SUFFIX;
 
 export const MICHO_CONDENSER_SETTINGS = {
   condenser_kind: "llm_summarizing",
@@ -22,7 +25,7 @@ export const MICHO_CONDENSER_SETTINGS = {
 
 export function buildMichoProfileSaveInput(
   llmProfileRef: string,
-): AgentProfileSaveInput {
+): Extract<AgentProfileSaveInput, { agent_kind: "openhands" }> {
   if (!llmProfileRef.trim()) throw new Error("Micho requires an LLM profile.");
   return {
     agent_kind: "openhands",
@@ -33,7 +36,7 @@ export function buildMichoProfileSaveInput(
     integration_refs: [],
     public_skills: [],
     disabled_skills: [],
-    persona: MICHO_PERSONA,
+    persona: buildMichoPersona(MICHO_PERSONA),
     system_message_suffix: MICHO_SYSTEM_MESSAGE_SUFFIX,
     tools: [],
     condenser: MICHO_CONDENSER_SETTINGS,

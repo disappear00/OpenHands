@@ -22,6 +22,8 @@ __pycache__
 /test-results-live/
 /test-results-micho-live/
 /test-results-micho-condensation/
+/test-results-micho-persona/
+/test-results-micho-cooldown/
 /test-results-mock-llm/
 /test-results-mock-llm-docker/
 /test-results-windows-install/

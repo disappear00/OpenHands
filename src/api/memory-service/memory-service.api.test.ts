@@ -28,6 +28,7 @@ import {
 
 describe("memory service owner", () => {
   beforeEach(() => {
+    clearMemoryAdminSession();
     sessionStorage.clear();
     vi.clearAllMocks();
   });

@@ -56,6 +56,13 @@ export function setLastConversationId(
   writeMap(map);
 }
 
+export function getLastConversationId(
+  backendId: string,
+  orgId: string | null,
+): string | null {
+  return readMap()[selectionKey(backendId, orgId)] ?? null;
+}
+
 export function clearLastConversationId(
   backendId: string,
   orgId: string | null,

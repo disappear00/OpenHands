@@ -1,6 +1,17 @@
 import { companionSettingsValid } from "./emotional/settings.mjs";
+import { MICHO_RELATIONSHIP_DIMENSIONS } from "./emotional/personality-state.mjs";
 export { MICHO_EXECUTION_TAG } from "./companion-constants.mjs";
 export { DEFAULT_EMOTION_KEYWORDS } from "./emotional/settings.mjs";
+export {
+  buildMichoPersona,
+  getMichoUserPersona,
+  MICHO_INTERNAL_SUFFIX,
+} from "./emotional/personality-prompt.mjs";
+export { MICHO_RELATIONSHIP_DIMENSIONS } from "./emotional/personality-state.mjs";
+export {
+  DEFAULT_MICHO_CLOSENESS_ANCHORS,
+  MAX_MICHO_ANCHOR_DESCRIPTION_LENGTH,
+} from "./emotional/closeness-anchors.mjs";
 export {
   createMichoCarePrompt,
   isMichoCarePrompt,
@@ -377,10 +388,96 @@ const companionResponseValid = (value) =>
   ["generated", "suppressed", "retracted"].includes(value.status) &&
   (value.response === null || string(value.response)) &&
   string(value.createdAt);
+const michoTimelineValid = (value) =>
+  object(value) &&
+  id(value.id) &&
+  refValid(value.userRef) &&
+  (value.answerRef === null || refValid(value.answerRef)) &&
+  ["relationship", "cooldown", "supplement", "care", "suppressed"].includes(
+    value.kind,
+  ) &&
+  ["generated", "suppressed", "retracted"].includes(value.status) &&
+  nullableString(value.response) &&
+  string(value.reason) &&
+  string(value.createdAt) &&
+  Number.isFinite(Date.parse(value.createdAt)) &&
+  Number.isFinite(value.closenessChange) &&
+  object(value.dimensionChanges) &&
+  MICHO_RELATIONSHIP_DIMENSIONS.every((key) =>
+    Number.isFinite(value.dimensionChanges[key]),
+  ) &&
+  (value.nextEligibleAt === null ||
+    (string(value.nextEligibleAt) &&
+      Number.isFinite(Date.parse(value.nextEligibleAt))));
 export function createMemoryAdminClient(options) {
   const request = transport(options);
   return Object.freeze({
     ...createMemoryClient(options),
+    getMichoPersonality() {
+      return request(
+        "/companion/personality",
+        undefined,
+        (value) =>
+          object(value) &&
+          michoSessionValid(value.binding) &&
+          object(value.state) &&
+          Number.isFinite(value.state.closeness) &&
+          value.state.closeness >= 0 &&
+          value.state.closeness <= 100 &&
+          object(value.state.dimensions) &&
+          MICHO_RELATIONSHIP_DIMENSIONS.every(
+            (key) =>
+              Number.isFinite(value.state.dimensions[key]) &&
+              value.state.dimensions[key] >= 0 &&
+              value.state.dimensions[key] <= 100,
+          ) &&
+          Number.isInteger(value.state.revision) &&
+          typeof value.state.contactPaused === "boolean" &&
+          (value.state.nextEligibleAt === null ||
+            (string(value.state.nextEligibleAt) &&
+              Number.isFinite(Date.parse(value.state.nextEligibleAt)))) &&
+          Array.isArray(value.timeline) &&
+          value.timeline.every(michoTimelineValid),
+      );
+    },
+    provideMichoFeedback(id, feedback) {
+      return request(
+        "/companion/personality/feedback",
+        { id, feedback },
+        michoTimelineValid,
+      );
+    },
+    setMichoCloseness(input) {
+      if (
+        !object(input) ||
+        !michoSessionValid(input.binding) ||
+        !input.binding ||
+        !Number.isFinite(input.score) ||
+        input.score < 0 ||
+        input.score > 100 ||
+        !Number.isInteger(input.expectedRevision) ||
+        input.expectedRevision < 0
+      )
+        throw new MemoryError("VALIDATION");
+      return request(
+        "/companion/personality/closeness",
+        input,
+        (value) =>
+          object(value) &&
+          Number.isFinite(value.closeness) &&
+          value.closeness >= 0 &&
+          value.closeness <= 100 &&
+          Number.isInteger(value.revision) &&
+          object(value.dimensions) &&
+          MICHO_RELATIONSHIP_DIMENSIONS.every(
+            (key) =>
+              Number.isFinite(value.dimensions[key]) &&
+              value.dimensions[key] >= 0 &&
+              value.dimensions[key] <= 100,
+          ),
+        "PUT",
+      );
+    },
     listCompanionResponses(input) {
       if (!object(input) || !id(input.sourceId) || !id(input.sessionId))
         throw new MemoryError("VALIDATION");
@@ -487,6 +584,17 @@ export function createMemoryAdminClient(options) {
     },
     getMichoSession: () =>
       request("/companion/session", undefined, michoSessionValid),
+    migrateMichoSession(input) {
+      if (
+        !object(input) ||
+        !input.from ||
+        !input.to ||
+        !michoSessionValid(input.from) ||
+        !michoSessionValid(input.to)
+      )
+        throw new MemoryError("VALIDATION");
+      return request("/companion/session/migrate", input, michoSessionValid);
+    },
     clearMichoSession(conversationId, backendId) {
       if (!id(conversationId) || !(backendId === null || id(backendId)))
         throw new MemoryError("VALIDATION");

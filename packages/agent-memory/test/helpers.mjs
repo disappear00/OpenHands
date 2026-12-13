@@ -3,12 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openMemoryStore } from "../src/store.mjs";
 
-export async function memoryFixture(t) {
+export async function memoryFixture(t, options = {}) {
   const root = join(tmpdir(), "opencode");
   await mkdir(root, { recursive: true });
   const directory = await mkdtemp(join(root, "memory-service-test-"));
   const store = openMemoryStore({
     databasePath: join(directory, "memory.sqlite"),
+    ...options,
   });
   const cleanups = [];
   t.after(async () => {

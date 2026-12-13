@@ -34,6 +34,13 @@ export const MEMORY_QUERY_KEYS = {
     [...QUERY_KEYS.AGENT_MEMORY(instanceId), "care-intents", status] as const,
   michoSession: (instanceId: string) =>
     [...QUERY_KEYS.AGENT_MEMORY(instanceId), "micho-session"] as const,
+  personality: (instanceId: string, backendId: string, revision: number) =>
+    [
+      ...QUERY_KEYS.AGENT_MEMORY(instanceId),
+      "micho-personality",
+      backendId,
+      revision,
+    ] as const,
   supplements: (
     instanceId: string,
     backendId: string,

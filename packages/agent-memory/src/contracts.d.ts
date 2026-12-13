@@ -112,17 +112,19 @@ export const DEFAULT_EMOTION_KEYWORDS: Readonly<{
   highIntensity: readonly string[];
 }>;
 export type CompanionSettings = {
+  closenessAnchors?: MichoClosenessAnchor[];
   inlineCompanionEnabled?: boolean;
   modelAnalysisEnabled?: boolean;
   timeZone?: string;
   importantDates?: Array<{ id: string; label: string; monthDay: string }>;
   analysisEnabled: boolean;
   proactiveContactEnabled: boolean;
-  cooldownMs: number;
-  dailyLimit: number;
-  observationTtlMs: number;
-  quietHours: { start: string; end: string } | null;
-  michoSourceIds: string[];
+  /** Deprecated legacy fields; the personality worker does not use fixed contact limits. */
+  cooldownMs?: number;
+  dailyLimit?: number;
+  observationTtlMs?: number;
+  quietHours?: { start: string; end: string } | null;
+  michoSourceIds?: string[];
   keywordRules?: EmotionKeywordRules;
 };
 export type EmotionObservation = {
@@ -244,6 +246,16 @@ export type MemoryClient = {
 };
 export type SourceView = { config: SourceConfig; status: SourceStatus };
 export type MemoryAdminClient = MemoryClient & {
+  getMichoPersonality(): Promise<MichoPersonalityView>;
+  setMichoCloseness(input: {
+    binding: MichoSessionBinding;
+    score: number;
+    expectedRevision: number;
+  }): Promise<MichoPersonalityView["state"]>;
+  provideMichoFeedback(
+    id: string,
+    feedback: CareFeedback,
+  ): Promise<MichoTimelineEvent>;
   listCompanionResponses(input: {
     sourceId: string;
     sessionId: string;
@@ -274,6 +286,10 @@ export type MemoryAdminClient = MemoryClient & {
     backendId: string | null,
   ): Promise<void>;
   setMichoSession(binding: MichoSessionBinding): Promise<MichoSessionBinding>;
+  migrateMichoSession(input: {
+    from: MichoSessionBinding;
+    to: MichoSessionBinding;
+  }): Promise<MichoSessionBinding>;
 };
 export type MemoryErrorCode =
   | "VALIDATION"
@@ -304,6 +320,55 @@ export function pairMemoryService(options: {
 }): Promise<{ token: string; tokenId: string; credentialFile: string }>;
 
 export const MICHO_EXECUTION_TAG: string;
+export const MICHO_INTERNAL_SUFFIX: string;
+export type MichoClosenessAnchor = { score: 30 | 60 | 90; description: string };
+export const DEFAULT_MICHO_CLOSENESS_ANCHORS: readonly Readonly<MichoClosenessAnchor>[];
+export const MAX_MICHO_ANCHOR_DESCRIPTION_LENGTH: number;
+export function buildMichoPersona(persona: string): string;
+export function getMichoUserPersona(persona: string | null | undefined): string;
+export const MICHO_RELATIONSHIP_DIMENSIONS: readonly MichoRelationshipDimension[];
+export type MichoRelationshipDimension =
+  | "familiarity"
+  | "communicationQuality"
+  | "trust"
+  | "personaFit"
+  | "proactiveReceptivity"
+  | "continuity";
+export type MichoTimelineEvent = {
+  id: string;
+  kind: "relationship" | "cooldown" | "supplement" | "care" | "suppressed";
+  cooldownRequest?: { minutes: number; evidence: string; applied: boolean };
+  status: "generated" | "suppressed" | "retracted";
+  userRef: SourceRef;
+  answerRef: SourceRef | null;
+  response: string | null;
+  reason: string;
+  createdAt: string;
+  closenessChange: number;
+  dimensionChanges: Record<MichoRelationshipDimension, number>;
+  nextEligibleAt: string | null;
+  feedback?: CareFeedback;
+  directDelivery?: {
+    status:
+      "skipped" | "pending" | "sending" | "failed" | "dispatched" | "cancelled";
+    lastErrorCode?: string | null;
+  };
+};
+export type MichoPersonalityView = {
+  binding: MichoSessionBinding | null;
+  state: {
+    closeness: number;
+    dimensions: Record<MichoRelationshipDimension, number>;
+    revision: number;
+    lastDirectInteractionAt: string | null;
+    nextEligibleAt: string | null;
+    /** Legacy compatibility field; the managed cooldown-only worker clears it. */
+    contactPaused: boolean;
+    updatedAt: string | null;
+    manualCloseness?: { score: number; setAt: string };
+  };
+  timeline: MichoTimelineEvent[];
+};
 export type MichoContextInput = {
   sourceId: string;
   sessionId: string;
@@ -325,8 +390,14 @@ export type MichoContext = {
     preferences: Array<{ id: string; text: string }>;
     feedback: Record<CareFeedback, number>;
     inferredCloseness: null;
+    closeness?: number;
+    dimensions?: Record<MichoRelationshipDimension, number>;
+    nextEligibleAt?: string | null;
+    contactPaused?: boolean;
+    closenessAnchors?: MichoClosenessAnchor[];
   };
   temporal: {
+    now?: string;
     timeZone: string;
     localDate: string;
     localTime: string;

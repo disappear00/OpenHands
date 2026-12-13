@@ -1,5 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { CompanionSettings } from "@openhands/agent-memory";
+import {
+  DEFAULT_MICHO_CLOSENESS_ANCHORS,
+  type CompanionSettings,
+} from "@openhands/agent-memory";
 import {
   getMemoryServiceClient,
   MEMORY_INSTANCE_ID,
@@ -31,7 +34,15 @@ export function useUpdateMemoryCompanionSettings() {
         if (getActiveBackend().backend.id !== backend.id)
           throw new Error("Micho backend changed.");
       }
-      return getMemoryServiceClient().setCompanionSettings(settings);
+      return getMemoryServiceClient().setCompanionSettings({
+        analysisEnabled: settings.analysisEnabled,
+        proactiveContactEnabled: settings.proactiveContactEnabled,
+        inlineCompanionEnabled: settings.inlineCompanionEnabled ?? false,
+        timeZone: settings.timeZone ?? "UTC",
+        closenessAnchors:
+          settings.closenessAnchors ??
+          DEFAULT_MICHO_CLOSENESS_ANCHORS.map((anchor) => ({ ...anchor })),
+      });
     },
     onSuccess: (settings) => {
       queryClient.setQueryData(

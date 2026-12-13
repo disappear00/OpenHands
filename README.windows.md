@@ -4,6 +4,22 @@ This doc contains **Windows-specific** command syntax for running Agent Canvas w
 
 For the main install options and overall context, see [README.md](./README.md).
 
+## Using an already-installed local SDK
+
+For an SDK checkout prepared with `uv sync --frozen`, reuse its `.venv` instead
+of resolving another Agent Server environment with uvx:
+
+```powershell
+$env:OH_AGENT_SERVER_LOCAL_PATH = "C:\path\to\software-agent-sdk"
+$env:OH_AGENT_SERVER_USE_LOCAL_VENV = "1"
+npm run desktop
+```
+
+Run this from the Canvas source directory and keep your existing data-directory
+configuration. Use `npm run dev` instead for browser mode. This affects only the
+local Agent Server; automation retains its normal installation. A missing `.venv`
+fails explicitly rather than downloading dependencies or using a global Python.
+
 ## Option 2: With a Docker Sandbox (Windows)
 
 **Prerequisites**:

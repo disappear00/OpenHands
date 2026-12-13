@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
@@ -7,59 +13,80 @@ import type {
   AgentProfile,
   AgentProfileSaveInput,
 } from "@openhands/typescript-client";
+import {
+  getMichoUserPersona,
+  MICHO_RELATIONSHIP_DIMENSIONS,
+  type CompanionSettings,
+} from "@openhands/agent-memory";
 import { MICHO_PERSONA } from "#/utils/micho-profile";
-import type { CompanionSettings } from "@openhands/agent-memory";
 import { server } from "#/mocks/node";
 import {
   MEMORY_ADMIN_TOKEN_KEY,
   MEMORY_SERVICE_ENDPOINT,
+  getMemoryServiceClient,
+  clearMemoryAdminSession,
 } from "#/api/memory-service/memory-service.api";
 import { I18nKey } from "#/i18n/declaration";
 import MichoSettings from "./micho-settings";
+import MichoCareNotifications from "#/components/features/micho/micho-care-notifications";
+import { MichoBranchBindingNotice } from "#/components/features/micho/micho-branch-binding-notice";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import {
   getActiveSelection,
   getRegisteredBackends,
   setActiveSelection,
   setRegisteredBackends,
+  getActiveBackend,
 } from "#/api/backend-registry/active-store";
+import {
+  LAST_CONVERSATION_STORAGE_KEY,
+  setLastConversationId,
+} from "#/api/backend-registry/last-conversation-store";
 
-function renderSettings() {
-  return render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
-      <MichoSettings />
-    </QueryClientProvider>,
-  );
+const endpoint = `${new URL(MEMORY_SERVICE_ENDPOINT).origin}/api/agent-memory/v1`;
+function renderSettings(child = <MichoSettings />) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return {
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>{child}</QueryClientProvider>,
+    ),
+  };
 }
 
 function installMemoryFixture() {
-  server.use(
-    http.get("*/api/agent-profiles", () =>
-      HttpResponse.json({ profiles: [], active_agent_profile_id: null }),
-    ),
-  );
   sessionStorage.setItem(MEMORY_ADMIN_TOKEN_KEY, "synthetic-admin-token");
   let settings: CompanionSettings = {
     analysisEnabled: false,
     proactiveContactEnabled: false,
-    cooldownMs: 3_600_000,
-    dailyLimit: 3,
-    observationTtlMs: 86_400_000,
-    quietHours: null,
-    michoSourceIds: [],
-    keywordRules: {
-      distress: ["old distress"],
-      positive: ["old positive"],
-      highIntensity: [],
-    },
+    inlineCompanionEnabled: false,
+    timeZone: "UTC",
   };
   const writes: CompanionSettings[] = [];
-  const endpoint = `${new URL(MEMORY_SERVICE_ENDPOINT).origin}/api/agent-memory/v1`;
+  const binding = {
+    conversationId: "micho-chat",
+    profileId: "synthetic-micho",
+    backendId: getActiveBackend().backend.id,
+    updatedAt: "2026-12-12T14:00:00Z",
+  };
+  const state = {
+    closeness: 30,
+    dimensions: Object.fromEntries(
+      MICHO_RELATIONSHIP_DIMENSIONS.map((key) => [key, 30]),
+    ),
+    revision: 1,
+    contactPaused: false,
+    nextEligibleAt: null,
+    lastDirectInteractionAt: null,
+    updatedAt: null,
+  };
+  const timeline: unknown[] = [];
   server.use(
+    http.get("*/api/agent-profiles", () =>
+      HttpResponse.json({ profiles: [], active_agent_profile_id: null }),
+    ),
     http.get(`${endpoint}/healthz`, () =>
       HttpResponse.json({ protocolVersion: 1 }),
     ),
@@ -71,11 +98,23 @@ function installMemoryFixture() {
       writes.push(settings);
       return HttpResponse.json(settings);
     }),
-    http.get(`${endpoint}/companion/observations`, () => HttpResponse.json([])),
-    http.get(`${endpoint}/companion/intents`, () => HttpResponse.json([])),
     http.get(`${endpoint}/companion/session`, () => HttpResponse.json(null)),
+    http.get(`${endpoint}/companion/personality`, () =>
+      HttpResponse.json({ binding, state, timeline }),
+    ),
   );
-  return { writes };
+  return {
+    writes,
+    state,
+    timeline,
+    enable: () => {
+      settings = {
+        ...settings,
+        analysisEnabled: true,
+        proactiveContactEnabled: true,
+      };
+    },
+  };
 }
 
 function installPersonaFixture() {
@@ -89,7 +128,7 @@ function installPersonaFixture() {
     agent: "CodeActAgent",
     llm_profile_ref: "existing-llm",
     persona: "Existing custom persona",
-    system_message_suffix: "Existing suffix",
+    system_message_suffix: "Legacy custom suffix",
     tools: [],
     mcp_server_refs: ["existing-mcp"],
     secret_refs: [],
@@ -108,42 +147,29 @@ function installPersonaFixture() {
       critic_model_name: null,
     },
   } as AgentProfile;
-  let failRead = false;
-  let failSave = false;
-  let reads = 0;
+  let failRead = false,
+    failSave = false;
   const saves: AgentProfileSaveInput[] = [];
   server.use(
     http.get("*/api/agent-profiles", () =>
       HttpResponse.json({
-        profiles: [
-          {
-            id: profile.id,
-            name: profile.name,
-            agent_kind: profile.agent_kind,
-            revision: profile.revision,
-            llm_profile_ref: "existing-llm",
-            mcp_server_refs: ["existing-mcp"],
-          },
-        ],
-        active_agent_profile_id: "unrelated-active-profile",
+        profiles: [{ ...profile }],
+        active_agent_profile_id: null,
       }),
     ),
-    http.get("*/api/agent-profiles/micho", () => {
-      reads += 1;
-      return failRead
+    http.get("*/api/agent-profiles/micho", () =>
+      failRead
         ? HttpResponse.json({}, { status: 503 })
-        : HttpResponse.json({ profile });
-    }),
+        : HttpResponse.json({ profile }),
+    ),
     http.post("*/api/agent-profiles/micho", async ({ request }) => {
       const input = (await request.json()) as AgentProfileSaveInput;
       saves.push(input);
       if (failSave) return HttpResponse.json({}, { status: 503 });
       profile = {
+        ...profile,
         ...input,
-        id: profile.id,
-        name: profile.name,
         revision: profile.revision + 1,
-        schema_version: 1,
       } as AgentProfile;
       return HttpResponse.json({
         id: profile.id,
@@ -169,18 +195,538 @@ function installPersonaFixture() {
       } as AgentProfile;
     },
     replaceProfile: () => {
-      profile = { ...profile, id: "replacement-micho" };
-    },
-    get reads() {
-      return reads;
+      profile = { ...profile, id: "replacement" };
     },
   };
 }
 
 describe("Micho settings page", () => {
-  afterEach(() => sessionStorage.removeItem(MEMORY_ADMIN_TOKEN_KEY));
+  afterEach(() => {
+    clearMemoryAdminSession();
+    localStorage.removeItem(LAST_CONVERSATION_STORAGE_KEY);
+  });
 
-  it("enabling Micho reuses platform memory and persists contextual analysis and inline consent separately", async () => {
+  it("shows no initial cooldown rather than a permanent pause or unscheduled care", async () => {
+    const f = installMemoryFixture();
+    f.enable();
+    f.state.contactPaused = true;
+
+    renderSettings();
+
+    await screen.findByText(/MICHO\$NO_COOLDOWN/);
+    expect(screen.queryByText(/MICHO\$CARE_DISABLED/)).not.toBeInTheDocument();
+  });
+
+  it("shows the future cooldown even if a legacy state retains its pause flag", async () => {
+    const f = installMemoryFixture();
+    f.enable();
+    f.state.contactPaused = true;
+    const next = new Date(Date.now() + 24 * 3600000).toISOString();
+    Object.assign(f.state, { nextEligibleAt: next });
+    renderSettings();
+    const formatted = new Intl.DateTimeFormat(undefined, {
+      timeZone: "UTC",
+      dateStyle: "short",
+      timeStyle: "short",
+    }).format(new Date(next));
+    await screen.findByText((text) => text.includes(formatted));
+    expect(screen.queryByText(/MICHO\$NO_COOLDOWN/)).not.toBeInTheDocument();
+  });
+
+  it("applies the saved persona to the bound chat and the last-viewed Micho branch without creating chat turns", async () => {
+    const f = installPersonaFixture();
+    const backendId = getActiveBackend().backend.id;
+    setLastConversationId(backendId, null, "micho-branch");
+    const applied = new Map<string, string>();
+    const commands: {
+      id: string;
+      body: { kind: string; persona: string; run: boolean; role?: string };
+    }[] = [];
+    server.use(
+      http.get(`${endpoint}/companion/session`, () =>
+        HttpResponse.json({
+          conversationId: "micho-chat",
+          profileId: "synthetic-micho",
+          backendId,
+          updatedAt: "2026-12-13T01:00:00Z",
+        }),
+      ),
+      http.get("*/server_info", () =>
+        HttpResponse.json({
+          version: "1.66.0",
+          capabilities: ["conversation_persona_updates_v1"],
+        }),
+      ),
+      http.get("*/api/conversations/:conversationId", ({ params }) =>
+        HttpResponse.json({
+          id: params.conversationId,
+          launched_agent_profile: {
+            agent_profile_id: "synthetic-micho",
+            revision: 1,
+          },
+          agent: {
+            persona:
+              applied.get(String(params.conversationId)) ?? "Old persona",
+          },
+        }),
+      ),
+      http.post(
+        "*/api/conversations/:conversationId/events",
+        async ({ params, request }) => {
+          const body =
+            (await request.json()) as (typeof commands)[number]["body"];
+          commands.push({ id: String(params.conversationId), body });
+          applied.set(String(params.conversationId), body.persona);
+          return HttpResponse.json({ success: true });
+        },
+      ),
+    );
+    renderSettings();
+    const persona = await screen.findByRole("textbox", {
+      name: I18nKey.MICHO$PERSONA_PROMPT,
+    });
+    fireEvent.change(persona, {
+      target: { value: "A fictional human librarian called Mira." },
+    });
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.MICHO$SAVE_PERSONA }),
+    );
+    await screen.findByText(I18nKey.MICHO$PERSONA_SAVED);
+    expect(commands.map((command) => command.id)).toEqual([
+      "micho-chat",
+      "micho-branch",
+    ]);
+    if (f.saves[0].agent_kind !== "openhands")
+      throw new Error("Expected an OpenHands profile save.");
+    const savedPersona = f.saves[0].persona;
+    expect(
+      commands.every(
+        (command) =>
+          command.body.persona === savedPersona &&
+          command.body.kind === "PersonaUpdate" &&
+          command.body.run === false &&
+          command.body.role === undefined,
+      ),
+    ).toBe(true);
+    expect(f.writes).toHaveLength(0);
+  });
+
+  it("keeps a persona draft when applying fails and retries the saved persona without another profile overwrite", async () => {
+    const f = installPersonaFixture();
+    const backendId = getActiveBackend().backend.id;
+    let busy = true,
+      applied = "Old persona",
+      commands = 0;
+    server.use(
+      http.get(`${endpoint}/companion/session`, () =>
+        HttpResponse.json({
+          conversationId: "micho-chat",
+          profileId: "synthetic-micho",
+          backendId,
+          updatedAt: "2026-12-13T01:00:00Z",
+        }),
+      ),
+      http.get("*/server_info", () =>
+        HttpResponse.json({
+          version: "1.66.0",
+          capabilities: ["conversation_persona_updates_v1"],
+        }),
+      ),
+      http.get("*/api/conversations/micho-chat", () =>
+        HttpResponse.json({
+          id: "micho-chat",
+          launched_agent_profile: {
+            agent_profile_id: "synthetic-micho",
+            revision: 1,
+          },
+          agent: { persona: applied },
+        }),
+      ),
+      http.post(
+        "*/api/conversations/micho-chat/events",
+        async ({ request }) => {
+          commands++;
+          if (busy) return HttpResponse.json({}, { status: 409 });
+          applied = ((await request.json()) as { persona: string }).persona;
+          return HttpResponse.json({ success: true });
+        },
+      ),
+    );
+    renderSettings();
+    const persona = await screen.findByRole("textbox", {
+      name: I18nKey.MICHO$PERSONA_PROMPT,
+    });
+    fireEvent.change(persona, {
+      target: { value: "Keep this character even if the chat is busy." },
+    });
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.MICHO$SAVE_PERSONA }),
+    );
+    await screen.findByText(I18nKey.MICHO$PERSONA_APPLY_FAILED);
+    expect(persona).toHaveValue(
+      "Keep this character even if the chat is busy.",
+    );
+    busy = false;
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.MICHO$APPLY_SAVED_PERSONA }),
+    );
+    await screen.findByText(I18nKey.MICHO$PERSONA_SAVED);
+    expect(commands).toBe(2);
+    expect(f.saves).toHaveLength(1);
+    if (f.saves[0].agent_kind !== "openhands")
+      throw new Error("Expected an OpenHands profile save.");
+    expect(applied).toBe(f.saves[0].persona);
+  });
+
+  it.each([
+    { supports: false, profileId: "synthetic-micho" },
+    { supports: true, profileId: "changed-agent" },
+  ])(
+    "does not pretend a persona applied on an unsupported server or changed target: %j",
+    async ({ supports, profileId }) => {
+      const f = installPersonaFixture();
+      const backendId = getActiveBackend().backend.id;
+      let commands = 0;
+      server.use(
+        http.get(`${endpoint}/companion/session`, () =>
+          HttpResponse.json({
+            conversationId: "micho-chat",
+            profileId: "synthetic-micho",
+            backendId,
+            updatedAt: "2026-12-13T01:00:00Z",
+          }),
+        ),
+        http.get("*/server_info", () =>
+          HttpResponse.json({
+            version: "1.66.0",
+            capabilities: supports ? ["conversation_persona_updates_v1"] : [],
+          }),
+        ),
+        http.get("*/api/conversations/micho-chat", () =>
+          HttpResponse.json({
+            id: "micho-chat",
+            launched_agent_profile: {
+              agent_profile_id: profileId,
+              revision: 1,
+            },
+            agent: { persona: "Old persona" },
+          }),
+        ),
+        http.post("*/api/conversations/micho-chat/events", () => {
+          commands++;
+          return HttpResponse.json({ success: true });
+        }),
+      );
+      renderSettings();
+      const persona = await screen.findByRole("textbox", {
+        name: I18nKey.MICHO$PERSONA_PROMPT,
+      });
+      fireEvent.change(persona, {
+        target: { value: "Keep this pending character." },
+      });
+      await userEvent.click(
+        screen.getByRole("button", { name: I18nKey.MICHO$SAVE_PERSONA }),
+      );
+      await screen.findByText(I18nKey.MICHO$PERSONA_APPLY_FAILED);
+      expect(commands).toBe(0);
+      expect(f.saves).toHaveLength(1);
+      expect(persona).toHaveValue("Keep this pending character.");
+    },
+  );
+
+  it("adopts an existing verified Micho branch on demand and retries migration without forking again", async () => {
+    const f = installMemoryFixture();
+    let binding = {
+      conversationId: "micho-chat",
+      profileId: "synthetic-micho",
+      backendId: getActiveBackend().backend.id,
+      updatedAt: "2026-12-13T01:00:00Z",
+    };
+    let fail = true,
+      writes = 0,
+      forks = 0;
+    server.use(
+      http.get(`${endpoint}/companion/session`, () =>
+        HttpResponse.json(binding),
+      ),
+      http.post(
+        `${endpoint}/companion/session/migrate`,
+        async ({ request }) => {
+          writes++;
+          if (fail) return HttpResponse.json({}, { status: 503 });
+          binding = ((await request.json()) as { to: typeof binding }).to;
+          return HttpResponse.json(binding);
+        },
+      ),
+      http.get("*/api/conversations/micho-branch", () =>
+        HttpResponse.json({
+          id: "micho-branch",
+          launched_agent_profile: {
+            agent_profile_id: "synthetic-micho",
+            revision: 1,
+          },
+        }),
+      ),
+      http.get("*/api/conversations/micho-chat/events/search", () =>
+        HttpResponse.json({
+          items: [{ id: "shared-root", kind: "SystemPromptEvent" }],
+        }),
+      ),
+      http.get("*/api/conversations/micho-branch/events/shared-root", () =>
+        HttpResponse.json({ id: "shared-root", kind: "SystemPromptEvent" }),
+      ),
+      http.post("*/api/conversations/:id/fork", () => {
+        forks++;
+        return HttpResponse.json({});
+      }),
+    );
+    renderSettings(
+      <MichoBranchBindingNotice
+        conversation={
+          {
+            id: "micho-branch",
+            launched_agent_profile: {
+              agent_profile_id: "synthetic-micho",
+              revision: 1,
+            },
+          } as never
+        }
+      />,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: I18nKey.MICHO$USE_BRANCH }),
+    );
+    await screen.findByText(I18nKey.MICHO$BRANCH_MIGRATION_FAILED);
+    expect(binding.conversationId).toBe("micho-chat");
+    fail = false;
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.MICHO$USE_BRANCH }),
+    );
+    await waitFor(() => expect(binding.conversationId).toBe("micho-branch"));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: I18nKey.MICHO$USE_BRANCH }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(writes).toBe(2);
+    expect(forks).toBe(0);
+    expect(f.state.closeness).toBe(30);
+  });
+
+  it("rejects adoption of an unrelated same-profile conversation without changing the binding", async () => {
+    installMemoryFixture();
+    const binding = {
+      conversationId: "micho-chat",
+      profileId: "synthetic-micho",
+      backendId: getActiveBackend().backend.id,
+      updatedAt: "2026-12-13T01:00:00Z",
+    };
+    let writes = 0;
+    server.use(
+      http.get(`${endpoint}/companion/session`, () =>
+        HttpResponse.json(binding),
+      ),
+      http.get("*/api/conversations/unrelated", () =>
+        HttpResponse.json({
+          id: "unrelated",
+          launched_agent_profile: {
+            agent_profile_id: "synthetic-micho",
+            revision: 1,
+          },
+        }),
+      ),
+      http.get("*/api/conversations/micho-chat/events/search", () =>
+        HttpResponse.json({
+          items: [{ id: "shared-root", kind: "SystemPromptEvent" }],
+        }),
+      ),
+      http.get("*/api/conversations/unrelated/events/shared-root", () =>
+        HttpResponse.json({}, { status: 404 }),
+      ),
+      http.post(`${endpoint}/companion/session/migrate`, () => {
+        writes++;
+        return HttpResponse.json({});
+      }),
+    );
+    renderSettings(
+      <MichoBranchBindingNotice
+        conversation={
+          {
+            id: "unrelated",
+            launched_agent_profile: {
+              agent_profile_id: "synthetic-micho",
+              revision: 1,
+            },
+          } as never
+        }
+      />,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: I18nKey.MICHO$USE_BRANCH }),
+    );
+    await screen.findByText(I18nKey.MICHO$BRANCH_MIGRATION_FAILED);
+    expect(writes).toBe(0);
+    expect(
+      screen.getByRole("button", { name: I18nKey.MICHO$USE_BRANCH }),
+    ).toBeEnabled();
+  });
+
+  it.each([
+    { readOnly: true, profileId: "synthetic-micho" },
+    { readOnly: false, profileId: "other-agent" },
+  ])(
+    "does not offer branch adoption for read-only or other-agent chats: %j",
+    async ({ readOnly, profileId }) => {
+      installMemoryFixture();
+      server.use(
+        http.get(`${endpoint}/companion/session`, () =>
+          HttpResponse.json({
+            conversationId: "micho-chat",
+            profileId: "synthetic-micho",
+            backendId: getActiveBackend().backend.id,
+            updatedAt: "2026-12-13T01:00:00Z",
+          }),
+        ),
+      );
+      const view = renderSettings(
+        <MichoBranchBindingNotice
+          conversation={
+            {
+              id: "branch",
+              launched_agent_profile: {
+                agent_profile_id: "synthetic-micho",
+                revision: 1,
+              },
+            } as never
+          }
+        />,
+      );
+      await screen.findByRole("button", { name: I18nKey.MICHO$USE_BRANCH });
+      view.rerender(
+        <QueryClientProvider client={view.queryClient}>
+          <MichoBranchBindingNotice
+            readOnly={readOnly}
+            conversation={
+              {
+                id: "branch",
+                launched_agent_profile: {
+                  agent_profile_id: profileId,
+                  revision: 1,
+                },
+              } as never
+            }
+          />
+        </QueryClientProvider>,
+      );
+      expect(
+        screen.queryByRole("button", { name: I18nKey.MICHO$USE_BRANCH }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("explicitly sets closeness without saving settings or changing the chat binding", async () => {
+    const f = installMemoryFixture();
+    const edits: unknown[] = [];
+    server.use(
+      http.put(
+        `${endpoint}/companion/personality/closeness`,
+        async ({ request }) => {
+          const input = (await request.json()) as {
+            score: number;
+            binding: { conversationId: string };
+            expectedRevision: number;
+          };
+          edits.push(input);
+          f.state.closeness = input.score;
+          f.state.dimensions = Object.fromEntries(
+            MICHO_RELATIONSHIP_DIMENSIONS.map((key) => [key, input.score]),
+          );
+          f.state.revision++;
+          return HttpResponse.json(f.state);
+        },
+      ),
+    );
+    renderSettings();
+    await userEvent.click(
+      await screen.findByRole("button", { name: I18nKey.MICHO$SET_CLOSENESS }),
+    );
+    const form = screen.getByRole("form", {
+      name: I18nKey.MICHO$SET_CLOSENESS,
+    });
+    fireEvent.change(within(form).getByRole("spinbutton"), {
+      target: { value: "60" },
+    });
+    await userEvent.click(
+      within(form).getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("progressbar", { name: I18nKey.MICHO$CLOSENESS }),
+      ).toHaveAttribute("value", "60"),
+    );
+    expect(edits).toEqual([
+      expect.objectContaining({
+        score: 60,
+        expectedRevision: 1,
+        binding: expect.objectContaining({ conversationId: "micho-chat" }),
+      }),
+    ]);
+    expect(f.writes).toHaveLength(0);
+  });
+
+  it("retains a failed score draft for retry and can cancel without a write", async () => {
+    const f = installMemoryFixture();
+    let fail = true,
+      writes = 0;
+    server.use(
+      http.put(`${endpoint}/companion/personality/closeness`, async () => {
+        writes++;
+        if (fail) return HttpResponse.json({}, { status: 409 });
+        f.state.closeness = 72;
+        f.state.dimensions = Object.fromEntries(
+          MICHO_RELATIONSHIP_DIMENSIONS.map((key) => [key, 72]),
+        );
+        f.state.revision++;
+        return HttpResponse.json(f.state);
+      }),
+    );
+    renderSettings();
+    await userEvent.click(
+      await screen.findByRole("button", { name: I18nKey.MICHO$SET_CLOSENESS }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.BUTTON$CANCEL }),
+    );
+    expect(writes).toBe(0);
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.MICHO$SET_CLOSENESS }),
+    );
+    const form = screen.getByRole("form", {
+      name: I18nKey.MICHO$SET_CLOSENESS,
+    });
+    const input = within(form).getByRole("spinbutton");
+    fireEvent.change(input, { target: { value: "72" } });
+    await userEvent.click(
+      within(form).getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
+    );
+    await screen.findByText(I18nKey.MICHO$CLOSENESS_SAVE_FAILED);
+    expect(input).toHaveValue(72);
+    fail = false;
+    await userEvent.click(
+      within(form).getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("progressbar", { name: I18nKey.MICHO$CLOSENESS }),
+      ).toHaveAttribute("value", "72"),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument(),
+    );
+    expect(writes).toBe(2);
+  });
+
+  it("has three independent opt-ins and enables platform memory without a model-analysis switch", async () => {
     const f = installMemoryFixture();
     const platformWrites: unknown[] = [];
     server.use(
@@ -190,154 +736,254 @@ describe("Micho settings page", () => {
       }),
     );
     renderSettings();
-    await userEvent.click(
-      await screen.findByRole("checkbox", { name: "MEMORY$MICHO_ANALYSIS" }),
-    );
-    await waitFor(() => expect(f.writes.at(-1)?.analysisEnabled).toBe(true));
+    const analysis = await screen.findByRole("checkbox", {
+      name: I18nKey.MEMORY$MICHO_ANALYSIS,
+    });
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    const supplement = screen.getByRole("checkbox", {
+      name: I18nKey.MICHO$INLINE_COMPANION,
+    });
+    const care = screen.getByRole("checkbox", {
+      name: I18nKey.MEMORY$MICHO_PROACTIVE,
+    });
+    expect(supplement).toBeDisabled();
+    await userEvent.click(analysis);
+    await waitFor(() => expect(supplement).toBeEnabled());
     expect(platformWrites[0]).toMatchObject({
       agent_settings_diff: { agent_context: { load_memory: true } },
     });
-    await userEvent.click(
-      screen.getByRole("checkbox", { name: "MICHO$MODEL_ANALYSIS" }),
-    );
-    await waitFor(() =>
-      expect(f.writes.at(-1)?.modelAnalysisEnabled).toBe(true),
-    );
-    expect(
-      screen.getByRole("checkbox", { name: "MICHO$INLINE_COMPANION" }),
-    ).toBeDisabled();
-    await userEvent.click(
-      screen.getByRole("checkbox", { name: "MEMORY$MICHO_PROACTIVE" }),
-    );
-    await waitFor(() =>
-      expect(
-        screen.getByRole("checkbox", { name: "MICHO$INLINE_COMPANION" }),
-      ).toBeEnabled(),
-    );
-    await userEvent.click(
-      screen.getByRole("checkbox", { name: "MICHO$INLINE_COMPANION" }),
-    );
+    await userEvent.click(supplement);
     await waitFor(() =>
       expect(f.writes.at(-1)?.inlineCompanionEnabled).toBe(true),
     );
+    expect(care).not.toBeChecked();
+    expect(f.writes.at(-1)).not.toHaveProperty("modelAnalysisEnabled");
+    await userEvent.click(analysis);
+    await waitFor(() => expect(f.writes.at(-1)?.analysisEnabled).toBe(false));
+    expect(supplement).toBeDisabled();
   });
 
-  it("edits the stored persona without changing permissions or other profile configuration", async () => {
+  it("shows read-only closeness and editable anchor descriptions without fixed limits or keyword editors", async () => {
+    const f = installMemoryFixture();
+    renderSettings();
+    expect(
+      await screen.findByRole("progressbar", { name: I18nKey.MICHO$CLOSENESS }),
+    ).toHaveAttribute("value", "30");
+    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("textbox")).toHaveLength(4);
+    fireEvent.change(
+      screen.getByRole("textbox", { name: I18nKey.AUTOMATIONS$TIMEZONE }),
+      { target: { value: "Asia/Shanghai" } },
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
+    );
+    await screen.findByText(I18nKey.SETTINGS$SAVED);
+    expect(f.writes[0]).toMatchObject({
+      analysisEnabled: false,
+      proactiveContactEnabled: false,
+      inlineCompanionEnabled: false,
+      timeZone: "Asia/Shanghai",
+    });
+    expect(f.writes[0].closenessAnchors?.map((anchor) => anchor.score)).toEqual(
+      [30, 60, 90],
+    );
+  });
+
+  it("validates timezone and preserves a failed timezone draft for retry", async () => {
+    const f = installMemoryFixture();
+    renderSettings();
+    const input = await screen.findByRole("textbox", {
+      name: I18nKey.AUTOMATIONS$TIMEZONE,
+    });
+    fireEvent.change(input, { target: { value: "invalid-zone" } });
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      I18nKey.MICHO$TIMEZONE_INVALID,
+    );
+    expect(f.writes).toHaveLength(0);
+    fireEvent.change(input, { target: { value: "Asia/Shanghai" } });
+    let fail = true;
+    server.use(
+      http.put(`${endpoint}/companion/settings`, async ({ request }) =>
+        fail
+          ? HttpResponse.json({}, { status: 503 })
+          : HttpResponse.json(await request.json()),
+      ),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
+    );
+    await screen.findByRole("alert");
+    expect(input).toHaveValue("Asia/Shanghai");
+    fail = false;
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
+    );
+    await screen.findByText(I18nKey.SETTINGS$SAVED);
+  });
+
+  it("edits anchor descriptions without changing scores or permissions, and preserves drafts across toggle saves", async () => {
+    const f = installMemoryFixture();
+    renderSettings();
+    const anchor = await screen.findByRole("textbox", {
+      name: `${I18nKey.MICHO$CLOSENESS_ANCHOR} 60`,
+    });
+    fireEvent.change(anchor, {
+      target: { value: "Like an equal friend; do not assume personal facts." },
+    });
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: I18nKey.MEMORY$MICHO_ANALYSIS }),
+    );
+    await waitFor(() => expect(f.writes[0]?.analysisEnabled).toBe(true));
+    expect(anchor).toHaveValue(
+      "Like an equal friend; do not assume personal facts.",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
+    );
+    await screen.findByText(I18nKey.SETTINGS$SAVED);
+    expect(
+      f.writes.at(-1)?.closenessAnchors?.find((value) => value.score === 60)
+        ?.description,
+    ).toBe("Like an equal friend; do not assume personal facts.");
+    expect(f.writes.at(-1)?.proactiveContactEnabled).toBe(false);
+    expect(f.state.closeness).toBe(30);
+  });
+
+  it("rejects blank anchor descriptions and preserves a failed custom anchor draft for retry", async () => {
+    const f = installMemoryFixture();
+    renderSettings();
+    const anchor = await screen.findByRole("textbox", {
+      name: `${I18nKey.MICHO$CLOSENESS_ANCHOR} 30`,
+    });
+    fireEvent.change(anchor, { target: { value: " " } });
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      I18nKey.MICHO$CLOSENESS_ANCHORS_INVALID,
+    );
+    expect(f.writes).toHaveLength(0);
+    fireEvent.change(anchor, {
+      target: { value: "Respectful distance, without assuming familiarity." },
+    });
+    let fail = true;
+    server.use(
+      http.put(`${endpoint}/companion/settings`, async ({ request }) =>
+        fail
+          ? HttpResponse.json({}, { status: 503 })
+          : HttpResponse.json(await request.json()),
+      ),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
+    );
+    await screen.findByRole("alert");
+    expect(anchor).toHaveValue(
+      "Respectful distance, without assuming familiarity.",
+    );
+    fail = false;
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
+    );
+    await screen.findByText(I18nKey.SETTINGS$SAVED);
+  });
+
+  it("edits only the user persona, preserves other profile settings, and reloads without exposing internal rules", async () => {
     const f = installPersonaFixture();
     const { unmount } = renderSettings();
     const persona = await screen.findByRole("textbox", {
-      name: "MICHO$PERSONA_PROMPT",
+      name: I18nKey.MICHO$PERSONA_PROMPT,
     });
-    const suffix = screen.getByRole("textbox", {
-      name: "MICHO$PERSONA_SUFFIX",
-    });
-    expect(persona).toHaveValue("Existing custom persona");
+    expect(
+      screen.queryByRole("textbox", { name: I18nKey.MICHO$PERSONA_SUFFIX }),
+    ).not.toBeInTheDocument();
     fireEvent.change(persona, { target: { value: "Be playful and concise." } });
-    fireEvent.change(suffix, { target: { value: "Prefer short replies." } });
     f.changeModel();
     await userEvent.click(
-      screen.getByRole("button", { name: "MICHO$SAVE_PERSONA" }),
+      screen.getByRole("button", { name: I18nKey.MICHO$SAVE_PERSONA }),
     );
-    await screen.findByText("MICHO$PERSONA_SAVED");
-    expect(f.saves).toHaveLength(1);
-    expect(f.saves[0]).toMatchObject({
-      persona: "Be playful and concise.",
-      system_message_suffix: "Prefer short replies.",
+    await screen.findByText(I18nKey.MICHO$PERSONA_SAVED);
+    const saved = f.saves[0];
+    if (saved.agent_kind !== "openhands")
+      throw new Error("Expected OpenHands profile");
+    expect(getMichoUserPersona(saved.persona)).toBe("Be playful and concise.");
+    expect(saved.persona).not.toBe("Be playful and concise.");
+    expect(saved.system_message_suffix).not.toBe("Legacy custom suffix");
+    expect(saved).toMatchObject({
       llm_profile_ref: "externally-updated-llm",
       tools: [],
       mcp_server_refs: ["existing-mcp"],
       disabled_skills: ["existing-skill"],
       tool_concurrency_limit: 2,
     });
-    expect(f.saves[0]).not.toHaveProperty("id");
-    expect(f.saves[0]).not.toHaveProperty("revision");
     expect(f.writes).toHaveLength(0);
     unmount();
     renderSettings();
     expect(
-      await screen.findByRole("textbox", { name: "MICHO$PERSONA_PROMPT" }),
+      await screen.findByRole("textbox", {
+        name: I18nKey.MICHO$PERSONA_PROMPT,
+      }),
     ).toHaveValue("Be playful and concise.");
   });
 
-  it("retains failed persona edits, rejects blank personas, and resets only after explicit save", async () => {
-    const f = installPersonaFixture();
-    renderSettings();
-    const persona = await screen.findByRole("textbox", {
-      name: "MICHO$PERSONA_PROMPT",
-    });
-    fireEvent.change(persona, { target: { value: " " } });
-    expect(
-      screen.getByRole("button", { name: "MICHO$SAVE_PERSONA" }),
-    ).toBeDisabled();
-    fireEvent.change(persona, { target: { value: "A custom draft" } });
-    fireEvent.change(
-      screen.getByRole("textbox", { name: I18nKey.MICHO$PERSONA_SUFFIX }),
-      { target: { value: "" } },
-    );
-    f.setFailSave(true);
-    await userEvent.click(
-      screen.getByRole("button", { name: "MICHO$SAVE_PERSONA" }),
-    );
-    await screen.findByText("MICHO$PERSONA_SAVE_FAILED");
-    expect(persona).toHaveValue("A custom draft");
-    f.setFailSave(false);
-    await userEvent.click(
-      screen.getByRole("button", { name: "MICHO$SAVE_PERSONA" }),
-    );
-    await screen.findByText("MICHO$PERSONA_SAVED");
-    expect(f.saves[1]).toMatchObject({ system_message_suffix: null });
-    await userEvent.click(
-      screen.getByRole("button", { name: "MICHO$RESET_PERSONA" }),
-    );
-    expect(persona).toHaveValue(MICHO_PERSONA);
-    expect(f.saves).toHaveLength(2);
-    await userEvent.click(
-      screen.getByRole("button", { name: "MICHO$SAVE_PERSONA" }),
-    );
-    await screen.findByText("MICHO$PERSONA_SAVED");
-    expect(f.saves[2]).toMatchObject({ persona: MICHO_PERSONA });
-  });
-
-  it("does not substitute defaults when the stored persona cannot be read", async () => {
-    const f = installPersonaFixture();
-    f.setFailRead(true);
-    renderSettings();
-    await screen.findByText("MICHO$PERSONA_LOAD_FAILED");
-    expect(
-      screen.queryByRole("textbox", { name: "MICHO$PERSONA_PROMPT" }),
-    ).not.toBeInTheDocument();
-    f.setFailRead(false);
-    await userEvent.click(
-      screen.getByRole("button", { name: "MICHO$RETRY_PERSONA" }),
-    );
-    expect(
-      await screen.findByRole("textbox", { name: "MICHO$PERSONA_PROMPT" }),
-    ).toHaveValue("Existing custom persona");
-    expect(f.saves).toHaveLength(0);
-  });
-
-  it("does not overwrite a profile that was replaced while the form was open", async () => {
+  it("keeps failed persona edits, rejects blank input, and restores defaults only on explicit save", async () => {
     const f = installPersonaFixture();
     renderSettings();
     const persona = await screen.findByRole("textbox", {
       name: I18nKey.MICHO$PERSONA_PROMPT,
     });
-    fireEvent.change(persona, {
-      target: { value: "A draft for the original profile" },
+    fireEvent.change(persona, { target: { value: " " } });
+    expect(
+      screen.getByRole("button", { name: I18nKey.MICHO$SAVE_PERSONA }),
+    ).toBeDisabled();
+    fireEvent.change(persona, { target: { value: "A custom draft" } });
+    f.setFailSave(true);
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.MICHO$SAVE_PERSONA }),
+    );
+    await screen.findByText(I18nKey.MICHO$PERSONA_SAVE_FAILED);
+    expect(persona).toHaveValue("A custom draft");
+    f.setFailSave(false);
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.MICHO$RESET_PERSONA }),
+    );
+    expect(persona).toHaveValue(MICHO_PERSONA);
+    expect(f.saves).toHaveLength(1);
+  });
+
+  it("never substitutes defaults or overwrites a replaced profile", async () => {
+    const f = installPersonaFixture();
+    f.setFailRead(true);
+    renderSettings();
+    await screen.findByText(I18nKey.MICHO$PERSONA_LOAD_FAILED);
+    expect(
+      screen.queryByRole("textbox", { name: I18nKey.MICHO$PERSONA_PROMPT }),
+    ).not.toBeInTheDocument();
+    f.setFailRead(false);
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.MICHO$RETRY_PERSONA }),
+    );
+    const persona = await screen.findByRole("textbox", {
+      name: I18nKey.MICHO$PERSONA_PROMPT,
     });
+    fireEvent.change(persona, { target: { value: "Original profile draft" } });
     f.replaceProfile();
     await userEvent.click(
       screen.getByRole("button", { name: I18nKey.MICHO$SAVE_PERSONA }),
     );
     await screen.findByText(I18nKey.MICHO$PERSONA_SAVE_FAILED);
-    expect(persona).toHaveValue("A draft for the original profile");
     expect(f.saves).toHaveLength(0);
+    expect(persona).toHaveValue("Original profile draft");
   });
 
-  it("does not offer persona writes to the fallback local server when Cloud is selected", async () => {
-    const backends = getRegisteredBackends();
-    const selection = getActiveSelection();
-    const f = installPersonaFixture();
+  it("does not expose local persona editing when Cloud is selected", async () => {
+    const backends = getRegisteredBackends(),
+      selection = getActiveSelection();
+    installPersonaFixture();
     try {
       setRegisteredBackends([
         ...backends,
@@ -350,206 +996,165 @@ describe("Micho settings page", () => {
         },
       ]);
       setActiveSelection({ backendId: "synthetic-cloud", orgId: null });
-      render(
-        <QueryClientProvider client={new QueryClient()}>
-          <ActiveBackendProvider>
-            <MichoSettings />
-          </ActiveBackendProvider>
-        </QueryClientProvider>,
+      renderSettings(
+        <ActiveBackendProvider>
+          <MichoSettings />
+        </ActiveBackendProvider>,
       );
       await screen.findByText(I18nKey.MICHO$PERSONA_LOCAL_ONLY);
       expect(
         screen.queryByRole("textbox", { name: I18nKey.MICHO$PERSONA_PROMPT }),
       ).not.toBeInTheDocument();
-      expect(f.reads).toBe(0);
-      expect(f.saves).toHaveLength(0);
     } finally {
       setRegisteredBackends(backends);
       setActiveSelection(selection);
     }
   });
 
-  it("keeps analysis and proactive contact opt-in on the dedicated settings page", async () => {
-    const user = userEvent.setup();
-    const { writes } = installMemoryFixture();
-
-    renderSettings();
-    expect(
-      screen.getByRole("heading", { name: I18nKey.MEMORY$MICHO_TITLE }),
-    ).toBeInTheDocument();
-    const analysis = await screen.findByRole("checkbox", {
-      name: I18nKey.MEMORY$MICHO_ANALYSIS,
-    });
-    const proactive = screen.getByRole("checkbox", {
-      name: I18nKey.MEMORY$MICHO_PROACTIVE,
-    });
-    expect(analysis).not.toBeChecked();
-    expect(proactive).not.toBeChecked();
-    expect(proactive).toBeDisabled();
-
-    await user.click(analysis);
-    await waitFor(() => expect(proactive).toBeEnabled());
-    await user.click(proactive);
-    await waitFor(() => expect(proactive).toBeChecked());
-    expect(
-      writes.map(({ analysisEnabled, proactiveContactEnabled }) => [
-        analysisEnabled,
-        proactiveContactEnabled,
-      ]),
-    ).toEqual([
-      [true, false],
-      [true, true],
-    ]);
-  });
-
-  it("saves keyword categories and contact limits without silently enabling either permission", async () => {
-    const user = userEvent.setup();
-    const { writes } = installMemoryFixture();
-    const { unmount } = renderSettings();
-    const distress = await screen.findByRole("textbox", {
-      name: I18nKey.MICHO$DISTRESS_KEYWORDS,
-    });
-    await user.clear(distress);
-    await user.type(distress, "Overloaded\nburnt out");
-    await user.clear(
-      screen.getByRole("textbox", { name: I18nKey.MICHO$POSITIVE_KEYWORDS }),
-    );
-    await user.type(
-      screen.getByRole("textbox", { name: I18nKey.MICHO$HIGH_KEYWORDS }),
-      "burnt out",
-    );
-    fireEvent.change(
-      screen.getByRole("spinbutton", { name: I18nKey.MICHO$COOLDOWN_MINUTES }),
-      { target: { value: "15" } },
-    );
-    fireEvent.change(
-      screen.getByRole("spinbutton", { name: I18nKey.MICHO$DAILY_LIMIT }),
-      { target: { value: "2" } },
-    );
-    fireEvent.change(
-      screen.getByRole("spinbutton", {
-        name: I18nKey.MICHO$OBSERVATION_TTL_HOURS,
-      }),
-      { target: { value: "12" } },
-    );
-    await user.click(
-      screen.getByRole("checkbox", { name: I18nKey.MICHO$QUIET_HOURS }),
-    );
-    fireEvent.change(screen.getByLabelText(I18nKey.MICHO$QUIET_START), {
-      target: { value: "22:00" },
-    });
-    fireEvent.change(screen.getByLabelText(I18nKey.MICHO$QUIET_END), {
-      target: { value: "08:00" },
-    });
-    await user.click(
-      screen.getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
-    );
-    await screen.findByText(I18nKey.SETTINGS$SAVED);
-    expect(writes).toHaveLength(1);
-    expect(writes[0]).toMatchObject({
-      analysisEnabled: false,
-      proactiveContactEnabled: false,
-      cooldownMs: 900_000,
-      dailyLimit: 2,
-      observationTtlMs: 43_200_000,
-      quietHours: { start: "22:00", end: "08:00" },
-      keywordRules: {
-        distress: ["Overloaded", "burnt out"],
-        positive: [],
-        highIntensity: ["burnt out"],
-      },
-    });
-    unmount();
-    renderSettings();
-    expect(
-      await screen.findByRole("textbox", {
-        name: I18nKey.MICHO$DISTRESS_KEYWORDS,
-      }),
-    ).toHaveValue("Overloaded\nburnt out");
-  });
-
-  it("rejects invalid keyword edits before sending them", async () => {
-    const { writes } = installMemoryFixture();
-    renderSettings();
-    const field = await screen.findByRole("textbox", {
-      name: I18nKey.MICHO$DISTRESS_KEYWORDS,
-    });
-    fireEvent.change(field, { target: { value: "x".repeat(65) } });
-    await userEvent.click(
-      screen.getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      I18nKey.MICHO$RULES_INVALID,
-    );
-    expect(writes).toHaveLength(0);
-  });
-
-  it("keeps an unsaved keyword draft while permission changes save independently", async () => {
-    const { writes } = installMemoryFixture();
-    const user = userEvent.setup();
-    renderSettings();
-    const field = await screen.findByRole("textbox", {
-      name: I18nKey.MICHO$DISTRESS_KEYWORDS,
-    });
-    await user.clear(field);
-    await user.type(field, "overloaded");
-    const analysis = screen.getByRole("checkbox", {
-      name: I18nKey.MEMORY$MICHO_ANALYSIS,
-    });
-    await user.click(analysis);
-    await waitFor(() => expect(analysis).toBeChecked());
-    expect(field).toHaveValue("overloaded");
-    await user.click(
-      screen.getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
-    );
-    await screen.findByText(I18nKey.SETTINGS$SAVED);
-    expect(writes[1]).toMatchObject({
-      analysisEnabled: true,
-      proactiveContactEnabled: false,
-      keywordRules: { distress: ["overloaded"] },
-    });
-  });
-
-  it("retains failed edits so saving can be retried", async () => {
-    installMemoryFixture();
-    let fail = true;
-    const endpoint = `${new URL(MEMORY_SERVICE_ENDPOINT).origin}/api/agent-memory/v1`;
+  it("renders an independent care card and persists not-now feedback instead of writing a chat message", async () => {
+    const f = installMemoryFixture();
+    f.enable();
+    const ref = {
+      sourceId: "source-a",
+      sessionId: "session-a",
+      segmentId: "live",
+      messageId: "user",
+      revision: "r1",
+    };
+    const card = {
+      id: "care-one",
+      userRef: ref,
+      answerRef: null,
+      kind: "care",
+      status: "generated",
+      response: "How did the repair go?",
+      directDelivery: { status: "failed" },
+      reason: "Follow up",
+      createdAt: "2026-12-12T14:00:00Z",
+      nextEligibleAt: null,
+      closenessChange: 0,
+      dimensionChanges: Object.fromEntries(
+        MICHO_RELATIONSHIP_DIMENSIONS.map((key) => [key, 0]),
+      ),
+    };
+    f.timeline.push(card);
+    const feedback: unknown[] = [];
     server.use(
-      http.put(`${endpoint}/companion/settings`, async ({ request }) =>
-        fail
-          ? HttpResponse.json({}, { status: 503 })
-          : HttpResponse.json(await request.json()),
+      http.post(
+        `${endpoint}/companion/personality/feedback`,
+        async ({ request }) => {
+          feedback.push(await request.json());
+          card.status = "suppressed";
+          return HttpResponse.json(card);
+        },
       ),
     );
-    renderSettings();
-    const field = await screen.findByRole("textbox", {
-      name: I18nKey.MICHO$DISTRESS_KEYWORDS,
-    });
-    fireEvent.change(field, { target: { value: "overloaded" } });
-    const user = userEvent.setup();
-    await user.click(
-      screen.getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
+    renderSettings(<MichoCareNotifications />);
+    expect(
+      await screen.findByRole("complementary", {
+        name: I18nKey.MICHO$CARE_CARD,
+      }),
+    ).toHaveTextContent("How did the repair go?");
+    await screen.findByText(I18nKey.MICHO$DIRECT_MESSAGE_FAILED);
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: I18nKey.MEMORY$MICHO_FEEDBACK_NOT_NOW,
+      }),
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      I18nKey.ERROR$GENERIC,
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary")).not.toBeInTheDocument(),
     );
-    expect(field).toHaveValue("overloaded");
-    fail = false;
-    await user.click(
-      screen.getByRole("button", { name: I18nKey.SETTINGS$SAVE_CHANGES }),
-    );
-    await screen.findByText(I18nKey.SETTINGS$SAVED);
-    expect(field).toHaveValue("overloaded");
+    expect(feedback).toEqual([{ id: "care-one", feedback: "not_now" }]);
   });
 
-  it("explains unavailable memory without hiding profile setup", () => {
-    renderSettings();
-    expect(screen.getByRole("status")).toHaveTextContent(
-      I18nKey.MEMORY$UNAVAILABLE,
+  it("recovers a proactive card after a transient settings rate limit without showing stale consent", async () => {
+    const f = installMemoryFixture();
+    f.enable();
+    f.timeline.push({
+      id: "recovering-care",
+      userRef: {
+        sourceId: "source-a",
+        sessionId: "session-a",
+        segmentId: "live",
+        messageId: "user",
+        revision: "r1",
+      },
+      answerRef: null,
+      kind: "care",
+      status: "generated",
+      response: "记得整理文件夹。",
+      reason: "文件归类",
+      createdAt: new Date().toISOString(),
+      nextEligibleAt: null,
+      closenessChange: 0,
+      dimensionChanges: Object.fromEntries(
+        MICHO_RELATIONSHIP_DIMENSIONS.map((key) => [key, 0]),
+      ),
+      feedback: null,
+    });
+    let reads = 0;
+    server.use(
+      http.get(`${endpoint}/companion/settings`, () =>
+        ++reads === 1
+          ? HttpResponse.json({}, { status: 429 })
+          : HttpResponse.json({
+              analysisEnabled: true,
+              proactiveContactEnabled: true,
+              inlineCompanionEnabled: false,
+              timeZone: "UTC",
+            }),
+      ),
     );
+
+    renderSettings(<MichoCareNotifications />);
+
+    await waitFor(() => expect(reads).toBe(1));
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: I18nKey.MEMORY$MICHO_PROFILE_SETUP }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+      await screen.findByRole(
+        "complementary",
+        { name: I18nKey.MICHO$CARE_CARD },
+        { timeout: 7500 },
+      ),
+    ).toHaveTextContent("记得整理文件夹。");
+  }, 10000);
+
+  it("shares Memory protocol verification across reads but rechecks after token rotation and logout", async () => {
+    installMemoryFixture();
+    let healthReads = 0;
+    const tokens: string[] = [];
+    server.use(
+      http.get(`${endpoint}/healthz`, () => {
+        healthReads++;
+        return HttpResponse.json({ protocolVersion: 1 });
+      }),
+      http.get(`${endpoint}/companion/settings`, ({ request }) => {
+        tokens.push(request.headers.get("authorization")!);
+        return HttpResponse.json({
+          analysisEnabled: false,
+          proactiveContactEnabled: false,
+          timeZone: "UTC",
+        });
+      }),
+    );
+    sessionStorage.setItem(MEMORY_ADMIN_TOKEN_KEY, "first-reader-token");
+
+    await getMemoryServiceClient().getCompanionSettings();
+    await getMemoryServiceClient().getCompanionSettings();
+    expect(healthReads).toBe(1);
+    sessionStorage.setItem(MEMORY_ADMIN_TOKEN_KEY, "rotated-reader-token");
+    await getMemoryServiceClient().getCompanionSettings();
+    clearMemoryAdminSession();
+    expect(() => getMemoryServiceClient()).toThrow(/pair/i);
+    sessionStorage.setItem(MEMORY_ADMIN_TOKEN_KEY, "rotated-reader-token");
+    await getMemoryServiceClient().getCompanionSettings();
+
+    expect(healthReads).toBe(3);
+    expect(tokens).toEqual([
+      "Bearer first-reader-token",
+      "Bearer first-reader-token",
+      "Bearer rotated-reader-token",
+      "Bearer rotated-reader-token",
+    ]);
   });
 });

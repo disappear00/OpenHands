@@ -1,13 +1,22 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { randomUUID, randomBytes, createHmac } from "node:crypto";
+import { randomUUID, randomBytes, randomInt, createHmac } from "node:crypto";
 import { MemoryError } from "./client.mjs";
 import { authorizeConversation } from "./search.mjs";
 import {
   companionSettingsValid,
   normalizeCompanionSettings,
 } from "./emotional/settings.mjs";
+import {
+  initialMichoPersonality,
+  michoBindingKey,
+  applyMichoDecision,
+  MICHO_RELATIONSHIP_DIMENSIONS,
+  michoNextReviewAt,
+  MICHO_MAX_COOLDOWN_MS,
+  parseMichoCooldownRequest,
+} from "./emotional/personality-state.mjs";
 
 const id = (value) => typeof value === "string" && value.length > 0;
 const parse = (row) => (row ? JSON.parse(row.data) : null);
@@ -72,6 +81,16 @@ CREATE TABLE IF NOT EXISTS companion_events (
 );
 CREATE INDEX IF NOT EXISTS companion_events_session ON companion_events(source_id,session_id,created_at);
 `;
+const PERSONALITY_SCHEMA = `
+CREATE TABLE IF NOT EXISTS micho_timeline (
+  id TEXT PRIMARY KEY, binding_key TEXT NOT NULL, event_key TEXT NOT NULL,
+  source_id TEXT NOT NULL, session_id TEXT NOT NULL, status TEXT NOT NULL,
+  created_at TEXT NOT NULL, data TEXT NOT NULL,
+  UNIQUE(binding_key,event_key)
+);
+CREATE INDEX IF NOT EXISTS micho_timeline_binding ON micho_timeline(binding_key,created_at);
+CREATE INDEX IF NOT EXISTS micho_timeline_source ON micho_timeline(source_id,session_id);
+`;
 
 const SCHEMA = `
 CREATE TABLE sources (id TEXT PRIMARY KEY, connection_id TEXT NOT NULL UNIQUE, data TEXT NOT NULL);
@@ -116,11 +135,15 @@ ${MEMORY_SCHEMA}
 ${MESSAGE_CHANGE_SCHEMA}
 ${EMOTION_SCHEMA}
 ${COMPANION_SCHEMA}
-PRAGMA user_version=6;
+${PERSONALITY_SCHEMA}
+PRAGMA user_version=7;
 `;
 
 /** One connection owns the store and holds an exclusive instance lease. */
-export function openMemoryStore({ databasePath }) {
+export function openMemoryStore({
+  databasePath,
+  chooseDirectMessage = () => randomInt(2) === 0,
+}) {
   if (!id(databasePath)) throw new MemoryError("VALIDATION");
   if (databasePath !== ":memory:")
     mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 });
@@ -128,7 +151,7 @@ export function openMemoryStore({ databasePath }) {
   try {
     db = new DatabaseSync(databasePath, { timeout: 100 });
     const version = db.prepare("PRAGMA user_version").get().user_version;
-    if (version > 6) throw new MemoryError("UNSUPPORTED_SOURCE");
+    if (version > 7) throw new MemoryError("UNSUPPORTED_SOURCE");
     db.exec(
       "PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA journal_mode=WAL; PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;",
     );
@@ -149,6 +172,14 @@ export function openMemoryStore({ databasePath }) {
     }
     if (version > 0 && version < 6)
       db.exec(`${COMPANION_SCHEMA} PRAGMA user_version=6;`);
+    if (version > 0 && version < 7) {
+      db.exec(
+        `${MESSAGE_CHANGE_SCHEMA}${EMOTION_SCHEMA}${PERSONALITY_SCHEMA} PRAGMA user_version=7;`,
+      );
+      db.exec(
+        "INSERT OR REPLACE INTO companion_meta(key,value) SELECT 'micho-analysis-watermark',CAST(coalesce(max(row_id),0) AS TEXT) FROM messages;",
+      );
+    }
     db.exec("COMMIT");
     db.prepare(
       "INSERT OR IGNORE INTO memory_meta(key,value) VALUES('proposal-secret',?)",
@@ -240,6 +271,10 @@ export function openMemoryStore({ databasePath }) {
     statement(
       "INSERT INTO sources(id,connection_id,data) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
     ).run(config.id, config.connectionId, JSON.stringify(config));
+    retractMichoEvidence(
+      (event) =>
+        event.userRef.sourceId === config.id && !michoEvidenceAvailable(event),
+    );
     return source(config.id);
   }
 
@@ -415,6 +450,15 @@ export function openMemoryStore({ databasePath }) {
         if (current) {
           invalidateEvidence(item);
           invalidateEmotionEvidence(item);
+          retractMichoEvidence((event) =>
+            [event.userRef, event.answerRef]
+              .filter(Boolean)
+              .some(
+                (ref) =>
+                  key(ref).every((part, index) => part === key(item)[index]) &&
+                  ref.revision !== item.revision,
+              ),
+          );
           for (const row of statement(
             "SELECT id,data FROM companion_events WHERE source_id=? AND session_id=? AND (user_message_id=? OR answer_message_id=?)",
           ).all(sourceId, item.sessionId, item.messageId, item.messageId)) {
@@ -727,6 +771,14 @@ export function openMemoryStore({ databasePath }) {
   function forgetConversation(sourceId, sessionId) {
     if (!id(sourceId) || !id(sessionId)) throw new MemoryError("VALIDATION");
     transaction(() => {
+      const bindings = statement(
+        "SELECT DISTINCT binding_key FROM micho_timeline WHERE source_id=? AND session_id=?",
+      ).all(sourceId, sessionId);
+      for (const row of bindings) storedMichoPersonality(row.binding_key);
+      statement(
+        "DELETE FROM micho_timeline WHERE source_id=? AND session_id=?",
+      ).run(sourceId, sessionId);
+      for (const row of bindings) rebuildMichoPersonality(row.binding_key);
       for (const row of statement(
         "SELECT id,proposal_key,data FROM memories",
       ).all()) {
@@ -1204,13 +1256,33 @@ export function openMemoryStore({ databasePath }) {
   function setCompanionSettings(value) {
     if (!companionSettingsValid(value, { partial: true, allowUnknown: false }))
       throw new MemoryError("VALIDATION");
+    const previous = normalizeCompanionSettings(getCompanionSettings());
     const normalized = normalizeCompanionSettings({
-      ...getCompanionSettings(),
+      ...previous,
       ...value,
     });
+    if (!previous.analysisEnabled && normalized.analysisEnabled) {
+      statement(
+        "INSERT INTO companion_meta(key,value) SELECT 'micho-analysis-watermark',CAST(coalesce(max(row_id),0) AS TEXT) FROM messages WHERE true ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      ).run();
+    }
     statement(
       "INSERT INTO companion_meta(key,value) VALUES('settings',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
     ).run(JSON.stringify(normalized));
+    if (
+      JSON.stringify(previous) !== JSON.stringify(normalized) &&
+      getMichoSession()
+    ) {
+      const state = getMichoPersonality();
+      state.revision++;
+      writeMichoPersonality(state);
+    }
+    if (!normalized.analysisEnabled || !normalized.proactiveContactEnabled) {
+      cancelMichoPlans();
+      statement(
+        "UPDATE micho_timeline SET data=json_set(data,'$.directDelivery.status','cancelled') WHERE json_extract(data,'$.directDelivery.status') IN ('pending','failed','sending')",
+      ).run();
+    }
     return structuredClone(normalized);
   }
 
@@ -1221,7 +1293,7 @@ export function openMemoryStore({ databasePath }) {
     return row ? JSON.parse(row.value) : null;
   }
 
-  function setMichoSession(value) {
+  function normalizedMichoBinding(value) {
     if (
       !value ||
       typeof value !== "object" ||
@@ -1232,12 +1304,45 @@ export function openMemoryStore({ databasePath }) {
       !Number.isFinite(Date.parse(value.updatedAt))
     )
       throw new MemoryError("VALIDATION");
-    const binding = {
+    return {
       conversationId: value.conversationId,
       profileId: value.profileId,
       backendId: value.backendId,
       updatedAt: new Date(value.updatedAt).toISOString(),
     };
+  }
+
+  function moveMichoBinding(existing, binding) {
+    const oldKey = michoBindingKey(existing),
+      newKey = michoBindingKey(binding);
+    if (oldKey === newKey) return;
+    if (
+      statement("SELECT 1 FROM companion_meta WHERE key=?").get(
+        `micho-state:${newKey}`,
+      ) ||
+      statement("SELECT 1 FROM micho_timeline WHERE binding_key=? LIMIT 1").get(
+        newKey,
+      )
+    )
+      throw new MemoryError("CONFLICT");
+    const state =
+      storedMichoPersonality(oldKey) ?? initialMichoPersonality(existing);
+    statement(
+      "UPDATE micho_timeline SET binding_key=?,data=json_set(data,'$.bindingKey',?) WHERE binding_key=?",
+    ).run(newKey, newKey, oldKey);
+    statement(
+      "UPDATE companion_events SET data=json_set(data,'$.backendId',?) WHERE json_extract(data,'$.backendId') IS NULL AND id IN (SELECT json_extract(data,'$.companionEventId') FROM micho_timeline WHERE binding_key=?)",
+    ).run(binding.backendId, newKey);
+    state.bindingKey = newKey;
+    state.revision++;
+    writeMichoPersonality(state);
+    statement("DELETE FROM companion_meta WHERE key=?").run(
+      `micho-state:${oldKey}`,
+    );
+  }
+
+  function setMichoSession(value) {
+    const binding = normalizedMichoBinding(value);
     const existing = getMichoSession();
     if (
       existing &&
@@ -1247,10 +1352,46 @@ export function openMemoryStore({ databasePath }) {
           existing.backendId !== binding.backendId))
     )
       throw new MemoryError("CONFLICT");
-    statement(
-      "INSERT INTO companion_meta(key,value) VALUES('micho-session',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-    ).run(JSON.stringify(binding));
-    return structuredClone(binding);
+    return transaction(() => {
+      if (existing && michoBindingKey(existing) === michoBindingKey(binding))
+        return structuredClone(existing);
+      if (existing) moveMichoBinding(existing, binding);
+      statement(
+        "INSERT INTO companion_meta(key,value) VALUES('micho-session',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      ).run(JSON.stringify(binding));
+      return structuredClone(binding);
+    });
+  }
+
+  /** Explicit branch adoption: one relationship owner, no transcript rewriting. */
+  function migrateMichoSession(input) {
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      Object.keys(input).some((key) => !["from", "to"].includes(key))
+    )
+      throw new MemoryError("VALIDATION");
+    const from = normalizedMichoBinding(input.from),
+      to = normalizedMichoBinding(input.to);
+    if (
+      from.backendId !== to.backendId ||
+      from.profileId !== to.profileId ||
+      from.conversationId === to.conversationId
+    )
+      throw new MemoryError("CONFLICT");
+    return transaction(() => {
+      const existing = getMichoSession();
+      if (existing && michoBindingKey(existing) === michoBindingKey(to))
+        return existing;
+      if (!existing || michoBindingKey(existing) !== michoBindingKey(from))
+        throw new MemoryError("CONFLICT");
+      moveMichoBinding(existing, to);
+      statement(
+        "UPDATE companion_meta SET value=? WHERE key='micho-session'",
+      ).run(JSON.stringify(to));
+      return structuredClone(to);
+    });
   }
 
   function getMichoSession() {
@@ -1271,6 +1412,758 @@ export function openMemoryStore({ databasePath }) {
     )
       throw new MemoryError("CONFLICT");
     statement("DELETE FROM companion_meta WHERE key='micho-session'").run();
+  }
+
+  function getMichoPersonality() {
+    const binding = getMichoSession();
+    return (
+      storedMichoPersonality(michoBindingKey(binding)) ??
+      initialMichoPersonality(binding)
+    );
+  }
+
+  /** Migrate timing once; do not move the deadline on every timer tick. */
+  function refreshMichoCooldown(now) {
+    const state = getMichoPersonality();
+    const settings = normalizeCompanionSettings(getCompanionSettings());
+    if (
+      !state.bindingKey ||
+      !settings.analysisEnabled ||
+      !settings.proactiveContactEnabled ||
+      (state.cooldownPolicyVersion === 3 && !state.contactPaused)
+    )
+      return state;
+    for (const field of ["nextEligibleAt", "reviewDeferredUntil"])
+      if (Date.parse(state[field]) > now + MICHO_MAX_COOLDOWN_MS)
+        state[field] = new Date(now + MICHO_MAX_COOLDOWN_MS).toISOString();
+    if (state.activePlan) state.activePlan.dueAt = state.nextEligibleAt;
+    state.contactPaused = false;
+    state.cooldownPolicyVersion = 3;
+    state.revision++;
+    writeMichoPersonality(state);
+    return state;
+  }
+
+  function reserveMichoAction({ eventKey, userRef, answerRef, now }) {
+    return transaction(() => {
+      const state = refreshMichoCooldown(now);
+      const settings = normalizeCompanionSettings(getCompanionSettings());
+      if (
+        !state.bindingKey ||
+        !settings.analysisEnabled ||
+        !settings.proactiveContactEnabled ||
+        !michoEvidenceAvailable({ userRef, answerRef }) ||
+        !michoMessageIsNew(userRef)
+      )
+        throw new MemoryError("FORBIDDEN");
+      if (state.pendingAction) {
+        if (state.pendingAction.eventKey !== eventKey)
+          throw new MemoryError("CONFLICT");
+        return state.pendingAction;
+      }
+      if (Date.parse(state.nextEligibleAt) > now)
+        throw new MemoryError("CONFLICT");
+      state.pendingAction = {
+        id: randomUUID(),
+        eventKey,
+        userRef: storedRef(userRef),
+        answerRef: storedRef(answerRef),
+        attempt: 0,
+        retryAt: 0,
+      };
+      state.revision++;
+      writeMichoPersonality(state);
+      return structuredClone(state.pendingAction);
+    });
+  }
+
+  function failMichoAction(actionId, now) {
+    const state = getMichoPersonality();
+    if (state.pendingAction?.id !== actionId) return;
+    const attempt = Math.min((state.pendingAction.attempt ?? 0) + 1, 3);
+    state.pendingAction.attempt = attempt;
+    state.pendingAction.retryAt =
+      now + (attempt >= 3 ? 5 * 60000 : 15000 * 2 ** (attempt - 1));
+    state.nextEligibleAt = new Date(state.pendingAction.retryAt).toISOString();
+    state.revision++;
+    writeMichoPersonality(state);
+  }
+
+  function cancelMichoAction(actionId) {
+    return transaction(() => {
+      const state = getMichoPersonality();
+      if (!state.pendingAction || state.pendingAction.id !== actionId) return;
+      if (Date.parse(state.nextEligibleAt) === state.pendingAction.retryAt)
+        state.nextEligibleAt = state.activePlan?.dueAt ?? null;
+      state.pendingAction = null;
+      state.revision++;
+      writeMichoPersonality(state);
+    });
+  }
+
+  /** Explicit user override, never a model assessment or permission change. */
+  function setMichoCloseness(input) {
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      Object.keys(input).some(
+        (key) => !["binding", "score", "expectedRevision"].includes(key),
+      ) ||
+      !Number.isFinite(input.score) ||
+      input.score < 0 ||
+      input.score > 100 ||
+      !Number.isInteger(input.expectedRevision) ||
+      input.expectedRevision < 0 ||
+      !input.binding ||
+      !id(input.binding.conversationId) ||
+      !id(input.binding.profileId) ||
+      !id(input.binding.backendId)
+    )
+      throw new MemoryError("VALIDATION");
+    return transaction(() => {
+      const state = getMichoPersonality();
+      if (
+        !state.bindingKey ||
+        state.bindingKey !== michoBindingKey(input.binding) ||
+        state.revision !== input.expectedRevision
+      )
+        throw new MemoryError("CONFLICT");
+      const score = Math.round(input.score * 1000) / 1000;
+      state.closeness = score;
+      state.dimensions = Object.fromEntries(
+        MICHO_RELATIONSHIP_DIMENSIONS.map((key) => [key, score]),
+      );
+      state.baselineDimensions = structuredClone(state.dimensions);
+      // Earlier evidence remains auditable but must not be reapplied to the new
+      // user-selected baseline during feedback, deletion or source retraction.
+      state.scoreEpoch = (state.scoreEpoch ?? 0) + 1;
+      state.manualCloseness = { score, setAt: new Date().toISOString() };
+      state.revision++;
+      writeMichoPersonality(state);
+      return structuredClone(state);
+    });
+  }
+
+  function storedMichoPersonality(bindingKey) {
+    const row = statement("SELECT value FROM companion_meta WHERE key=?").get(
+      `micho-state:${bindingKey}`,
+    );
+    if (!row) return null;
+    const state = JSON.parse(row.value);
+    if (state.baselineDimensions) return state;
+    const assessed = statement(
+      "SELECT 1 FROM micho_timeline WHERE binding_key=? AND json_extract(data,'$.kind')='relationship' LIMIT 1",
+    ).get(bindingKey);
+    if (assessed) {
+      // The preceding producer initialized all dimensions at zero. Inferring a
+      // baseline from sums is unsafe after retraction and clamping at 0/100.
+      state.baselineDimensions = Object.fromEntries(
+        MICHO_RELATIONSHIP_DIMENSIONS.map((dimension) => [dimension, 0]),
+      );
+    } else {
+      const defaults = initialMichoPersonality(null);
+      state.baselineDimensions = defaults.baselineDimensions;
+      state.dimensions = defaults.dimensions;
+      state.closeness = defaults.closeness;
+    }
+    state.revision++;
+    writeMichoPersonality(state);
+    return state;
+  }
+
+  function michoMessageIsNew(ref) {
+    const watermark = Number(
+      statement(
+        "SELECT value FROM companion_meta WHERE key='micho-analysis-watermark'",
+      ).get()?.value ?? 0,
+    );
+    return (
+      (statement(
+        "SELECT row_id FROM messages WHERE source_id=? AND session_id=? AND segment_id=? AND message_id=? AND revision=?",
+      ).get(...key(ref), ref.revision)?.row_id ?? 0) > watermark
+    );
+  }
+
+  function writeMichoPersonality(state) {
+    statement(
+      "INSERT INTO companion_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+    ).run(`micho-state:${state.bindingKey}`, JSON.stringify(state));
+  }
+
+  function michoEvidenceAvailable(event) {
+    return [event.userRef, event.answerRef].filter(Boolean).every((ref) => {
+      const config = source(ref.sourceId);
+      const metadata = conversation(ref.sourceId, ref.sessionId);
+      return (
+        permittedSession(config, ref.sessionId) &&
+        getMessage(ref) &&
+        metadata &&
+        (metadata.scopeMapping === "personal"
+          ? config.allowPersonal
+          : metadata.scopeMapping === "project"
+            ? config.allowedProjects.includes(metadata.projectId)
+            : true)
+      );
+    });
+  }
+
+  function listMichoTimeline({ limit = 20, from } = {}) {
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      (from !== undefined && !Number.isFinite(Date.parse(from)))
+    )
+      throw new MemoryError("VALIDATION");
+    return statement(
+      `SELECT data FROM micho_timeline WHERE binding_key=? ${from ? "AND created_at>=?" : ""} ORDER BY created_at DESC,rowid DESC LIMIT ?`,
+    )
+      .all(
+        michoBindingKey(getMichoSession()),
+        ...(from ? [new Date(from).toISOString()] : []),
+        limit,
+      )
+      .map(parse);
+  }
+
+  function getMichoDecision(eventKey) {
+    return parse(
+      statement(
+        "SELECT data FROM micho_timeline WHERE binding_key=? AND event_key=?",
+      ).get(michoBindingKey(getMichoSession()), eventKey),
+    );
+  }
+
+  function cancelMichoPlans() {
+    const state = getMichoPersonality();
+    if (
+      !state.bindingKey ||
+      (!state.activePlan && !state.nextEligibleAt && !state.pendingAction)
+    )
+      return;
+    state.activePlan = null;
+    state.nextEligibleAt = null;
+    state.pendingAction = null;
+    state.revision++;
+    writeMichoPersonality(state);
+    statement(
+      "UPDATE micho_timeline SET data=json_set(data,'$.planCancelled',json('true')) WHERE binding_key=?",
+    ).run(state.bindingKey);
+  }
+
+  function rebuildMichoPersonality(bindingKey) {
+    const binding = JSON.parse(bindingKey);
+    const old = storedMichoPersonality(bindingKey);
+    const next = initialMichoPersonality(
+      {
+        backendId: binding[0],
+        profileId: binding[1],
+        conversationId: binding[2],
+      },
+      old?.baselineDimensions,
+    );
+    next.scoreEpoch = old?.scoreEpoch ?? 0;
+    next.careStartedAt = old?.careStartedAt ?? null;
+    next.reviewDeferredUntil = old?.reviewDeferredUntil ?? null;
+    if (old?.manualCloseness) next.manualCloseness = old.manualCloseness;
+    for (const row of statement(
+      "SELECT data FROM micho_timeline WHERE binding_key=? ORDER BY created_at,rowid",
+    ).all(bindingKey)) {
+      const event = parse(row);
+      if (event.status === "retracted") continue;
+      if (event.feedbackPlanningVersion >= 2 && event.planDeferredUntil) {
+        next.reviewDeferredAt = [next.reviewDeferredAt, event.feedbackAt]
+          .filter(Boolean)
+          .sort()
+          .at(-1);
+        next.reviewDeferredUntil = [
+          next.reviewDeferredUntil,
+          event.planDeferredUntil,
+        ]
+          .filter(Boolean)
+          .sort()
+          .at(-1);
+      }
+      for (const dimension of MICHO_RELATIONSHIP_DIMENSIONS)
+        if ((event.scoreEpoch ?? 0) === next.scoreEpoch)
+          next.dimensions[dimension] = Math.max(
+            0,
+            Math.min(
+              100,
+              next.dimensions[dimension] +
+                (event.dimensionChanges?.[dimension] ?? 0),
+            ),
+          );
+      if (event.kind === "relationship")
+        next.lastDirectInteractionAt = event.createdAt;
+      if (event.kind === "care") next.careStartedAt ??= event.createdAt;
+      if (!event.preservePlan) {
+        const dueAt = event.planDeferredUntil ?? event.nextEligibleAt;
+        next.nextEligibleAt = event.planCancelled ? null : dueAt;
+        next.activePlan =
+          event.scheduleCare && dueAt && !event.planCancelled
+            ? {
+                id: event.id,
+                dueAt,
+                userRef: event.userRef,
+                answerRef: event.answerRef,
+              }
+            : null;
+      }
+      if (
+        event.revisesCooldown &&
+        Date.parse(event.createdAt) >=
+          Date.parse(next.reviewDeferredAt ?? "1970-01-01")
+      )
+        next.reviewDeferredUntil = null;
+      if (event.planningVersion >= 2 || event.feedbackPlanningVersion >= 2) {
+        next.contactPaused = false;
+        next.planningVersion = 2;
+      } else if (
+        event.contactPreference === "space" ||
+        event.feedback === "not_now"
+      )
+        next.contactPaused = true;
+      if (
+        event.kind === "relationship" &&
+        event.contactPreference === "welcome"
+      )
+        next.contactPaused = false;
+      next.updatedAt = event.createdAt;
+    }
+    next.closeness =
+      Math.round(
+        (MICHO_RELATIONSHIP_DIMENSIONS.reduce(
+          (sum, key) => sum + next.dimensions[key],
+          0,
+        ) /
+          MICHO_RELATIONSHIP_DIMENSIONS.length) *
+          1000,
+      ) / 1000;
+    if (
+      !next.activePlan &&
+      old?.activePlan?.origin === "recovery" &&
+      michoEvidenceAvailable(old.activePlan)
+    ) {
+      next.activePlan = old.activePlan;
+      next.nextEligibleAt = old.nextEligibleAt;
+      next.contactPaused = false;
+      next.planningVersion = 2;
+    }
+    if (
+      next.activePlan &&
+      Date.parse(next.reviewDeferredUntil) > Date.parse(next.nextEligibleAt)
+    ) {
+      next.nextEligibleAt = next.reviewDeferredUntil;
+      next.activePlan.dueAt = next.reviewDeferredUntil;
+    }
+    if (
+      next.contactPaused ||
+      !normalizeCompanionSettings(getCompanionSettings()).analysisEnabled ||
+      !normalizeCompanionSettings(getCompanionSettings())
+        .proactiveContactEnabled
+    )
+      next.activePlan = null;
+    next.revision = (old?.revision ?? 0) + 1;
+    next.cooldownPolicyVersion = old?.cooldownPolicyVersion;
+    next.pendingAction =
+      old?.pendingAction &&
+      michoEvidenceAvailable(old.pendingAction) &&
+      normalizeCompanionSettings(getCompanionSettings()).analysisEnabled &&
+      normalizeCompanionSettings(getCompanionSettings()).proactiveContactEnabled
+        ? old.pendingAction
+        : null;
+    writeMichoPersonality(next);
+  }
+
+  function retractMichoEvidence(predicate) {
+    const bindings = new Set();
+    for (const row of statement(
+      "SELECT data FROM micho_timeline WHERE status<>'retracted'",
+    ).all()) {
+      const event = parse(row);
+      if (!predicate(event)) continue;
+      storedMichoPersonality(event.bindingKey);
+      event.status = "retracted";
+      event.response = null;
+      event.analysis = null;
+      event.trigger = null;
+      event.reason = "evidence_changed";
+      event.nextEligibleAt = null;
+      event.scheduleCare = false;
+      statement(
+        "UPDATE micho_timeline SET status='retracted',data=? WHERE id=?",
+      ).run(JSON.stringify(event), event.id);
+      if (event.companionEventId) {
+        statement(
+          "UPDATE companion_events SET status='retracted',data=json_set(data,'$.status','retracted','$.response',null,'$.analysis',null) WHERE id=?",
+        ).run(event.companionEventId);
+      }
+      bindings.add(event.bindingKey);
+    }
+    for (const bindingKey of bindings) rebuildMichoPersonality(bindingKey);
+  }
+
+  /** Atomic single writer for relationship changes, plans, timeline and supplements. */
+  function saveMichoDecision(value) {
+    return transaction(() => {
+      const state = getMichoPersonality();
+      if (getMichoDecision(value.eventKey))
+        return getMichoDecision(value.eventKey);
+      if (
+        value.bindingKey !== state.bindingKey ||
+        value.expectedRevision !== state.revision
+      )
+        throw new MemoryError("CONFLICT");
+      const userRef = storedRef(value.userRef);
+      const answerRef = value.answerRef ? storedRef(value.answerRef) : null;
+      const settings = normalizeCompanionSettings(getCompanionSettings());
+      const planning =
+        settings.analysisEnabled && settings.proactiveContactEnabled;
+      state.careStartedAt ??= statement(
+        "SELECT min(created_at) AS started FROM micho_timeline WHERE binding_key=? AND json_extract(data,'$.kind')='care'",
+      ).get(state.bindingKey).started;
+      if (
+        !id(value.id) ||
+        !id(value.eventKey) ||
+        ![
+          "relationship",
+          "cooldown",
+          "supplement",
+          "care",
+          "suppressed",
+        ].includes(value.kind) ||
+        !["generated", "suppressed"].includes(value.status) ||
+        !Number.isFinite(Date.parse(value.createdAt)) ||
+        typeof value.reason !== "string" ||
+        value.reason.length > 500 ||
+        (value.response !== null &&
+          (typeof value.response !== "string" ||
+            value.response.length > 2000)) ||
+        (value.nextEligibleAt !== null &&
+          (!Number.isFinite(Date.parse(value.nextEligibleAt)) ||
+            Date.parse(value.nextEligibleAt) <= Date.parse(value.createdAt))) ||
+        !michoEvidenceAvailable({ userRef, answerRef })
+      )
+        throw new MemoryError("VALIDATION");
+      if (value.kind === "cooldown") {
+        const user = getMessage(userRef),
+          request = user && parseMichoCooldownRequest(user.text);
+        if (
+          !settings.analysisEnabled ||
+          !request ||
+          user.role !== "user" ||
+          user.sessionId !== getMichoSession()?.conversationId ||
+          user.ingestionMode !== "live" ||
+          user.completion !== "complete" ||
+          user.historyKind === "replay" ||
+          !michoMessageIsNew(userRef) ||
+          value.status !== "suppressed" ||
+          value.response !== null ||
+          value.analysis !== null ||
+          value.relationshipChange ||
+          request.minutes !== value.cooldownRequest?.minutes ||
+          request.evidence !== value.cooldownRequest?.evidence
+        )
+          throw new MemoryError("VALIDATION");
+      }
+      if (
+        value.relationshipChange &&
+        MICHO_RELATIONSHIP_DIMENSIONS.some(
+          (key) =>
+            !Number.isFinite(value.relationshipChange[key]) ||
+            Math.abs(value.relationshipChange[key]) > 5,
+        )
+      )
+        throw new MemoryError("VALIDATION");
+      const event = {
+        id: value.id,
+        eventKey: value.eventKey,
+        bindingKey: state.bindingKey,
+        userRef,
+        answerRef,
+        kind: value.kind,
+        status: value.status,
+        reason: value.reason,
+        response: value.response,
+        createdAt: value.createdAt,
+        nextEligibleAt: planning
+          ? michoNextReviewAt({
+              suggested: value.nextEligibleAt,
+              now: Date.parse(value.createdAt),
+              previous: state.nextEligibleAt,
+              space: value.contactPreference === "space" || state.contactPaused,
+              shorten:
+                value.revisesCooldown || value.contactPreference === "welcome",
+            })
+          : value.nextEligibleAt,
+        scheduleCare: planning || value.scheduleCare === true,
+        planningVersion: planning ? 3 : undefined,
+        revisesCooldown: value.revisesCooldown === true,
+        contactPreference: value.contactPreference,
+        relationshipChange: value.relationshipChange ?? null,
+        preservePlan: value.preservePlan === true,
+        analysis: value.analysis,
+        ...(value.kind === "cooldown"
+          ? { cooldownRequest: { ...value.cooldownRequest, applied: planning } }
+          : {}),
+        trigger: value.trigger,
+        scoreEpoch: state.scoreEpoch ?? 0,
+      };
+      if (event.revisesCooldown) {
+        state.reviewDeferredUntil = null;
+        state.reviewDeferredAt = null;
+      }
+      if (
+        planning &&
+        Date.parse(state.reviewDeferredUntil) > Date.parse(event.nextEligibleAt)
+      )
+        event.nextEligibleAt = new Date(
+          Math.min(
+            Date.parse(state.reviewDeferredUntil),
+            Date.parse(event.createdAt) + MICHO_MAX_COOLDOWN_MS,
+          ),
+        ).toISOString();
+      if (event.kind === "care" && event.status === "generated") {
+        const selected = chooseDirectMessage();
+        if (typeof selected !== "boolean") throw new MemoryError("VALIDATION");
+        event.directDelivery = {
+          status: selected ? "pending" : "skipped",
+          destination: getMichoSession(),
+          eventId: event.id,
+          attempt: 0,
+          nextAttemptAt: 0,
+        };
+      }
+      const growth = (window) =>
+        statement(
+          "SELECT coalesce(sum(max(0,json_extract(data,'$.closenessChange'))),0) AS growth FROM micho_timeline WHERE binding_key=? AND status<>'retracted' AND created_at>? AND created_at<=?",
+        ).get(
+          state.bindingKey,
+          new Date(Date.parse(event.createdAt) - window).toISOString(),
+          event.createdAt,
+        ).growth;
+      const applied = applyMichoDecision(state, event, {
+        hour: growth(3600000),
+        day: growth(86400000),
+      });
+      event.dimensionChanges = applied.dimensionChanges;
+      event.closenessChange = applied.closenessChange;
+      if (event.preservePlan) {
+        applied.state.nextEligibleAt = state.nextEligibleAt;
+        applied.state.activePlan = state.activePlan;
+      }
+      if (planning) {
+        applied.state.planningVersion = 3;
+        applied.state.cooldownPolicyVersion = 3;
+      }
+      if (event.revisesCooldown) {
+        applied.state.reviewDeferredUntil = null;
+        applied.state.reviewDeferredAt = null;
+        if (applied.state.pendingAction)
+          applied.state.pendingAction.retryAt = Date.parse(
+            event.nextEligibleAt,
+          );
+      }
+      if (state.pendingAction?.eventKey === event.eventKey)
+        applied.state.pendingAction = null;
+      if (
+        !normalizeCompanionSettings(getCompanionSettings())
+          .proactiveContactEnabled
+      )
+        applied.state.activePlan = null;
+      if (
+        event.kind === "supplement" &&
+        event.status === "generated" &&
+        answerRef
+      ) {
+        const supplement = saveCompanionEvent({
+          id: value.id,
+          userRef,
+          answerRef,
+          sourceAgentMessageId: answerRef.messageId,
+          backendId: getMichoSession().backendId,
+          michoProfileId: getMichoSession().profileId,
+          analysis: event.analysis,
+          status: "generated",
+          reason: event.reason,
+          response: event.response,
+          createdAt: event.createdAt,
+          policyVersion: "personality-v1",
+        });
+        event.companionEventId = supplement.id;
+      }
+      statement(
+        "INSERT INTO micho_timeline(id,binding_key,event_key,source_id,session_id,status,created_at,data) VALUES(?,?,?,?,?,?,?,?)",
+      ).run(
+        event.id,
+        event.bindingKey,
+        event.eventKey,
+        userRef.sourceId,
+        userRef.sessionId,
+        event.status,
+        event.createdAt,
+        JSON.stringify(event),
+      );
+      writeMichoPersonality(applied.state);
+      return event;
+    });
+  }
+
+  function provideMichoFeedback(eventId, feedback) {
+    if (!["helpful", "not_now", "incorrect", "dismissed"].includes(feedback))
+      throw new MemoryError("VALIDATION");
+    return transaction(() => {
+      const event = parse(
+        statement(
+          "SELECT data FROM micho_timeline WHERE id=? AND binding_key=?",
+        ).get(eventId, michoBindingKey(getMichoSession())),
+      );
+      if (
+        !event ||
+        event.status === "retracted" ||
+        !michoEvidenceAvailable(event) ||
+        (event.feedback && event.feedback !== feedback)
+      )
+        throw new MemoryError("CONFLICT");
+      event.feedback = feedback;
+      event.feedbackAt ??= new Date().toISOString();
+      if (feedback !== "helpful") {
+        event.status = "suppressed";
+        if (
+          event.directDelivery &&
+          event.directDelivery.status !== "dispatched"
+        )
+          event.directDelivery.status = "cancelled";
+        const settings = normalizeCompanionSettings(getCompanionSettings());
+        if (settings.analysisEnabled && settings.proactiveContactEnabled) {
+          event.planDeferredUntil = michoNextReviewAt({
+            now: Date.parse(event.feedbackAt),
+            previous: getMichoPersonality().nextEligibleAt,
+            space: true,
+          });
+          event.feedbackPlanningVersion = 2;
+          event.planCancelled = false;
+          event.scheduleCare = true;
+          event.preservePlan = false;
+        } else {
+          event.planCancelled = true;
+          cancelMichoPlans();
+        }
+      }
+      statement("UPDATE micho_timeline SET status=?,data=? WHERE id=?").run(
+        event.status,
+        JSON.stringify(event),
+        eventId,
+      );
+      if (event.companionEventId)
+        statement(
+          "UPDATE companion_events SET status=?,data=json_set(data,'$.status',?,'$.feedback',?,'$.feedbackAt',?) WHERE id=?",
+        ).run(
+          event.status,
+          event.status,
+          feedback,
+          event.feedbackAt,
+          event.companionEventId,
+        );
+      rebuildMichoPersonality(event.bindingKey);
+      return event;
+    });
+  }
+
+  function writeMichoTimelineEvent(event) {
+    statement("UPDATE micho_timeline SET data=? WHERE id=?").run(
+      JSON.stringify(event),
+      event.id,
+    );
+  }
+
+  function michoDirectDeliveryAllowed(event) {
+    const settings = normalizeCompanionSettings(getCompanionSettings());
+    return (
+      event.status === "generated" &&
+      settings.analysisEnabled &&
+      settings.proactiveContactEnabled &&
+      michoBindingKey(event.directDelivery?.destination) ===
+        michoBindingKey(getMichoSession()) &&
+      michoEvidenceAvailable(event)
+    );
+  }
+
+  function claimMichoDirectMessage({ now, leaseMs = 60000 }) {
+    return transaction(() => {
+      for (const row of statement(
+        "SELECT data FROM micho_timeline WHERE json_extract(data,'$.directDelivery.status') IN ('pending','failed','sending') ORDER BY created_at,rowid",
+      ).all()) {
+        const event = parse(row),
+          delivery = event.directDelivery;
+        if (!michoDirectDeliveryAllowed(event)) {
+          delivery.status = "cancelled";
+          writeMichoTimelineEvent(event);
+          continue;
+        }
+        if (
+          delivery.nextAttemptAt > now ||
+          (delivery.status === "sending" && delivery.leaseExpiresAt > now)
+        )
+          continue;
+        delivery.status = "sending";
+        delivery.leaseId = randomUUID();
+        delivery.leaseExpiresAt = now + leaseMs;
+        writeMichoTimelineEvent(event);
+        return {
+          id: event.id,
+          eventId: delivery.eventId,
+          leaseId: delivery.leaseId,
+          destination: delivery.destination,
+          text: event.response,
+          userRef: event.userRef,
+          answerRef: event.answerRef,
+        };
+      }
+      return null;
+    });
+  }
+
+  function checkMichoDirectMessage(job) {
+    const event = parse(
+      statement("SELECT data FROM micho_timeline WHERE id=?").get(job.id),
+    );
+    return (
+      event &&
+      event.directDelivery?.status === "sending" &&
+      event.directDelivery?.leaseId === job.leaseId &&
+      michoDirectDeliveryAllowed(event)
+    );
+  }
+
+  function finishMichoDirectMessage({
+    id: eventId,
+    leaseId,
+    status,
+    now,
+    code,
+  }) {
+    return transaction(() => {
+      const event = parse(
+        statement("SELECT data FROM micho_timeline WHERE id=?").get(eventId),
+      );
+      if (!event || event.directDelivery?.leaseId !== leaseId) return;
+      const delivery = event.directDelivery;
+      delivery.status = status;
+      delivery.attempt++;
+      delivery.lastErrorCode = code ?? null;
+      delivery.nextAttemptAt =
+        status === "failed"
+          ? now + Math.min(60000 * delivery.attempt, MICHO_MAX_COOLDOWN_MS)
+          : 0;
+      if (status === "dispatched")
+        delivery.dispatchedAt = new Date(now).toISOString();
+      delete delivery.leaseId;
+      delete delivery.leaseExpiresAt;
+      writeMichoTimelineEvent(event);
+    });
   }
 
   /** Companion records are projections, never messages in either agent's transcript. */
@@ -1374,6 +2267,13 @@ export function openMemoryStore({ databasePath }) {
   }
 
   function provideCompanionFeedback(eventId, feedback) {
+    const timeline = parse(
+      statement("SELECT data FROM micho_timeline WHERE id=?").get(eventId),
+    );
+    if (timeline) {
+      provideMichoFeedback(eventId, feedback);
+      return getCompanionEvent(timeline.answerRef);
+    }
     if (!["helpful", "not_now", "incorrect", "dismissed"].includes(feedback))
       throw new MemoryError("VALIDATION");
     const event = parse(
@@ -1841,6 +2741,7 @@ export function openMemoryStore({ databasePath }) {
     setCompanionSettings,
     getCompanionSettings,
     setMichoSession,
+    migrateMichoSession,
     getMichoSession,
     clearMichoSession,
     saveCompanionEvent,
@@ -1848,6 +2749,20 @@ export function openMemoryStore({ databasePath }) {
     listCompanionEvents,
     listCompanionResponses,
     provideCompanionFeedback,
+    getMichoPersonality,
+    refreshMichoCooldown,
+    reserveMichoAction,
+    failMichoAction,
+    cancelMichoAction,
+    claimMichoDirectMessage,
+    checkMichoDirectMessage,
+    finishMichoDirectMessage,
+    setMichoCloseness,
+    michoMessageIsNew,
+    listMichoTimeline,
+    getMichoDecision,
+    saveMichoDecision,
+    provideMichoFeedback,
     registerCaptureLease,
     proposeMemory,
     createManualMemory,

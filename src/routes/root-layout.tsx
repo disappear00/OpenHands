@@ -45,6 +45,9 @@ import {
 const EnvironmentSwitchOverlay = React.lazy(
   () => import("#/components/features/backends/environment-switch-overlay"),
 );
+const MichoCareNotifications = React.lazy(
+  () => import("#/components/features/micho/micho-care-notifications"),
+);
 const AlertBanner = React.lazy(() =>
   import("#/components/features/alerts/alert-banner").then((m) => ({
     default: m.AlertBanner,
@@ -236,6 +239,7 @@ function MainAppContent() {
           <React.Suspense fallback={null}>
             <EnvironmentSwitchOverlay />
             <CommandMenu />
+            <MichoCareNotifications />
           </React.Suspense>
           <React.Suspense fallback={null}></React.Suspense>
           {showOnboardingPreview ? <OnboardingHost /> : null}

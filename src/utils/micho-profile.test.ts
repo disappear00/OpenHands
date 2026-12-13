@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentProfileSummary } from "#/api/agent-profiles-service/agent-profiles-service.api";
+import { getMichoUserPersona } from "@openhands/agent-memory";
 import {
   buildMichoProfileSaveInput,
   findMichoProfile,
@@ -16,7 +17,6 @@ describe("Micho profile definition", () => {
       mcp_server_refs: ["agent-memory"],
       secret_refs: [],
       tools: [],
-      persona: MICHO_PERSONA,
       condenser: {
         enabled: true,
         max_size: 80,
@@ -24,6 +24,7 @@ describe("Micho profile definition", () => {
         keep_first: 0,
       },
     });
+    expect(getMichoUserPersona(profile.persona)).toBe(MICHO_PERSONA);
   });
 
   it("does not confuse display names with another profile", () => {

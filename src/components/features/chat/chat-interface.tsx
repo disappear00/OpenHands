@@ -82,6 +82,7 @@ import { hasConversationStarted } from "./components/resolve-picker-kind";
 import { ComposerDockedProvider } from "#/context/composer-docked-context";
 import { isContentEmpty } from "./utils/chat-input.utils";
 import { useBindMichoSession } from "#/hooks/use-bind-micho-session";
+import { MichoBranchBindingNotice } from "#/components/features/micho/micho-branch-binding-notice";
 
 // Ctrl/Cmd+Enter in a text field that holds text belongs to that field (the
 // composer sends it); an empty field or any other target builds the plan.
@@ -943,6 +944,10 @@ export function ChatInterface({
             )}
 
             {!isArchivedConversation && <ResolvedConversationBanner />}
+            <MichoBranchBindingNotice
+              conversation={activeConversation}
+              readOnly={isArchivedConversation}
+            />
 
             {isArchivedConversation ? (
               // Archived / sandbox-error: show a read-only notice in place of
