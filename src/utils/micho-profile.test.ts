@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { http, HttpResponse } from "msw";
+import type {
+  AgentProfile,
+  AgentProfileSaveInput,
+} from "@openhands/typescript-client";
+import { server } from "#/mocks/node";
 import type { AgentProfileSummary } from "#/api/agent-profiles-service/agent-profiles-service.api";
 import { getMichoUserPersona } from "@openhands/agent-memory";
 import {
@@ -6,17 +12,18 @@ import {
   findMichoProfile,
   MICHO_PERSONA,
   MICHO_PROFILE_NAME,
+  ensureMichoProfile,
 } from "./micho-profile";
 
 describe("Micho profile definition", () => {
-  it("creates a restricted OpenHands profile with the fixed persona", () => {
+  it("keeps normal task tools available in a new Micho chat", () => {
     const profile = buildMichoProfileSaveInput("local-llm");
     expect(profile).toMatchObject({
       agent_kind: "openhands",
       llm_profile_ref: "local-llm",
       mcp_server_refs: ["agent-memory"],
       secret_refs: [],
-      tools: [],
+      tools: null,
       condenser: {
         enabled: true,
         max_size: 80,
@@ -25,6 +32,88 @@ describe("Micho profile definition", () => {
       },
     });
     expect(getMichoUserPersona(profile.persona)).toBe(MICHO_PERSONA);
+  });
+
+  it("uses default's selected tools and skills without replacing Micho's model or persona", async () => {
+    const original: Extract<AgentProfile, { agent_kind: "openhands" }> = {
+      id: "original-micho",
+      name: "renamed-micho",
+      revision: 1,
+      agent_kind: "openhands",
+      agent: "CodeActAgent",
+      llm_profile_ref: "micho-model",
+      persona: "My existing character",
+      tools: [],
+      public_skills: [],
+      disabled_skills: [],
+      mcp_server_refs: ["agent-memory", "custom-memory"],
+      secret_refs: [],
+      integration_refs: [],
+      condenser: {
+        condenser_kind: "llm_summarizing",
+        enabled: true,
+        max_size: 80,
+      },
+      system_message_suffix: "Keep my memory context",
+      verification: {
+        critic_enabled: false,
+        critic_mode: "off",
+        enable_iterative_refinement: false,
+        critic_threshold: 0.5,
+        max_refinement_iterations: 3,
+        critic_server_url: null,
+        critic_model_name: null,
+      },
+      tool_concurrency_limit: 1,
+    };
+    const defaults = {
+      ...original,
+      id: "default-id",
+      name: "default",
+      persona: "Not Micho",
+      llm_profile_ref: "other-model",
+      tools: [
+        { name: "terminal", params: {} },
+        { name: "file_editor", params: {} },
+      ],
+      public_skills: ["coding"],
+      disabled_skills: ["disabled-user-skill"],
+      tool_concurrency_limit: 4,
+    };
+    const writes: AgentProfileSaveInput[] = [];
+    server.use(
+      http.get("*/api/agent-profiles", () =>
+        HttpResponse.json({
+          profiles: [original, defaults],
+          active_agent_profile_id: defaults.id,
+        }),
+      ),
+      http.get("*/api/agent-profiles/default", () =>
+        HttpResponse.json({ profile: defaults }),
+      ),
+      http.get("*/api/agent-profiles/renamed-micho", () =>
+        HttpResponse.json({ profile: original }),
+      ),
+      http.post("*/api/agent-profiles/renamed-micho", async ({ request }) => {
+        writes.push((await request.json()) as AgentProfileSaveInput);
+        return HttpResponse.json({ name: original.name, message: "saved" });
+      }),
+    );
+
+    const result = await ensureMichoProfile(original.id!);
+
+    expect(result.id).toBe(original.id);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({
+      tools: defaults.tools,
+      public_skills: defaults.public_skills,
+      disabled_skills: defaults.disabled_skills,
+      tool_concurrency_limit: 4,
+      llm_profile_ref: original.llm_profile_ref,
+      persona: original.persona,
+      mcp_server_refs: original.mcp_server_refs,
+      condenser: original.condenser,
+    });
   });
 
   it("does not confuse display names with another profile", () => {

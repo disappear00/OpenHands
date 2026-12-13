@@ -17,6 +17,7 @@ import {
   findMichoProfile,
 } from "#/utils/micho-profile";
 import { mergeAgentProfileSaveInput } from "#/components/features/settings/agent-profiles/merge-agent-profile-save-input";
+import { synchronizeMichoConversationCapabilities } from "#/api/memory-service/micho-capabilities.api";
 import {
   buildMichoPersona,
   MICHO_INTERNAL_SUFFIX,
@@ -42,10 +43,31 @@ export function useOpenMicho() {
       if (binding) {
         if (binding.backendId !== backend.id)
           throw new Error("Micho is bound to another backend.");
-        await new ConversationClient(
+        const conversation = await new ConversationClient(
           getAgentServerClientOptions(),
         ).getConversation(binding.conversationId);
         checkBackend();
+        if (
+          conversation.launched_agent_profile?.agent_profile_id !==
+          binding.profileId
+        )
+          throw new Error("Bound Micho conversation profile changed.");
+        const profile = await ensureMichoProfile(binding.profileId);
+        checkBackend();
+        await synchronizeMichoConversationCapabilities(
+          binding.conversationId,
+          binding.profileId,
+          profile.name,
+          checkBackend,
+        );
+        const current = await memory.getMichoSession();
+        checkBackend();
+        if (
+          current?.conversationId !== binding.conversationId ||
+          current.profileId !== binding.profileId ||
+          current.backendId !== binding.backendId
+        )
+          throw new Error("Micho binding changed during tool recovery.");
         return binding.conversationId;
       }
       const settings = await getSettingsQueryFn();

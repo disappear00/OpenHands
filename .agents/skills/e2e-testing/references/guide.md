@@ -70,6 +70,17 @@
   provenance, permissions, pending job and model diagnostics before changing
   timeouts. Do not use a later assistant answer to bootstrap contact or relax
   evidence checks to obtain a pass.
+- `playwright.micho-tools.config.ts` / `tests/e2e/live/micho-tools.spec.ts` check
+  main-chat capabilities separately. Initialize the ordinary Memory opt-in before
+  creating a legacy profile that references its MCP server. Start a synthetic
+  empty-tool chat, retain its canonical originals and manual relationship baseline,
+  then reopen that same binding through Canvas. Require real default-selected tools,
+  unchanged persona/model/HEAD/original events and no extra user turn. Send a genuine
+  request to create a TXT file, verify the file bytes and a real file-editor action,
+  including with analysis switched off. Configuration state-sync events are not
+  user/chat turns. Use the isolated SDK override for the unpublished capability,
+  private state/ports, zero telemetry and credential cleanup. Diagnostics and media
+  stay in ignored `test-results-micho-tools/` / `.pr/`, not ordinary unit-test assets.
 - `npm run test:e2e:micho:condensation` uses a separate configuration and output directory (`test-results-micho-condensation/`) so threshold fixtures have fresh state and do not erase the companion smoke's artifacts. `micho-condensation.spec.ts` verifies the real preset's event-count and token thresholds separately. Synthetic history is appended via the published client's **message payload** (`role`/`content`, not nested `llm_message`); the server assigns event IDs. Read all event pages and verify every complete input before running the real agent. Its loopback observer forwards genuine Azure responses, including Responses SSE, unchanged and retains only whitelisted counts/IDs/token usage. It never supplies scripted responses. Check raw originals through canonical event GETs after condensation. SDK 1.66 Windows atomic-replace failures during fixture preparation are accepted only when a canonical read proves the exact message was already committed; never resend the POST or hide missing history. Record such partial writes in evidence. The successful acceptance run had zero partial writes.
 - The observer requires a random per-run forwarding credential, rejects unauthenticated callers, and keeps the real provider key only in the trusted test process. Save threshold evidence and request metrics as whitelisted JSON files under the test's output directory, then attach by path; body-only attachments are not durable files with the list reporter. A subsequent authenticated rerun recorded one verified partial write, so do not generalize the earlier clean run into a Windows write-safety guarantee.
 

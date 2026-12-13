@@ -7,7 +7,7 @@ export function useEnsureMichoProfile() {
   const queryClient = useQueryClient();
   const { backend, orgId } = useActiveBackend();
   return useMutation({
-    mutationFn: ensureMichoProfile,
+    mutationFn: () => ensureMichoProfile(),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: [...AGENT_PROFILES_QUERY_KEYS.all, backend.id, orgId],

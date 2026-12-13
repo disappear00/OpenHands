@@ -1,5 +1,6 @@
 import type { AgentProfileSaveInput } from "@openhands/typescript-client";
 import AgentProfilesService, {
+  WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME,
   type AgentProfileSummary,
 } from "#/api/agent-profiles-service/agent-profiles-service.api";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
@@ -7,6 +8,7 @@ import {
   buildMichoPersona,
   MICHO_INTERNAL_SUFFIX,
 } from "@openhands/agent-memory";
+import { mergeAgentProfileSaveInput } from "#/components/features/settings/agent-profiles/merge-agent-profile-save-input";
 
 export const MICHO_PROFILE_NAME = "micho";
 export { MICHO_AVATAR_PATH } from "#/constants/micho";
@@ -23,8 +25,24 @@ export const MICHO_CONDENSER_SETTINGS = {
   keep_first: 0,
 } as const;
 
+type OpenHandsProfileInput = Extract<
+  AgentProfileSaveInput,
+  { agent_kind: "openhands" }
+>;
+type ChatCapabilities = Pick<
+  OpenHandsProfileInput,
+  "tools" | "public_skills" | "disabled_skills" | "tool_concurrency_limit"
+>;
+const capabilitiesOf = (profile: ChatCapabilities): ChatCapabilities => ({
+  tools: profile.tools ?? null,
+  public_skills: profile.public_skills ?? null,
+  disabled_skills: profile.disabled_skills ?? [],
+  tool_concurrency_limit: profile.tool_concurrency_limit ?? 1,
+});
+
 export function buildMichoProfileSaveInput(
   llmProfileRef: string,
+  capabilities: ChatCapabilities = {},
 ): Extract<AgentProfileSaveInput, { agent_kind: "openhands" }> {
   if (!llmProfileRef.trim()) throw new Error("Micho requires an LLM profile.");
   return {
@@ -34,13 +52,10 @@ export function buildMichoProfileSaveInput(
     mcp_server_refs: ["agent-memory"],
     secret_refs: [],
     integration_refs: [],
-    public_skills: [],
-    disabled_skills: [],
+    ...capabilitiesOf(capabilities),
     persona: buildMichoPersona(MICHO_PERSONA),
     system_message_suffix: MICHO_SYSTEM_MESSAGE_SUFFIX,
-    tools: [],
     condenser: MICHO_CONDENSER_SETTINGS,
-    tool_concurrency_limit: 1,
   };
 }
 
@@ -55,20 +70,44 @@ export function findMichoProfile(
   );
 }
 
-export async function ensureMichoProfile(): Promise<AgentProfileSummary> {
-  const [{ profiles }, llmProfiles] = await Promise.all([
-    AgentProfilesService.listProfiles(),
-    ProfilesService.listProfiles(),
-  ]);
-  const existing = findMichoProfile(profiles);
-  if (existing) return existing;
+export async function ensureMichoProfile(
+  stableId?: string,
+): Promise<AgentProfileSummary> {
+  const { profiles } = await AgentProfilesService.listProfiles();
+  const existing = findMichoProfile(profiles, stableId);
+  if (stableId && !existing)
+    throw new Error("Bound Micho profile was not found.");
+  const { profile: defaults } = await AgentProfilesService.getProfile(
+    WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME,
+  );
+  if (defaults.agent_kind !== "openhands")
+    throw new Error("Micho requires an OpenHands default profile.");
+  const capabilities = capabilitiesOf(defaults);
+  if (existing) {
+    const { profile } = await AgentProfilesService.getProfile(existing.name);
+    if (profile.agent_kind !== "openhands" || profile.id !== existing.id)
+      throw new Error("Micho profile changed.");
+    if (
+      JSON.stringify(capabilitiesOf(profile)) !== JSON.stringify(capabilities)
+    ) {
+      await AgentProfilesService.saveProfile(
+        existing.name,
+        mergeAgentProfileSaveInput(profile, {
+          agent_kind: "openhands",
+          ...capabilities,
+        }),
+      );
+    }
+    return existing;
+  }
+  const llmProfiles = await ProfilesService.listProfiles();
   const llmProfileRef =
     llmProfiles.active_profile ?? llmProfiles.profiles[0]?.name;
   if (!llmProfileRef)
     throw new Error("Micho requires a configured LLM profile.");
   await AgentProfilesService.saveProfile(
     MICHO_PROFILE_NAME,
-    buildMichoProfileSaveInput(llmProfileRef),
+    buildMichoProfileSaveInput(llmProfileRef, capabilities),
   );
   const refreshed = await AgentProfilesService.listProfiles();
   const created = findMichoProfile(refreshed.profiles);

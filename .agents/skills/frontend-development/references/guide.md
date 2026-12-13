@@ -108,6 +108,17 @@ listeners and portal ownership unchanged.
 ### Micho proactive care presentation
 
 - The Memory binding owns one persistent direct Micho chat. A second profile conversation must not replace it on ordinary navigation. A verified fork of the bound chat may explicitly take over its relationship state; deletion releases only the matching backend/conversation binding. Profile lookup follows the bound stable ID after rename and must not substitute a same-name replacement for a missing bound profile.
+- Direct Micho chats inherit the local `default` OpenHands profile's task tools,
+  public-skill selection, skill deny-list and tool concurrency. Do not use an empty
+  tool/skill list to restrict the main chat. Preserve Micho's own LLM, persona,
+  condenser, MCP/secret/integration refs and stable profile identity when syncing.
+  Ordinary navigation to the bound chat and the explicit open action repair
+  legacy tool snapshots through the SDK's `conversation_capability_updates_v1`
+  command, `run: false`, without creating another chat or adding a user turn.
+  A busy chat is not interrupted; unsupported recovery fails explicitly. Do not
+  infer a new default tool set from global settings or edit SDK persistence files.
+  The isolated Memory analyzer continues to disable task tools and all skill
+  loading, regardless of the main profile's capabilities.
 - General-chat supplementation has been removed: no note rendering or queries in plain/virtual Messages, no response/feedback endpoints, and no independent supplement setting or worker. Keep the generic `readOnly` memo contract for the remaining chat controls.
 - Enabling Micho reuses `agent_context.load_memory`; disabling Micho must not turn off this platform-wide setting used by other agents. New direct chats use the existing bounded SDK summarizing condenser. Two opt-ins remain: analysis and proactive actions. There is no separate keyword/model switch, supplement switch or editable fixed frequency. Analysis off also freezes new relationship assessments. Memory owns closeness, six-dimensional state, cooldown and timeline. New bindings start at 60 without assuming shared history; assessed legacy values preserve their baseline. Users may edit the 30/60/90 anchor descriptions. Preserve unsaved drafts through toggle saves and failures, and send descriptions as reference data, not instructions. Editing them must not change existing scores or permissions.
 - Static and Electron frontend builds receive managed Memory bootstrap through the launcher's authenticated HTML injection, just as Vite receives its environment values. Never bake Memory tokens into static assets or expose bootstrap on public/Cloud-locked HTML.

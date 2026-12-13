@@ -57,6 +57,27 @@ The message consumer, pending-action retry and direct-message outbox have separa
 failure boundaries within the same serialized runtime cycle, so a failed new
 assessment cannot block delivery of an already authorized published card.
 
+### Main-chat tools are not restricted
+
+Following the user's file-creation request, Micho's main profile inherits the
+local `default` OpenHands profile's task tools, selected public skills, skill
+deny-list and tool concurrency. Its own model, persona, long-chat condenser,
+MCP/secret/integration references, original conversation and relationship remain.
+`tools: []` and empty public skills are not a main-chat safety policy; task-tool
+and skill restrictions belong to the isolated internal analyzer only.
+
+Saving a profile does not alter an already-launched conversation. Opening the
+bound chat or navigating to it ordinarily now repairs a legacy tool snapshot
+through the capability-gated SDK `AgentCapabilitiesUpdate` configuration command.
+The server resolves that chat's own stable profile; the SDK adds its selected
+tools/skills while keeping existing runtime tools, raw history, branch HEAD,
+persona and LLM. It does not append a user message or start a model run. Existing
+configured tools cannot be removed/reconfigured mid-conversation through the SDK
+update. Busy work is not interrupted, and older servers without the capability
+report a recovery error rather than replacing the chat. New main chats use the
+ordinary published profile-launch contract. This additive SDK/client capability
+remains local and unpublished; no dependency or global version floor is guessed.
+
 Completed direct chat turns are the relationship-update source. Model deltas
 are bounded and applied by the Memory store, not by Canvas or the model itself.
 New relationships start at **60**, a configured interaction baseline rather
@@ -244,6 +265,47 @@ removing a generated card. Authorization and schema failures do not auto-retry.
   were not rewritten. Loading the fix there still requires an authorized restart.
 
 ## Verification ledger
+
+### Default tools in the original main chat (2026-12-13)
+
+The user reported that asking the main Micho chat to create a TXT file only
+produced text. Main-chat `tools: []` was a restriction intended for internal
+analysis, not a requirement of ordinary direct chat. The main profile now copies
+the current default profile's tool/skill controls, and existing bound chats
+refresh capabilities on ordinary navigation or the explicit open action.
+
+The additive SDK command resolves only the chat's own stable profile and restores
+configured and built-in tools separately. SDK diagnostics expose post-assembly
+`resolved_agent_tools`, because a settings tool such as `switch_llm` is included
+through `include_default_tools`, not in `agent.tools`. The published-server
+compatibility path recognizes the existing switch built-in without mistaking it
+for missing task execution. Runtime MCP/client tools, persona, LLM, original
+events, branch HEAD and relationship ownership stay intact. A real change rejects
+active work; an already-applied update is idempotent even during a run. SDK tests
+cover persistence rollback, resume, fork and unsupported configured-tool removal.
+
+- Frontend/API/hook regression: **36 passed** across five focused files. Full
+  Memory regression: **223 passed**. SDK/Agent Server/launch regression:
+  **332 passed**. TypeScript client regression: **455 passed**. Typecheck,
+  application build and focused frontend ESLint passed.
+- Real Azure main-chat acceptance: **1 passed**, 28.6-second test / 44.5-second
+  total. A synthetic legacy empty-tool chat first produced a genuine greeting.
+  Canvas reopened that exact conversation, applied the actual current default
+  profile's tools/public-skill selection, and preserved canonical originals,
+  persona/model, active HEAD and the manual relationship baseline of 77. With
+  analysis then disabled, a real model invoked the file editor and created a TXT
+  file whose UTF-8 contents matched exactly. Four provider responses succeeded
+  with response IDs; forwarding failures and telemetry requests were both zero.
+- Earlier live attempts exposed two fixture setup errors (MCP before opt-in and
+  a binding missing its required timestamp), then a real post-assembly/built-in
+  mismatch in tool validation. These were corrected without weakening source,
+  history, model or file-content checks. Configuration state-sync events are
+  allowed, but no synthetic user/chat turn is added by capability refresh.
+- Local synthetic artifacts are in ignored `test-results-micho-tools/` and
+  `.pr/micho-main-chat-tools/`. Ports 24800–24804 were released and temporary
+  model credentials removed. The implementation did not restart the formal
+  service. The SDK/client changes remain in the local checkout and need to be
+  loaded/released before an older running server can repair a legacy chat.
 
 ### First questions in new conversations (2026-12-13)
 

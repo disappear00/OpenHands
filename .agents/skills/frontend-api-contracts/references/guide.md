@@ -193,6 +193,17 @@ return new ConversationClient(getAgentServerClientOptions()).someMethod(...);
 - Collapsible thinking: `ThinkAction` events and LLM extended reasoning (`reasoning_content` / `thinking_blocks` on `ActionEvent`) are rendered as collapsible sections via `CollapsibleThinking` (`src/components/conversation-events/chat/event-message-components/collapsible-thinking.tsx`). Collapsed by default to keep the chat compact — the thinking is often in English regardless of the user's conversation language. The `getReasoningContent()` helper in `event-thought-helpers.ts` extracts the content, preferring `reasoning_content` (plain string) and falling back to Anthropic `thinking_blocks`. i18n keys: `THINKING$TITLE`, `THINKING$EXPAND`, `THINKING$COLLAPSE`. Tests: `__tests__/components/conversation-events/chat/event-message-think-action.test.tsx`.
 
 - Tool selection is per agent profile: every local launch sends `agent_profile_id`, and the server builds the agent from the profile's `tools` (`null` = its standard set). Global `agent_settings.tools` only seeds `default` through the one-time migration in `use-migrate-default-agent-profile.ts`.
+- Micho main-chat tool restoration copies the current named `default` OpenHands
+  profile's tool/skill controls, preserving Micho's unrelated fields. Legacy
+  conversation snapshots require the capability-gated `AgentCapabilitiesUpdate`
+  command over the existing typed event transport with `run: false`; the Agent
+  Server resolves that conversation's own stable profile and updates only
+  capabilities. Never treat a profile save as proof the active chat changed.
+  New chats use the ordinary profile launch on existing servers; an old server
+  with missing tools reports an explicit recovery error instead of replacing the
+  conversation or sending a synthetic user message. The SDK/client capability is
+  currently a local, unpublished addition, so do not invent a released version
+  floor or replace the committed dependency with an unpublished git pin.
 
 - Settings naming is backend-aware today: local `/settings` is profile-oriented (`use-settings-nav-items.ts` renames the first settings item/title/subtitle to `LLM Profiles` and `chat-input-model.tsx` / `chat-input-actions.tsx` link there as `LLM Profiles`), while cloud keeps the generic `LLM Settings` copy because cloud still edits raw settings rather than saved profiles. The local profile editor (`llm-settings-local-view.tsx`) should keep explicit create/edit profile headings plus helper text so users know they are saving a profile, not mutating the current conversation directly.
 
