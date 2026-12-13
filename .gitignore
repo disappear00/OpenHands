@@ -11,6 +11,8 @@ logs/
 # mock-llm state dirs, the suite also drops an automation DB and an unignored
 # `secrets.json` here, which should never be committable.
 /.tmp/
+# Local pull-request review material and verification artifacts
+/.pr/
 dist/
 __pycache__
 
