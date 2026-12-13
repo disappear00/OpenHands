@@ -11,7 +11,7 @@ export const michoBindingKey = (binding) =>
     ? JSON.stringify([
         binding.backendId,
         binding.profileId,
-        binding.conversationId,
+        ...(binding.conversationId ? [binding.conversationId] : []),
       ])
     : null;
 const round = (value) => Math.round(value * 1000) / 1000;

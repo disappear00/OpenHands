@@ -1,9 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type {
-  MichoSessionBinding,
-  MichoPersonalityView,
-} from "@openhands/agent-memory";
+import type { MichoPersonalityView } from "@openhands/agent-memory";
 import { I18nKey } from "#/i18n/declaration";
 import { useSetMichoCloseness } from "#/hooks/mutation/use-set-micho-closeness";
 
@@ -11,7 +8,7 @@ export function MichoClosenessEditor({
   binding,
   state,
 }: {
-  binding: MichoSessionBinding;
+  binding: NonNullable<MichoPersonalityView["binding"]>;
   state: MichoPersonalityView["state"];
 }) {
   const { t } = useTranslation("openhands");

@@ -8,7 +8,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   AgentProfile,
   AgentProfileSaveInput,
@@ -17,6 +17,7 @@ import {
   getMichoUserPersona,
   MICHO_RELATIONSHIP_DIMENSIONS,
   type CompanionSettings,
+  type MichoIdentity,
 } from "@openhands/agent-memory";
 import { MICHO_PERSONA } from "#/utils/micho-profile";
 import { server } from "#/mocks/node";
@@ -42,6 +43,7 @@ import {
   LAST_CONVERSATION_STORAGE_KEY,
   setLastConversationId,
 } from "#/api/backend-registry/last-conversation-store";
+import { NavigationProvider } from "#/context/navigation-context";
 
 const endpoint = `${new URL(MEMORY_SERVICE_ENDPOINT).origin}/api/agent-memory/v1`;
 function renderSettings(child = <MichoSettings />) {
@@ -51,7 +53,9 @@ function renderSettings(child = <MichoSettings />) {
   return {
     queryClient,
     ...render(
-      <QueryClientProvider client={queryClient}>{child}</QueryClientProvider>,
+      <QueryClientProvider client={queryClient}>
+        <ActiveBackendProvider>{child}</ActiveBackendProvider>
+      </QueryClientProvider>,
     ),
   };
 }
@@ -82,10 +86,61 @@ function installMemoryFixture() {
     updatedAt: null,
   };
   const timeline: unknown[] = [];
+  let identity: MichoIdentity | null = null;
+  let createdProfile: AgentProfile | null = null;
   server.use(
     http.get("*/api/agent-profiles", () =>
-      HttpResponse.json({ profiles: [], active_agent_profile_id: null }),
+      HttpResponse.json({
+        profiles: createdProfile ? [createdProfile] : [],
+        active_agent_profile_id: null,
+      }),
     ),
+    http.get("*/api/agent-profiles/default", () =>
+      HttpResponse.json({
+        profile: {
+          id: "default-profile",
+          name: "default",
+          agent_kind: "openhands",
+          llm_profile_ref: "synthetic-model",
+          tools: [],
+          public_skills: [],
+          disabled_skills: [],
+          tool_concurrency_limit: 2,
+        },
+      }),
+    ),
+    http.get("*/api/profiles", () =>
+      HttpResponse.json({
+        profiles: [{ name: "synthetic-model" }],
+        active_profile: "synthetic-model",
+      }),
+    ),
+    http.post("*/api/agent-profiles/micho", async ({ request }) => {
+      createdProfile = {
+        ...((await request.json()) as AgentProfileSaveInput),
+        id: "synthetic-micho",
+        name: "micho",
+        revision: 1,
+        schema_version: 1,
+      } as AgentProfile;
+      return HttpResponse.json({
+        id: createdProfile.id,
+        name: createdProfile.name,
+        revision: 1,
+      });
+    }),
+    http.get("*/api/agent-profiles/micho", () =>
+      createdProfile
+        ? HttpResponse.json({ profile: createdProfile })
+        : HttpResponse.json({}, { status: 404 }),
+    ),
+    http.get(`${endpoint}/companion/identity`, () =>
+      HttpResponse.json(identity),
+    ),
+    http.put(`${endpoint}/companion/identity`, async ({ request }) => {
+      identity = (await request.json()) as MichoIdentity;
+      return HttpResponse.json(identity);
+    }),
     http.get(`${endpoint}/healthz`, () =>
       HttpResponse.json({ protocolVersion: 1 }),
     ),
@@ -232,7 +287,7 @@ describe("Micho settings page", () => {
     expect(screen.queryByText(/MICHO\$NO_COOLDOWN/)).not.toBeInTheDocument();
   });
 
-  it("applies the saved persona to the bound chat and the last-viewed Micho branch without creating chat turns", async () => {
+  it("applies the saved persona to the last-viewed Micho chat without creating chat turns or treating a legacy binding as the active chat", async () => {
     const f = installPersonaFixture();
     const backendId = getActiveBackend().backend.id;
     setLastConversationId(backendId, null, "micho-branch");
@@ -291,10 +346,7 @@ describe("Micho settings page", () => {
       screen.getByRole("button", { name: I18nKey.MICHO$SAVE_PERSONA }),
     );
     await screen.findByText(I18nKey.MICHO$PERSONA_SAVED);
-    expect(commands.map((command) => command.id)).toEqual([
-      "micho-chat",
-      "micho-branch",
-    ]);
+    expect(commands.map((command) => command.id)).toEqual(["micho-branch"]);
     if (f.saves[0].agent_kind !== "openhands")
       throw new Error("Expected an OpenHands profile save.");
     const savedPersona = f.saves[0].persona;
@@ -313,6 +365,7 @@ describe("Micho settings page", () => {
   it("keeps a persona draft when applying fails and retries the saved persona without another profile overwrite", async () => {
     const f = installPersonaFixture();
     const backendId = getActiveBackend().backend.id;
+    setLastConversationId(backendId, null, "micho-chat");
     let busy = true,
       applied = "Old persona",
       commands = 0;
@@ -381,10 +434,11 @@ describe("Micho settings page", () => {
     { supports: false, profileId: "synthetic-micho" },
     { supports: true, profileId: "changed-agent" },
   ])(
-    "does not pretend a persona applied on an unsupported server or changed target: %j",
+    "reports unsupported updates and leaves a foreign last-viewed chat alone: %j",
     async ({ supports, profileId }) => {
       const f = installPersonaFixture();
       const backendId = getActiveBackend().backend.id;
+      setLastConversationId(backendId, null, "micho-chat");
       let commands = 0;
       server.use(
         http.get(`${endpoint}/companion/session`, () =>
@@ -426,7 +480,11 @@ describe("Micho settings page", () => {
       await userEvent.click(
         screen.getByRole("button", { name: I18nKey.MICHO$SAVE_PERSONA }),
       );
-      await screen.findByText(I18nKey.MICHO$PERSONA_APPLY_FAILED);
+      await screen.findByText(
+        profileId === "synthetic-micho"
+          ? I18nKey.MICHO$PERSONA_APPLY_FAILED
+          : I18nKey.MICHO$PERSONA_SAVED,
+      );
       expect(commands).toBe(0);
       expect(f.saves).toHaveLength(1);
       expect(persona).toHaveValue("Keep this pending character.");
@@ -1051,7 +1109,9 @@ describe("Micho settings page", () => {
         name: I18nKey.MICHO$CARE_CARD,
       }),
     ).toHaveTextContent("How did the repair go?");
-    await screen.findByText(I18nKey.MICHO$DIRECT_MESSAGE_FAILED);
+    expect(
+      screen.getByRole("button", { name: I18nKey.MICHO$OPEN_CHAT }),
+    ).toBeEnabled();
     await userEvent.click(
       screen.getByRole("button", {
         name: I18nKey.MEMORY$MICHO_FEEDBACK_NOT_NOW,
@@ -1061,6 +1121,91 @@ describe("Micho settings page", () => {
       expect(screen.queryByRole("complementary")).not.toBeInTheDocument(),
     );
     expect(feedback).toEqual([{ id: "care-one", feedback: "not_now" }]);
+  });
+
+  it("opens a card's new session only after clicking and reopens it without automatically treating the click as helpful feedback", async () => {
+    const f = installPersonaFixture();
+    f.enable();
+    const card = {
+      id: "click-care",
+      userRef: {
+        sourceId: "source-a",
+        sessionId: "session-a",
+        segmentId: "live",
+        messageId: "user",
+        revision: "r1",
+      },
+      answerRef: null,
+      kind: "care",
+      status: "generated",
+      response: "慢慢来，我在。",
+      reason: "Current topic",
+      createdAt: new Date().toISOString(),
+      nextEligibleAt: null,
+      closenessChange: 0,
+      dimensionChanges: Object.fromEntries(
+        MICHO_RELATIONSHIP_DIMENSIONS.map((key) => [key, 0]),
+      ),
+      chat: { status: "unopened", conversationId: "new-card-chat" },
+    };
+    f.timeline.push(card);
+    const identity = {
+      profileId: "synthetic-micho",
+      backendId: getActiveBackend().backend.id,
+      updatedAt: new Date().toISOString(),
+    };
+    const requests: unknown[] = [];
+    const navigate = vi.fn();
+    server.use(
+      http.get(`${endpoint}/companion/identity`, () =>
+        HttpResponse.json(identity),
+      ),
+      http.put(`${endpoint}/companion/identity`, () =>
+        HttpResponse.json(identity),
+      ),
+      http.post(
+        `${endpoint}/companion/personality/chat`,
+        async ({ request }) => {
+          requests.push(await request.json());
+          card.chat.status = "ready";
+          return HttpResponse.json({
+            conversationId: "new-card-chat",
+            profileId: identity.profileId,
+            backendId: identity.backendId,
+          });
+        },
+      ),
+    );
+    renderSettings(
+      <NavigationProvider
+        value={{
+          currentPath: "/",
+          conversationId: null,
+          isNavigating: false,
+          navigate,
+        }}
+      >
+        <MichoCareNotifications />
+      </NavigationProvider>,
+    );
+    const button = await screen.findByRole("button", {
+      name: I18nKey.MICHO$OPEN_CHAT,
+    });
+    expect(requests).toHaveLength(0);
+
+    await userEvent.click(button);
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith("/conversations/new-card-chat"),
+    );
+    await waitFor(() => expect(button).toBeEnabled());
+    await userEvent.click(button);
+    await waitFor(() => expect(requests).toHaveLength(2));
+
+    expect(requests).toEqual([
+      { id: card.id, identity },
+      { id: card.id, identity },
+    ]);
+    expect(screen.getByRole("complementary")).toHaveTextContent(card.response);
   });
 
   it("recovers a proactive card after a transient settings rate limit without showing stale consent", async () => {

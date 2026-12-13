@@ -121,12 +121,7 @@ export function MichoCompanionPanel() {
         <button
           type="button"
           className="rounded-md border border-border-input px-3 py-2 text-sm hover:bg-tertiary"
-          disabled={
-            !value ||
-            !value.analysisEnabled ||
-            open.isPending ||
-            backend.kind !== "local"
-          }
+          disabled={open.isPending || backend.kind !== "local"}
           onClick={async () => {
             try {
               navigate(`/conversations/${await open.mutateAsync()}`);
@@ -135,7 +130,7 @@ export function MichoCompanionPanel() {
             }
           }}
         >
-          {t(I18nKey.MICHO$OPEN_CHAT)}
+          {t(I18nKey.MICHO$NEW_CHAT)}
         </button>
         {profile.data ? (
           <span className="text-xs text-acp-settings-muted">

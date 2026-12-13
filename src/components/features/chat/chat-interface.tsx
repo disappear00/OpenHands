@@ -81,8 +81,7 @@ import { I18nKey } from "#/i18n/declaration";
 import { hasConversationStarted } from "./components/resolve-picker-kind";
 import { ComposerDockedProvider } from "#/context/composer-docked-context";
 import { isContentEmpty } from "./utils/chat-input.utils";
-import { useBindMichoSession } from "#/hooks/use-bind-micho-session";
-import { MichoBranchBindingNotice } from "#/components/features/micho/micho-branch-binding-notice";
+import { useMichoConversation } from "#/hooks/use-micho-conversation";
 
 // Ctrl/Cmd+Enter in a text field that holds text belongs to that field (the
 // composer sends it); an empty field or any other target builds the plan.
@@ -193,7 +192,7 @@ export function ChatInterface({
   // the sandbox is gone and cannot be resumed, so we hide the chat input
   // and show an explanatory banner. For local backends sandbox_status is
   const { data: activeConversation } = useActiveConversation();
-  useBindMichoSession(activeConversation);
+  useMichoConversation(activeConversation);
   const sandboxStatus = activeConversation?.sandbox_status ?? null;
   const isArchivedConversation = useIsArchivedConversation();
 
@@ -944,10 +943,6 @@ export function ChatInterface({
             )}
 
             {!isArchivedConversation && <ResolvedConversationBanner />}
-            <MichoBranchBindingNotice
-              conversation={activeConversation}
-              readOnly={isArchivedConversation}
-            />
 
             {isArchivedConversation ? (
               // Archived / sandbox-error: show a read-only notice in place of

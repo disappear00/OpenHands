@@ -71,7 +71,7 @@ export function MichoPersonalityPanel({
           </label>
           {view.data?.binding && (
             <MichoClosenessEditor
-              key={`${view.data.binding.backendId}:${view.data.binding.profileId}:${view.data.binding.conversationId}`}
+              key={`${view.data.binding.backendId}:${view.data.binding.profileId}`}
               binding={view.data.binding}
               state={state}
             />

@@ -4,7 +4,88 @@ This supersedes the keyword/fixed-frequency delivery design in
 `micho-companion-implementation.md`. The earlier verification ledger remains
 historical evidence for that checkpoint, not proof of this change.
 
-## User controls
+## Current multi-session architecture
+
+This section supersedes the single-bound-chat and automatic direct-delivery
+design described in the historical sections below.
+
+- Micho uses ordinary Agent Server profile-based conversations. Every session
+  has its own transcript, context, tools, branches and normal lifecycle. Existing
+  sessions are preserved. The expanded sidebar banner opens a dedicated list on
+  hover/focus/click; ordinary sidebar categories exclude the launched Micho
+  profile. Global search and other backends retain their normal behavior.
+- Memory owns a stable `{backendId, profileId, updatedAt}` role identity, not a
+  current/main session. Relationship state, manual score epochs, six dimensions,
+  rolling growth allowance, cooldown, feedback and timeline span all authorized
+  Micho sessions. The legacy binding's state/timeline move atomically to the role
+  key without resetting scores or rewriting raw messages. Deleting a session
+  leaves the role intact; forgetting its evidence retains normal retraction.
+- New sessions do not concatenate prior transcripts. The existing Memory MCP
+  searches authorized history with `agentName: micho` and reads exact excerpts;
+  that canonical name resolves to the stable role ID after a profile rename,
+  without matching a same-name replacement or broadening source/session grants.
+  existing confirmed long-term memory remains available. This change does not
+  add an automatic fact extractor or claim every model reply necessarily queries.
+- Proactive generation still starts only from a complete new general-Agent user
+  question when cooling permits, without waiting for or reading its answer. It
+  now saves a card only, with no public session creation or automatic chat append.
+  Only clicking Chat with Micho creates a normal session whose first assistant
+  message is the same card text. Opening is not implicit positive feedback.
+- Memory persists one card/session association. Its managed user-click controller
+  uses the existing deterministic `conversation_id` launch field and idempotent
+  assistant-message command; ambiguous creation/append failures recover the same
+  chat. Reopens never create another chat, and intentionally deleted opened chats
+  are not resurrected. No synthetic user message or extra model run is added.
+  Internal tasks retain their restricted tools/skills and remain private.
+  Card opens wait up to 60 seconds by default instead of the ordinary 2-second
+  Memory read deadline. A single-line public-text preview (at most 60 Unicode
+  characters) is saved through the typed conversation metadata API without a
+  model call. Reopening also fills a missing title on an already-created chat;
+  a user-set title and the original public message remain unchanged.
+  New public and internal sessions use approved source working directories;
+  untrusted history metadata cannot redirect task tools outside those roots.
+- Profile edits apply to new sessions; existing sessions synchronize saved persona
+  and legacy capabilities on navigation through the existing SDK capability
+  gates. The standard main-chat tools/skills remain independent of analysis opt-in.
+  A missing profile disables new launches but does not hide its old sessions.
+- Implementation/testing uses isolated or synthetic state only. Loading this
+  behavior into the formal running stack still requires an authorized restart;
+  its database has not been opened or migrated by the implementor.
+
+### Multi-session verification (2026-12-13)
+
+- Focused frontend/API/navigation regression: **137 passed** across 15 files.
+  Covers hover, keyboard/touch opening, pagination, profile removal, explicit
+  new-chat creation with analysis disabled, backend-scoped deletion, card-click
+  association, persona application and unchanged ordinary conversation behavior.
+- Memory regression: **237 passed**. Covers role-state migration with original
+  transcript/timeline references and manual baseline, relationship updates across independent chats,
+  canonical-name recall after rename, reader/scope boundaries, click-only session
+  creation, ambiguous create/title/append recovery across service restart,
+  deletion non-resurrection and approved workspace selection. Also covers slow
+  card opens beyond the read deadline, caller-selected deadlines, missing-title
+  repair, preservation of renamed titles and bounded Unicode previews. No new
+  legacy direct outbox is generated. After the timeout/title fix, focused
+  frontend/API tests passed again: **13 passed** across 4 files.
+  Typecheck, library build, changed-file formatting and `git diff --check` also
+  passed after that fix. Direct ESLint on Memory `.mjs` files is blocked by the
+  existing root config's TypeScript project scope; it does not include those
+  files. No lint-config change was included in this product fix.
+- Typecheck, locale completeness, application/library builds and focused ESLint
+  passed. The full `npm test -- --maxWorkers=4` attempt exceeded ten minutes,
+  with failures including Windows shell/Docker scripts and old `.pr/` specs;
+  it is not a full-suite pass. Changed Micho failures in that intermediate run
+  were corrected and passed in the focused final regression.
+- Real Azure tools acceptance could not start because the formerly configured
+  loopback model-profile API was unreadable. No substitute provider or scripted
+  response was counted as real acceptance, no formal stack was restarted, and
+  no production database or credentials were changed. Live tests were updated
+  for click-only card sessions and the hover-list original-chat selection, but
+  their latest real-model behavior remains unverified.
+
+## Historical single-session design and verification
+
+### User controls
 
 The dedicated settings page has two explicit opt-ins: emotional analysis and
 proactive actions. General-chat supplementation, its setting, worker and records

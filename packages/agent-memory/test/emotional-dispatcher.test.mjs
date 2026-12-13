@@ -17,6 +17,36 @@ import { readerAccess } from "./helpers.mjs";
 import { isMichoCarePrompt } from "../src/client.mjs";
 import { openMemoryStore } from "../src/store.mjs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+// Exercise only persisted pre-upgrade delivery records. New cards do not queue
+// this legacy dispatcher, and the managed runtime never runs it anymore.
+function legacyDelivery(f, card) {
+  const destination = f.store.getMichoSession();
+  f.store.close();
+  const db = new DatabaseSync(join(f.directory, "memory.sqlite"));
+  const stored = JSON.parse(
+    db.prepare("SELECT data FROM micho_timeline WHERE id=?").get(card.id).data,
+  );
+  stored.directDelivery = {
+    status: "pending",
+    destination,
+    eventId: card.id,
+    attempt: 0,
+    nextAttemptAt: 0,
+  };
+  db.prepare("UPDATE micho_timeline SET data=? WHERE id=?").run(
+    JSON.stringify(stored),
+    card.id,
+  );
+  db.close();
+  f.store = openMemoryStore({
+    databasePath: join(f.directory, "memory.sqlite"),
+  });
+  const reopened = f.store;
+  f.cleanup(() => reopened.close());
+  return reopened;
+}
 
 function userBatch(text) {
   const batch = sampleBatch({ text, messageId: "user-care" });
@@ -26,7 +56,7 @@ function userBatch(text) {
   return batch;
 }
 
-test("direct action retry retains its card and message UUID after an ambiguous HTTP failure", async (t) => {
+test("legacy direct action retry retains its card and message UUID after an ambiguous HTTP failure", async (t) => {
   let clock = Date.parse("2026-12-08T12:00:00Z"),
     analyzed = 0;
   const f = await memoryFixture(t);
@@ -73,6 +103,7 @@ test("direct action retry retains its card and message UUID after an ambiguous H
   const card = await worker.processTurn(
     f.store.findMessages({ messageId: "user-care" })[0],
   );
+  legacyDelivery(f, card.timeline);
   const received = [],
     committed = new Map();
   const server = createServer(async (req, res) => {
@@ -155,7 +186,8 @@ for (const guard of [
   "profile",
 ]) {
   test(`direct delivery rechecks ${guard} without losing the published card or sending a user turn`, async (t) => {
-    const { store } = await memoryFixture(t);
+    const f = await memoryFixture(t);
+    let store = f.store;
     const clock = Date.parse("2026-12-08T12:00:00Z");
     store.setSource(sampleSource());
     store.setMichoSession({
@@ -197,6 +229,7 @@ for (const guard of [
     const { timeline: card } = await worker.processTurn(
       store.findMessages({ messageId: "user-care" })[0],
     );
+    store = legacyDelivery(f, card);
     if (guard === "consent") {
       store.setCompanionSettings({ proactiveContactEnabled: false });
       store.setCompanionSettings({ proactiveContactEnabled: true });

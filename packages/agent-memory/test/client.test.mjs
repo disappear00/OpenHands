@@ -39,6 +39,74 @@ test("deadline aborts an unresponsive request without leaking credentials", asyn
   );
 });
 
+test(
+  "card chat opening waits for slow creation beyond the ordinary Memory read deadline",
+  { timeout: 8000 },
+  async (t) => {
+    const { createMemoryAdminClient } = await import("../src/client.mjs");
+    const identity = {
+      profileId: "micho",
+      backendId: "local",
+      updatedAt: "2026-12-13T12:00:00Z",
+    };
+    let opens = 0;
+    const url = await service(t, (req, res) => {
+      if (req.url.endsWith("/healthz"))
+        return json(res, { protocolVersion: 1 });
+      if (req.url.endsWith("/companion/personality/chat")) {
+        opens++;
+        setTimeout(
+          () =>
+            json(res, {
+              conversationId: "new-chat",
+              profileId: identity.profileId,
+              backendId: identity.backendId,
+            }),
+          2300,
+        );
+      }
+      if (req.url.endsWith("/search/conversations"))
+        setTimeout(() => json(res, { hits: [] }), 2300);
+    });
+    const client = createMemoryAdminClient({
+      baseUrl: url,
+      token: "synthetic-admin",
+    });
+
+    const [result] = await Promise.all([
+      client.openMichoCardChat("card-one", identity),
+      assert.rejects(
+        client.searchConversations({ query: "memory", sort: "recent" }),
+        { code: "UNAVAILABLE" },
+      ),
+    ]);
+
+    assert.equal(result.conversationId, "new-chat");
+    assert.equal(opens, 1);
+  },
+);
+
+test("card chat opening still honors an explicit caller deadline", async (t) => {
+  const { createMemoryAdminClient } = await import("../src/client.mjs");
+  const url = await service(t, (req, res) => {
+    if (req.url.endsWith("/healthz")) json(res, { protocolVersion: 1 });
+  });
+  const client = createMemoryAdminClient({
+    baseUrl: url,
+    token: "synthetic-admin",
+    timeoutMs: 100,
+  });
+
+  await assert.rejects(
+    client.openMichoCardChat("card-one", {
+      profileId: "micho",
+      backendId: "local",
+      updatedAt: "2026-12-13T12:00:00Z",
+    }),
+    { code: "UNAVAILABLE" },
+  );
+});
+
 test("incompatible protocol is rejected before sending conversation data", async (t) => {
   const { createMemoryClient } = await import("../src/client.mjs");
   const received = [];

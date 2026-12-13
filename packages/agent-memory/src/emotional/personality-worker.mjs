@@ -82,7 +82,7 @@ export function createMichoPersonalityWorker({
     plan,
   }) {
     const settings = normalizeCompanionSettings(store.getCompanionSettings());
-    const binding = store.getMichoSession();
+    const binding = store.getMichoOwner();
     if (!settings.analysisEnabled || !binding || typeof analyze !== "function")
       return ignored("disabled");
     const previous = store.getMichoDecision(eventKey);
@@ -199,7 +199,7 @@ export function createMichoPersonalityWorker({
     const latest = normalizeCompanionSettings(store.getCompanionSettings());
     if (
       JSON.stringify(settings) !== JSON.stringify(latest) ||
-      JSON.stringify(binding) !== JSON.stringify(store.getMichoSession()) ||
+      JSON.stringify(binding) !== JSON.stringify(store.getMichoOwner()) ||
       state.revision !== store.getMichoPersonality().revision
     )
       return ignored("settings_changed");
@@ -350,9 +350,12 @@ export function createMichoPersonalityWorker({
       message.historyKind === "replay"
     )
       return ignored("not_live_turn");
-    const binding = store.getMichoSession();
+    const binding = store.getMichoOwner();
     if (!binding) return ignored("unbound");
-    const direct = message.sessionId === binding.conversationId;
+    const direct = store.isMichoConversation(
+      message.sourceId,
+      message.sessionId,
+    );
     if (
       !direct &&
       (settings.michoSourceIds.includes(message.sourceId) ||
@@ -505,7 +508,7 @@ export function createMichoPersonalityWorker({
     const settings = normalizeCompanionSettings(store.getCompanionSettings());
     if (!settings.analysisEnabled || !settings.proactiveContactEnabled)
       return ignored("disabled");
-    const binding = store.getMichoSession();
+    const binding = store.getMichoOwner();
     if (!binding) return ignored("unbound");
     const state = store.refreshMichoCooldown(now());
     const plan = state.pendingAction;

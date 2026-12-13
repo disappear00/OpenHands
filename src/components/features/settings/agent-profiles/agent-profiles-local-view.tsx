@@ -49,7 +49,7 @@ import {
 import type { Settings } from "#/types/settings";
 import { LocalAcpAgentsPanel } from "./local-acp-agents-panel";
 import { useNavigation } from "#/context/navigation-context";
-import { useMemoryMichoSession } from "#/hooks/query/use-memory-companion";
+import { useMemoryMichoIdentity } from "#/hooks/query/use-memory-companion";
 import { getMichoUserPersona } from "@openhands/agent-memory";
 import { MICHO_SETTINGS_PATH } from "#/constants/micho";
 import { MICHO_PROFILE_NAME } from "#/utils/micho-profile";
@@ -131,7 +131,7 @@ export function AgentProfilesLocalView() {
   const queryClient = useQueryClient();
   const { backend } = useActiveBackend();
   const { navigate } = useNavigation();
-  const michoBinding = useMemoryMichoSession();
+  const michoBinding = useMemoryMichoIdentity();
   // Edits must build on, and land after, the one-time `default` migration.
   const waitForMigration = useCallback(
     () =>

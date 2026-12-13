@@ -9,13 +9,16 @@ import {
 } from "#/api/memory-service/memory-service.api";
 import { MEMORY_QUERY_KEYS } from "#/hooks/query/query-keys";
 import { I18nKey } from "#/i18n/declaration";
-import { NavigationLink } from "#/components/shared/navigation-link";
+import { useOpenMichoCard } from "#/hooks/mutation/use-open-micho-card";
+import { useNavigation } from "#/context/navigation-context";
 
 export default function MichoCareNotifications() {
   const { t } = useTranslation("openhands");
   const view = useMichoPersonality();
   const settings = useMemoryCompanionSettings();
   const client = useQueryClient();
+  const open = useOpenMichoCard();
+  const { navigate, currentPath, getCurrentPath } = useNavigation();
   const feedback = useMutation({
     mutationFn: ({ id, value }: { id: string; value: CareFeedback }) =>
       getMemoryServiceClient().provideMichoFeedback(id, value),
@@ -47,27 +50,25 @@ export default function MichoCareNotifications() {
       <p role="status" className="mt-2 whitespace-pre-wrap text-sm">
         {care.response}
       </p>
-      {care.directDelivery &&
-        ["pending", "sending", "failed", "dispatched"].includes(
-          care.directDelivery.status,
-        ) && (
-          <p className="mt-2 text-xs text-acp-settings-muted">
-            {t(
-              care.directDelivery.status === "dispatched"
-                ? I18nKey.MICHO$DIRECT_MESSAGE_SENT
-                : care.directDelivery.status === "failed"
-                  ? I18nKey.MICHO$DIRECT_MESSAGE_FAILED
-                  : I18nKey.MICHO$DIRECT_MESSAGE_PENDING,
-            )}
-          </p>
-        )}
       <div className="mt-3 flex flex-wrap gap-3 text-xs">
-        <NavigationLink
-          to={`/conversations/${view.data.binding.conversationId}`}
-          onClick={() => feedback.mutate({ id: care.id, value: "helpful" })}
+        <button
+          type="button"
+          disabled={open.isPending}
+          onClick={async () => {
+            const path = getCurrentPath?.() ?? currentPath;
+            try {
+              const id = await open.mutateAsync(care.id);
+              if ((getCurrentPath?.() ?? currentPath) === path)
+                navigate(`/conversations/${id}`);
+            } catch {
+              /* Keep the card and retry the same reserved chat. */
+            }
+          }}
         >
-          {t(I18nKey.MICHO$OPEN_CHAT)}
-        </NavigationLink>
+          {t(
+            open.isPending ? I18nKey.SETTINGS$SAVING : I18nKey.MICHO$OPEN_CHAT,
+          )}
+        </button>
         <button
           type="button"
           disabled={feedback.isPending}
@@ -83,7 +84,7 @@ export default function MichoCareNotifications() {
           {t(I18nKey.BUTTON$CLOSE)}
         </button>
       </div>
-      {feedback.isError && (
+      {(feedback.isError || open.isError) && (
         <p role="alert" className="mt-2 text-xs text-status-error">
           {t(I18nKey.ERROR$GENERIC)}
         </p>

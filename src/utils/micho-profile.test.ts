@@ -81,6 +81,7 @@ describe("Micho profile definition", () => {
       tool_concurrency_limit: 4,
     };
     const writes: AgentProfileSaveInput[] = [];
+    let current = original;
     server.use(
       http.get("*/api/agent-profiles", () =>
         HttpResponse.json({
@@ -92,10 +93,12 @@ describe("Micho profile definition", () => {
         HttpResponse.json({ profile: defaults }),
       ),
       http.get("*/api/agent-profiles/renamed-micho", () =>
-        HttpResponse.json({ profile: original }),
+        HttpResponse.json({ profile: current }),
       ),
       http.post("*/api/agent-profiles/renamed-micho", async ({ request }) => {
-        writes.push((await request.json()) as AgentProfileSaveInput);
+        const input = (await request.json()) as AgentProfileSaveInput;
+        writes.push(input);
+        current = { ...current, ...input } as typeof original;
         return HttpResponse.json({ name: original.name, message: "saved" });
       }),
     );
@@ -114,6 +117,12 @@ describe("Micho profile definition", () => {
       mcp_server_refs: original.mcp_server_refs,
       condenser: original.condenser,
     });
+    if (writes[0].agent_kind !== "openhands")
+      throw new Error("Expected an OpenHands profile.");
+    expect(writes[0].system_message_suffix).toContain("Keep my memory context");
+    expect(writes[0].system_message_suffix).toContain("agentName");
+    await ensureMichoProfile(original.id!);
+    expect(writes).toHaveLength(1);
   });
 
   it("does not confuse display names with another profile", () => {

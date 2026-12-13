@@ -6,13 +6,6 @@ import { setConversationState } from "#/utils/conversation-local-storage";
 import i18n from "#/i18n";
 import { I18nKey } from "#/i18n/declaration";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
-import { adoptMichoBranch } from "#/api/memory-service/micho-branch.api";
-import {
-  getMemoryServiceClient,
-  MEMORY_ADMIN_TOKEN_KEY,
-  MEMORY_INSTANCE_ID,
-} from "#/api/memory-service/memory-service.api";
-import { MEMORY_QUERY_KEYS } from "#/hooks/query/query-keys";
 import {
   displayErrorToast,
   displaySuccessToastWithLink,
@@ -196,41 +189,6 @@ export const useForkConversation = (sourceConversationId: string) => {
             (owner.backend.connectionRevision ?? 0)
         );
       };
-      if (
-        stillViewing() &&
-        stillOnOwner() &&
-        owner.backend.kind === "local" &&
-        sessionStorage.getItem(MEMORY_ADMIN_TOKEN_KEY)
-      ) {
-        try {
-          const from = await getMemoryServiceClient().getMichoSession();
-          if (
-            from?.conversationId === sourceConversationId &&
-            from.backendId === owner.backend.id &&
-            stillViewing() &&
-            stillOnOwner()
-          ) {
-            const binding = await adoptMichoBranch({
-              from,
-              conversationId: info.id,
-              owner,
-              canContinue: () => stillViewing() && stillOnOwner(),
-            });
-            queryClient.setQueryData(
-              MEMORY_QUERY_KEYS.michoSession(MEMORY_INSTANCE_ID),
-              binding,
-            );
-            await queryClient.invalidateQueries({
-              queryKey: MEMORY_QUERY_KEYS.root(MEMORY_INSTANCE_ID),
-            });
-          }
-        } catch {
-          // The branch already exists. Keep it accessible and offer adoption
-          // retry in that chat instead of issuing a second fork.
-          if (stillViewing() && stillOnOwner())
-            displayErrorToast(i18n.t(I18nKey.MICHO$BRANCH_MIGRATION_FAILED));
-        }
-      }
       const forkPath = stillOnOwner()
         ? conversationPath(info.id)
         : `${conversationPath(info.id)}?backend=${encodeURIComponent(owner.backend.id)}${owner.orgId ? `&org=${encodeURIComponent(owner.orgId)}` : ""}`;

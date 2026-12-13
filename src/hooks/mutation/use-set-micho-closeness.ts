@@ -41,8 +41,7 @@ export function useSetMichoCloseness() {
     },
     onSuccess: (state, input) => {
       queryClient.setQueryData<MichoPersonalityView>(queryKey, (previous) =>
-        previous?.binding?.conversationId === input.binding.conversationId &&
-        previous.binding.profileId === input.binding.profileId &&
+        previous?.binding?.profileId === input.binding.profileId &&
         previous.binding.backendId === input.binding.backendId
           ? { ...previous, state }
           : previous,

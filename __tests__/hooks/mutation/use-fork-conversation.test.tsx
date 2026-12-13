@@ -143,28 +143,32 @@ describe("useForkConversation", () => {
     };
   }
 
-  it("adopts a verified fork of the bound Micho before navigating and updates the binding cache", async () => {
+  it("forks Micho normally without adopting a main session or changing role-wide relationship state", async () => {
     const f = installMichoBranchFixture();
     const { Wrapper, queryClient } = createWrapper();
+    const roleKey = MEMORY_QUERY_KEYS.personality(
+      MEMORY_INSTANCE_ID,
+      f.getBinding().backendId,
+      0,
+    );
+    const relationship = {
+      binding: {
+        profileId: "micho-profile",
+        backendId: f.getBinding().backendId,
+      },
+      state: { closeness: 77 },
+    };
+    queryClient.setQueryData(roleKey, relationship);
     const { result } = renderHook(() => useForkConversation("conv-1"), {
       wrapper: Wrapper,
     });
     await result.current.mutateAsync({ eventId: "evt-2" });
-    expect(f.migrations).toEqual([
-      expect.objectContaining({
-        from: expect.objectContaining({ conversationId: "conv-1" }),
-        to: expect.objectContaining({ conversationId: "fork-1" }),
-      }),
-    ]);
-    expect(
-      queryClient.getQueryData(
-        MEMORY_QUERY_KEYS.michoSession(MEMORY_INSTANCE_ID),
-      ),
-    ).toMatchObject({ conversationId: "fork-1" });
+    expect(f.migrations).toHaveLength(0);
+    expect(queryClient.getQueryData(roleKey)).toEqual(relationship);
     expect(navigateMock).toHaveBeenCalledWith("/conversations/fork-1");
   });
 
-  it("keeps a completed branch accessible when migration fails, without replacing the original binding", async () => {
+  it("keeps a completed branch accessible even when the obsolete migration endpoint is unavailable", async () => {
     const f = installMichoBranchFixture();
     f.fail();
     const { Wrapper } = createWrapper();
@@ -173,9 +177,8 @@ describe("useForkConversation", () => {
     });
     await result.current.mutateAsync({ eventId: "evt-2" });
     expect(f.getBinding().conversationId).toBe("conv-1");
-    expect(displayErrorToast).toHaveBeenCalledWith(
-      i18n.t(I18nKey.MICHO$BRANCH_MIGRATION_FAILED),
-    );
+    expect(displayErrorToast).not.toHaveBeenCalled();
+    expect(f.migrations).toHaveLength(0);
     expect(navigateMock).toHaveBeenCalledWith("/conversations/fork-1");
     expect(
       AgentServerConversationService.forkConversation,

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { MemoryError } from "./client.mjs";
+import { MICHO_AGENT_NAME } from "./companion-constants.mjs";
 
 const validId = (value) =>
   typeof value === "string" && value.length > 0 && value.length <= 512;
@@ -186,6 +187,19 @@ export function searchConversations(store, input, access) {
     includeArchivedSegments: Boolean(input.includeArchivedSegments),
     includeArchivedBranches: Boolean(input.includeArchivedBranches),
   };
+  // Micho is a stable role, not whichever current profile happens to reuse its
+  // old name. Resolve this one canonical alias without broadening source grants.
+  // Explicit agent IDs keep the generic search contract unchanged.
+  if (
+    !input.agentIdentityId &&
+    input.agentName?.toLowerCase() === MICHO_AGENT_NAME
+  ) {
+    const owner = store.getMichoOwner?.();
+    if (owner?.profileId) {
+      filters.agentIdentityId = owner.profileId;
+      filters.agentName = undefined;
+    }
+  }
   if (filters.from && filters.to && filters.from >= filters.to)
     throw new MemoryError("VALIDATION");
   const fingerprint = createHash("sha256")

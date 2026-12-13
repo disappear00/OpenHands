@@ -3,13 +3,16 @@ import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-se
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { AGENT_PROFILES_QUERY_KEYS } from "#/hooks/query/query-keys";
 import { findMichoProfile, MICHO_PROFILE_NAME } from "#/utils/micho-profile";
-import { useMemoryMichoSession } from "./use-memory-companion";
+import { useMemoryMichoIdentity } from "./use-memory-companion";
 
 export function useMichoProfile(options: { enabled?: boolean } = {}) {
   const { backend, orgId } = useActiveBackend();
-  const binding = useMemoryMichoSession();
+  const binding = useMemoryMichoIdentity();
   const stableId =
-    binding.data?.backendId === backend.id ? binding.data.profileId : null;
+    binding.data &&
+    (binding.data.backendId === null || binding.data.backendId === backend.id)
+      ? binding.data.profileId
+      : null;
   return useQuery({
     queryKey: [
       ...AGENT_PROFILES_QUERY_KEYS.all,

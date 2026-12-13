@@ -159,6 +159,12 @@ export type MichoSessionBinding = {
   backendId: string | null;
   updatedAt: string;
 };
+/** Stable role owner; no active or permanent conversation belongs here. */
+export type MichoIdentity = {
+  profileId: string;
+  backendId: string | null;
+  updatedAt: string;
+};
 export type SearchInput = {
   query: string;
   agentIdentityId?: string;
@@ -245,9 +251,15 @@ export type MemoryClient = {
 };
 export type SourceView = { config: SourceConfig; status: SourceStatus };
 export type MemoryAdminClient = MemoryClient & {
+  getMichoIdentity(): Promise<MichoIdentity | null>;
+  setMichoIdentity(identity: MichoIdentity): Promise<MichoIdentity>;
+  openMichoCardChat(
+    id: string,
+    identity: MichoIdentity,
+  ): Promise<{ conversationId: string; profileId: string; backendId: string }>;
   getMichoPersonality(): Promise<MichoPersonalityView>;
   setMichoCloseness(input: {
-    binding: MichoSessionBinding;
+    binding: MichoIdentity | MichoSessionBinding;
     score: number;
     expectedRevision: number;
   }): Promise<MichoPersonalityView["state"]>;
@@ -311,6 +323,7 @@ export function pairMemoryService(options: {
 }): Promise<{ token: string; tokenId: string; credentialFile: string }>;
 
 export const MICHO_EXECUTION_TAG: string;
+export const MICHO_AGENT_NAME: string;
 export const MICHO_INTERNAL_SUFFIX: string;
 export type MichoClosenessAnchor = { score: 30 | 60 | 90; description: string };
 export const DEFAULT_MICHO_CLOSENESS_ANCHORS: readonly Readonly<MichoClosenessAnchor>[];
@@ -344,9 +357,14 @@ export type MichoTimelineEvent = {
       "skipped" | "pending" | "sending" | "failed" | "dispatched" | "cancelled";
     lastErrorCode?: string | null;
   };
+  chat?: {
+    status: "unopened" | "creating" | "failed" | "ready";
+    conversationId: string;
+  };
 };
 export type MichoPersonalityView = {
-  binding: MichoSessionBinding | null;
+  binding:
+    (MichoIdentity & { conversationId?: string }) | MichoSessionBinding | null;
   state: {
     closeness: number;
     dimensions: Record<MichoRelationshipDimension, number>;

@@ -55,7 +55,7 @@ export function SidebarConversationList({
           the aside; clipping would inset the border. Scroll stays on the inner
           list. */}
       <div className="flex min-h-0 w-full flex-1 flex-col">
-        <ConversationPanel />
+        <ConversationPanel excludeMicho />
       </div>
     </div>
   );

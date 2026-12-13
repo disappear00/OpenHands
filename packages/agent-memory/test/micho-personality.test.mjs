@@ -114,7 +114,7 @@ async function fixture(t, settings = {}, options = {}) {
   return f;
 }
 
-test("a complete general user question creates one card and guaranteed direct delivery before any answer, without a chat supplement", async (t) => {
+test("a complete general user question creates one card without automatic chat delivery before any answer", async (t) => {
   const { store } = await fixture(t, { proactiveContactEnabled: true });
   const inputs = [];
   const worker = createMichoPersonalityWorker({
@@ -139,7 +139,8 @@ test("a complete general user question creates one card and guaranteed direct de
 
   assert.equal(first.status, "generated");
   assert.equal(first.timeline.answerRef, null);
-  assert.equal(first.timeline.directDelivery.status, "pending");
+  assert.equal(first.timeline.directDelivery, undefined);
+  assert.equal(first.timeline.chat.status, "unopened");
   assert.equal(
     store.findMessages().some((message) => message.role === "assistant"),
     false,
@@ -729,7 +730,7 @@ test("a direct cooldown request made while actions are off remains inactive afte
   assert.equal(control.cooldownRequest.applied, false);
 });
 
-test("every new card persists its guaranteed direct-delivery identity across restart", async (t) => {
+test("every new card persists its unopened chat identity across restart", async (t) => {
   const f = await fixture(t);
   const worker = createMichoPersonalityWorker({
     store: f.store,
@@ -741,17 +742,16 @@ test("every new card persists its guaranteed direct-delivery identity across res
   const result = await worker.processTurn(answer);
   await worker.processTurn(answer);
   assert.equal(result.timeline.kind, "care");
-  assert.equal(result.timeline.directDelivery.status, "pending");
-  const destination = f.store.getMichoSession();
+  assert.equal(result.timeline.directDelivery, undefined);
+  assert.equal(result.timeline.chat.status, "unopened");
   f.store.close();
   const reopened = openMemoryStore({
     databasePath: join(f.directory, "memory.sqlite"),
   });
   f.cleanup(() => reopened.close());
   const saved = reopened.listMichoTimeline()[0];
-  assert.deepEqual(saved.directDelivery.destination, destination);
-  assert.equal(saved.directDelivery.status, "pending");
-  assert.equal(saved.directDelivery.eventId, result.timeline.id);
+  assert.deepEqual(saved.chat, result.timeline.chat);
+  assert.equal(saved.chat.conversationId, result.timeline.id);
 });
 
 test("explicit closeness edits preserve history and consent, survive restart and evidence rebuilds", async (t) => {
@@ -1120,7 +1120,7 @@ test("adopting a Micho branch atomically preserves relationship state, history a
         }),
       )
     ).reason,
-    "micho_source",
+    "waiting_for_answer",
   );
   assert.equal(f.store.getMichoPersonality().closeness, 72.5);
   f.store.close();

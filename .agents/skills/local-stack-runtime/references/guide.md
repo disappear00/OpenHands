@@ -18,7 +18,15 @@ GitHub automation includes `.github/workflows/ci.yml` for `npm ci`, `npm test`, 
 
 ## Runtime Services in Dev Stacks
 
-- Managed Micho work is model-only: the leased message-change consumer runs a serialized personality worker. Its timer retries only previously triggered pending actions and the direct-message outbox, never initiating fresh contact on expiry. Without a configured Agent Server/model it remains unavailable, never falling back to keyword contact. Internal task execution is isolated. Parent shutdown aborts and drains the same worker before closing Memory.
+- Managed Micho work is model-only: the leased message-change consumer runs a
+  serialized personality worker. Its timer retries only previously triggered
+  pending actions, never creating/sending public chats or initiating contact on
+  expiry. Card chats are created only by the authenticated user-click API using
+  the managed server client and shutdown signal. Without a configured model it
+  never falls back to keyword contact. Parent shutdown aborts and drains work.
+  New Micho internal/card sessions choose a working directory within that source's
+  approved roots, falling back only to an approved root rather than arbitrary
+  captured metadata. Do not grant filesystem access through historical text.
   A short internal assessment already has bounded source/context input: disable
   its condenser so primary evidence is not summarized away and fixed system/MCP
   tokens cannot cause a repeated-condensation loop. Do not disable the bound
@@ -39,10 +47,11 @@ GitHub automation includes `.github/workflows/ci.yml` for `npm ci`, `npm test`, 
   Persist an observation boundary for a confirmed empty session as well. Source
   startup and legacy cursors stay conservative; never rewrite old ingestion
   provenance or warm up a new chat to make its first question eligible. Every action
-  retains its card and always queues the same public text
-  through the capability-gated SDK AssistantMessage command with run=false. Do not
+   retains its card. Only a user click opens a new ordinary Micho session with the
+   same public text through the capability-gated AssistantMessage command and
+   run=false. Retrying a click recovers the same persisted conversation ID. Do not
   send care/user envelopes or start another direct model run. Recheck source
-  grants, consent, binding and stable target profile before dispatch. Failure
+   grants, consent, role identity and stable target profile before dispatch. Failure
   preserves the card and same UUID; consent revocation cancels unsent delivery.
   Proactive input has no general-answer field or assistant history, and no MCP
   tool access that could fetch the concurrent answer. The bounded approved memory

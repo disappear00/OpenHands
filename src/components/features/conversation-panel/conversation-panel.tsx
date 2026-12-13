@@ -86,6 +86,9 @@ import { uniqueById } from "#/utils/unique-by-id";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { isEffectivelyArchivedConversation } from "#/utils/conversation-archive-status";
 import type { SandboxStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
+import { isMichoConversation } from "#/utils/micho-conversations";
+import { MICHO_PROFILE_NAME } from "#/utils/micho-profile";
+import { useMemoryMichoIdentity } from "#/hooks/query/use-memory-companion";
 
 interface ConversationPanelProps {
   onClose?: () => void;
@@ -95,6 +98,7 @@ interface ConversationPanelProps {
    * containing the full card content.
    */
   compact?: boolean;
+  excludeMicho?: boolean;
 }
 
 const noop = () => {};
@@ -104,6 +108,7 @@ const EMPTY_PINNED_CONVERSATION_IDS: readonly string[] = [];
 export function ConversationPanel({
   onClose,
   compact = false,
+  excludeMicho = false,
 }: ConversationPanelProps) {
   const { t } = useTranslation("openhands");
   const { conversationId: currentConversationId, navigate } = useNavigation();
@@ -355,7 +360,17 @@ export function ConversationPanel({
   );
   // The hovercard names the launched agent profile: one cached list lookup
   // (shared with the chat input), never a fetch per hover.
-  const { data: agentProfilesData } = useAgentProfiles();
+  const { data: agentProfilesData, isLoading: agentProfilesLoading } =
+    useAgentProfiles();
+  const michoIdentity = useMemoryMichoIdentity();
+  const michoProfileId =
+    michoIdentity.data &&
+    (michoIdentity.data.backendId === null ||
+      michoIdentity.data.backendId === activeBackend.id)
+      ? michoIdentity.data.profileId
+      : agentProfilesData?.profiles.find(
+          (profile) => profile.name === MICHO_PROFILE_NAME,
+        )?.id;
   const agentProfileNames = React.useMemo(() => {
     const names = new Map<string, string>();
     for (const profile of agentProfilesData?.profiles ?? []) {
@@ -367,14 +382,32 @@ export function ConversationPanel({
   // Archive-unaware collection of the loaded pages. Delete all first loads
   // every remaining page so neither pagination nor hidden rows shrink its scope.
   const allLoadedConversations = React.useMemo(() => {
+    if (
+      excludeMicho &&
+      activeBackend.kind === "local" &&
+      (agentProfilesLoading || michoIdentity.isLoading)
+    )
+      return [];
     const all = data?.pages.flatMap((page) => page.items) ?? [];
     // The 10s background refetch re-fetches every loaded page with the
     // `UPDATED_AT_DESC` cursor. If a conversation's `updated_at` shifts between
     // page fetches, a later page can overlap an earlier one and surface the
     // same conversation twice. Dedupe by id (keeping the first/freshest copy)
     // so the rendered count reflects real growth and React keys stay unique.
-    return uniqueById(all);
-  }, [data]);
+    return uniqueById(all).filter(
+      (item) =>
+        !excludeMicho ||
+        activeBackend.kind !== "local" ||
+        !isMichoConversation(item, michoProfileId),
+    );
+  }, [
+    data,
+    excludeMicho,
+    activeBackend.kind,
+    michoProfileId,
+    agentProfilesLoading,
+    michoIdentity.isLoading,
+  ]);
 
   const listedConversationIds = React.useMemo(
     () => allLoadedConversations.map((conversation) => conversation.id),
@@ -1719,6 +1752,10 @@ export function ConversationPanel({
           startTasks
             ?.filter(
               (task) =>
+                (!excludeMicho ||
+                  activeBackend.kind !== "local" ||
+                  !michoProfileId ||
+                  task.request.agent_profile_id !== michoProfileId) &&
                 !pendingAttachments[task.id]?.error &&
                 !pendingAttachments[task.id]?.readError,
             )

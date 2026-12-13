@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { MemoryError } from "../client.mjs";
+import { michoWorkingDirectory } from "./working-directory.mjs";
 import { MICHO_EXECUTION_TAG } from "../companion-constants.mjs";
 import {
   buildMichoPersona,
@@ -306,7 +307,7 @@ export function createMichoModelAnalyzer({
     const task = input.task ?? "relationship_update";
     if (!["relationship_update", "proactive_action"].includes(task))
       throw new MemoryError("VALIDATION");
-    const binding = input.binding ?? store.getMichoSession();
+    const binding = input.binding ?? store.getMichoOwner();
     if (!binding) throw new MemoryError("CONFLICT");
     const catalog = await atStage("profile_catalog", () =>
       profiles.listAgentProfiles(),
@@ -338,10 +339,16 @@ export function createMichoModelAnalyzer({
         exposeSecrets: "plaintext",
       }),
     );
-    const bound = await atStage("bound_conversation", () =>
-      client.getConversation(binding.conversationId),
-    );
-    const directory = workingDir ?? bound.workspace?.working_dir;
+    const sourceMessage = input.user ?? input.message;
+    const bound = binding.conversationId
+      ? await atStage("bound_conversation", () =>
+          client.getConversation(binding.conversationId),
+        )
+      : null;
+    const directory =
+      workingDir ??
+      bound?.workspace?.working_dir ??
+      michoWorkingDirectory(store, sourceMessage);
     if (typeof directory !== "string" || !directory) {
       onFailure({ stage: "working_directory", code: "CONFLICT", status: null });
       throw new MemoryError("CONFLICT");

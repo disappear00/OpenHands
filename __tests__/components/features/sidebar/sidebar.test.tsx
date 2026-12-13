@@ -328,51 +328,113 @@ describe("Sidebar", () => {
     sidebarConversationListMockState.renderNestedEscapeMenu = false;
   });
 
-  it("shows proactive care on the expanded Micho banner and links it to the bound conversation", async () => {
+  it("shows an unopened proactive card on the expanded banner and opens the dedicated Micho session list on hover", async () => {
     sessionStorage.setItem(MEMORY_ADMIN_TOKEN_KEY, "synthetic-admin-token");
     const endpoint = `${new URL(MEMORY_SERVICE_ENDPOINT).origin}/api/agent-memory/v1`;
     server.use(
       http.get(`${endpoint}/healthz`, () =>
         HttpResponse.json({ version: "0.1.0", protocolVersion: 1 }),
       ),
-      http.get(`${endpoint}/companion/session`, () =>
+      http.get(`${endpoint}/companion/identity`, () =>
         HttpResponse.json({
-          conversationId: "synthetic-micho",
           profileId: "synthetic-profile",
           backendId: "local",
           updatedAt: "2026-12-12T01:00:00Z",
         }),
       ),
-      http.get(`${endpoint}/companion/intents`, () =>
-        HttpResponse.json([
-          {
-            id: "synthetic-care",
-            conversationId: "synthetic-micho",
-            observationId: "synthetic-observation",
-            status: "dispatched",
-            createdAt: "2026-12-12T01:01:00Z",
-            reason: "distress",
-            notBefore: 0,
-            ref: {
-              sourceId: "synthetic",
-              sessionId: "other",
-              segmentId: "segment",
-              messageId: "synthetic-message",
-              revision: "1",
-            },
+      http.get(`${endpoint}/companion/personality`, () =>
+        HttpResponse.json({
+          binding: {
+            profileId: "synthetic-profile",
+            backendId: "local",
+            updatedAt: "2026-12-12T01:00:00Z",
           },
-        ]),
+          state: {
+            closeness: 60,
+            dimensions: {
+              familiarity: 60,
+              communicationQuality: 60,
+              trust: 60,
+              personaFit: 60,
+              proactiveReceptivity: 60,
+              continuity: 60,
+            },
+            revision: 1,
+            contactPaused: false,
+            nextEligibleAt: null,
+          },
+          timeline: [
+            {
+              id: "synthetic-care",
+              kind: "care",
+              status: "generated",
+              response: "I am here.",
+              reason: "Current topic",
+              createdAt: "2026-12-12T01:01:00Z",
+              userRef: {
+                sourceId: "synthetic",
+                sessionId: "other",
+                segmentId: "segment",
+                messageId: "synthetic-message",
+                revision: "1",
+              },
+              answerRef: null,
+              closenessChange: 0,
+              dimensionChanges: {
+                familiarity: 0,
+                communicationQuality: 0,
+                trust: 0,
+                personaFit: 0,
+                proactiveReceptivity: 0,
+                continuity: 0,
+              },
+              nextEligibleAt: null,
+              chat: { status: "unopened", conversationId: "synthetic-care" },
+            },
+          ],
+        }),
+      ),
+      http.get("*/api/agent-profiles", () =>
+        HttpResponse.json({
+          profiles: [
+            { id: "synthetic-profile", name: "micho", agent_kind: "openhands" },
+          ],
+          active_agent_profile_id: null,
+        }),
+      ),
+      http.get("*/api/conversations/search", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "synthetic-micho",
+              title: "Earlier Micho chat",
+              created_at: "2026-12-12T01:01:00Z",
+              updated_at: "2026-12-12T01:01:00Z",
+              launched_agent_profile: {
+                agent_profile_id: "synthetic-profile",
+                revision: 1,
+              },
+            },
+          ],
+          next_page_id: null,
+        }),
       ),
     );
     const { navigate } = renderSidebar("/conversations/other");
     const desktop = getDesktopSidebar(false);
-    await within(desktop).findByTestId("micho-sidebar-notification-dot");
-    const banner = within(desktop).getByRole("link", { name: /Micho/ });
-    expect(banner).toHaveAttribute("href", "/conversations/synthetic-micho");
-    fireEvent.click(banner);
-    expect(navigate).toHaveBeenCalledWith("/conversations/synthetic-micho", {
-      replace: false,
-    });
+    await within(desktop).findByLabelText("Micho's proactive action");
+    const banner = within(desktop).getByRole("button", { name: "Micho chats" });
+    fireEvent.mouseOver(banner);
+    expect(navigate).not.toHaveBeenCalled();
+    fireEvent.click(
+      await within(desktop).findByRole("link", { name: "Earlier Micho chat" }),
+    );
+    expect(navigate).toHaveBeenCalledWith(
+      "/conversations/synthetic-micho?backend=local",
+      {
+        replace: false,
+      },
+    );
   });
 
   it("opens and closes the mobile navigation drawer from the menu button", async () => {

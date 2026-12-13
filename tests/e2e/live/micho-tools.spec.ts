@@ -154,8 +154,7 @@ test("the original Micho chat recovers default tools and creates a real txt file
         sessionStorage.getItem("openhands-memory-admin-token"),
       ))!,
     });
-    await memory.setMichoSession({
-      conversationId: original.id,
+    await memory.setMichoIdentity({
       profileId: micho.id!,
       backendId: "default-local",
       updatedAt: new Date().toISOString(),
@@ -169,11 +168,24 @@ test("the original Micho chat recovers default tools and creates a real txt file
     const remembered = await memory.getMichoPersonality();
     await page.reload({ waitUntil: "domcontentloaded" });
     await page
-      .getByRole("button", { name: /Chat with Micho|和米粥聊聊/ })
+      .getByRole("button", { name: /Micho chats|米粥聊天列表/ })
+      .hover();
+    await page
+      .locator(`#micho-sessions-list a[href*="/conversations/${original.id}"]`)
       .click();
-    await expect(page).toHaveURL(new RegExp(`/conversations/${original.id}$`), {
-      timeout: 60000,
-    });
+    await expect(page).toHaveURL(
+      new RegExp(`/conversations/${original.id}(?:[?]|$)`),
+      {
+        timeout: 60000,
+      },
+    );
+    await expect
+      .poll(
+        async () =>
+          (await conversations.getConversation(original.id)).agent.tools,
+        { timeout: 60000, intervals: [1000] },
+      )
+      .toEqual(expect.arrayContaining(tools));
     const restored = await conversations.getConversation(original.id);
     const [{ profile: restoredProfile }, { profile: actualDefault }] =
       await Promise.all([

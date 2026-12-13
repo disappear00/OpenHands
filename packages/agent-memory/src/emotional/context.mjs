@@ -120,22 +120,39 @@ export function getMichoContext(store, input, access, now = Date.now()) {
       inferredCloseness: null,
     },
   };
-  const binding = store.getMichoSession();
+  const binding = store.getMichoOwner();
   if (binding) {
     try {
-      authorizeConversation(
-        store,
-        access,
-        input.sourceId,
-        binding.conversationId,
-      );
+      if (binding.conversationId)
+        authorizeConversation(
+          store,
+          access,
+          input.sourceId,
+          binding.conversationId,
+        );
       const recent = store
         .findMessages({
           sourceId: input.sourceId,
-          sessionId: binding.conversationId,
+          ...(binding.conversationId
+            ? { sessionId: binding.conversationId }
+            : { agentIdentityId: binding.profileId }),
           limit: 20,
         })
-        .find((message) => message.role === "user");
+        .find((message) => {
+          if (message.role !== "user") return false;
+          try {
+            authorizeConversation(
+              store,
+              access,
+              message.sourceId,
+              message.sessionId,
+            );
+            return true;
+          } catch (error) {
+            if (error instanceof MemoryError) return false;
+            throw error;
+          }
+        });
       context.relationship.lastDirectInteractionAt =
         recent?.sourceTime ?? recent?.capturedAt ?? null;
       if (access.role === "admin" || access.allowPersonal) {

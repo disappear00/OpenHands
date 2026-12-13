@@ -71,16 +71,14 @@ test("CLI service exits on parent IPC disconnect without leaving its listener al
 });
 
 test(
-  "a failed new assessment does not block an already authorized direct-message outbox",
+  "a failed new assessment preserves its earlier card without opening or sending a chat",
   { timeout: 20000 },
   async (t) => {
     const f = await memoryFixture(t);
-    let assessmentStarted, delivered;
+    let assessmentStarted,
+      sends = 0;
     const assessment = new Promise((resolve) => {
       assessmentStarted = resolve;
-    });
-    const delivery = new Promise((resolve) => {
-      delivered = resolve;
     });
     const backend = createServer(async (req, res) => {
       res.setHeader("content-type", "application/json");
@@ -106,7 +104,7 @@ test(
       ) {
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
-        delivered(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        sends++;
         res.end('{"success":true}');
       } else res.end('{"items":[],"next_page_id":null}');
     });
@@ -149,6 +147,13 @@ test(
           projectId: null,
         });
         batch.conversations[0].scopeMapping = "unmapped";
+        if (sessionId === "micho")
+          batch.conversations[0].agentIdentity = {
+            id: "profile",
+            name: "micho",
+            version: null,
+            protocolVersion: 1,
+          };
         batch.messages[0] = {
           ...batch.messages[0],
           role: "user",
@@ -203,7 +208,7 @@ test(
     } finally {
       store.close();
     }
-    await start(f, [
+    const child = await start(f, [
       "--agent-server-url",
       host,
       "--agent-server-key",
@@ -219,20 +224,24 @@ test(
         timer.unref();
       }),
     ]);
-    const event = await Promise.race([
-      delivery,
-      new Promise((_, reject) => {
-        const timer = setTimeout(
-          () => reject(new Error("Failed assessment blocked direct delivery")),
-          1000,
-        );
-        timer.unref();
-      }),
-    ]);
-    assert.equal(event.event_id, card.id);
-    assert.equal(event.text, card.response);
-    assert.equal(event.kind, "AssistantMessage");
-    assert.equal(event.run, false);
+    const code = (await readFile(child.ready.pairCodePath, "utf8")).trim();
+    const paired = await (
+      await fetch(`${child.ready.url}/api/agent-memory/v1/pair`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code }),
+      })
+    ).json();
+    const view = await (
+      await fetch(
+        `${child.ready.url}/api/agent-memory/v1/companion/personality`,
+        { headers: { authorization: `Bearer ${paired.token}` } },
+      )
+    ).json();
+    const saved = view.timeline.find((event) => event.id === card.id);
+    assert.equal(saved.response, card.response);
+    assert.equal(saved.chat.status, "unopened");
+    assert.equal(sends, 0);
   },
 );
 

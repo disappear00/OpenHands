@@ -1,5 +1,15 @@
 ## Live End-to-End Test Framework
 
+- The latest Micho multi-session policy supersedes single-binding and automatic
+  dual-delivery checks below. New chat uses the standard profile launch. A card
+  must exist while its general answer is held, with no created card chat before
+  clicking Chat with Micho. Click creates a separate normal session containing
+  exactly the card's assistant text; another click reopens it without duplication.
+  Preserve the original session/history and role-wide manual baseline. The tools
+  test now selects its legacy chat from the banner's hover list instead of using
+  New Micho chat. Internal analysis remains isolated and historical recall uses
+  authorized Memory queries by Micho name across sessions.
+
 - Micho has two opt-ins: analysis and proactive actions. Supplementary notes,
   their setting and their old standalone smoke have been removed. Warm up the
   source collector before a direct relationship assessment; source startup history

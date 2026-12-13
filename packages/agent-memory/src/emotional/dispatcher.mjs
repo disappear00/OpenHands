@@ -4,7 +4,7 @@ import { localDay } from "./temporal-context.mjs";
 import { MemoryError } from "../client.mjs";
 import { authorizeConversation } from "../search.mjs";
 
-/** Card publication and the persisted 50% direct-message outbox are separate. */
+/** Legacy persisted outbox compatibility; the managed runtime no longer calls it. */
 export function createMichoDirectDispatcher({
   store,
   client,

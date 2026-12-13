@@ -431,6 +431,7 @@ export async function startMemoryServer({
   now = Date.now,
   log = () => {},
   collectorStatuses = () => [],
+  openMichoCardChat,
 }) {
   if (
     host !== "127.0.0.1" ||
@@ -480,7 +481,7 @@ export async function startMemoryServer({
         );
         res.setHeader(
           "access-control-allow-methods",
-          "GET,POST,PATCH,DELETE,OPTIONS",
+          "GET,POST,PUT,PATCH,DELETE,OPTIONS",
         );
         return json(res, 204);
       }
@@ -581,10 +582,30 @@ export async function startMemoryServer({
                 : event.response,
           }));
         return json(res, 200, {
-          binding: store.getMichoSession(),
+          binding: store.getMichoOwner(),
           state: store.getMichoPersonality(),
           timeline,
         });
+      }
+      if (route === "/companion/identity") {
+        requireAdmin(access);
+        if (req.method === "GET")
+          return json(res, 200, store.getMichoIdentity());
+        if (req.method === "PUT")
+          return json(res, 200, store.setMichoIdentity(await body(req)));
+      }
+      if (route === "/companion/personality/chat" && req.method === "POST") {
+        requireAdmin(access);
+        const input = await body(req);
+        if (!id(input?.id) || !input.identity)
+          throw new MemoryError("VALIDATION");
+        if (typeof openMichoCardChat !== "function")
+          throw new MemoryError("UNAVAILABLE");
+        return json(
+          res,
+          200,
+          await openMichoCardChat(input.id, input.identity),
+        );
       }
       if (
         route === "/companion/personality/closeness" &&

@@ -10,10 +10,8 @@ import {
   MEMORY_SERVICE_ENDPOINT,
 } from "#/api/memory-service/memory-service.api";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
-import {
-  getMichoSessionBinding,
-  useBindMichoSession,
-} from "./use-bind-micho-session";
+import { getMichoSessionBinding } from "./use-bind-micho-session";
+import { useMichoConversation } from "./use-micho-conversation";
 
 describe("Micho session binding", () => {
   it("does not bind a task placeholder", () => {
@@ -55,7 +53,7 @@ describe("Micho session binding", () => {
     });
   });
 
-  it("restores the bound chat's tools on ordinary navigation, without replacing its binding", async () => {
+  it("restores a Micho chat's tools on ordinary navigation using role identity, without writing a session binding", async () => {
     sessionStorage.setItem(MEMORY_ADMIN_TOKEN_KEY, "synthetic-admin-token");
     const endpoint = `${new URL(MEMORY_SERVICE_ENDPOINT).origin}/api/agent-memory/v1`;
     const binding = {
@@ -75,6 +73,7 @@ describe("Micho session binding", () => {
       tool_concurrency_limit: 1,
     };
     const commands: unknown[] = [];
+    const identityWrites: unknown[] = [];
     let restored = false;
     server.use(
       http.get(`${endpoint}/healthz`, () =>
@@ -83,6 +82,18 @@ describe("Micho session binding", () => {
       http.get(`${endpoint}/companion/session`, () =>
         HttpResponse.json(binding),
       ),
+      http.get(`${endpoint}/companion/identity`, () =>
+        HttpResponse.json({
+          profileId: binding.profileId,
+          backendId: binding.backendId,
+          updatedAt: binding.updatedAt,
+        }),
+      ),
+      http.put(`${endpoint}/companion/identity`, async ({ request }) => {
+        const value = await request.json();
+        identityWrites.push(value);
+        return HttpResponse.json(value);
+      }),
       http.put(`${endpoint}/companion/session`, () =>
         HttpResponse.json(binding),
       ),
@@ -133,7 +144,7 @@ describe("Micho session binding", () => {
     });
     const { unmount } = renderHook(
       () =>
-        useBindMichoSession({
+        useMichoConversation({
           id: binding.conversationId,
           launched_agent_profile: { agent_profile_id: binding.profileId },
         } as never),
@@ -152,6 +163,13 @@ describe("Micho session binding", () => {
           },
         ]),
       );
+      expect(identityWrites).toEqual([
+        {
+          profileId: binding.profileId,
+          backendId: binding.backendId,
+          updatedAt: binding.updatedAt,
+        },
+      ]);
     } finally {
       unmount();
       client.clear();

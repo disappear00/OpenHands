@@ -14,6 +14,7 @@ import {
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
+import { ensureMichoIdentity } from "#/api/memory-service/micho-identity.api";
 
 export function useUpdateMemoryCompanionSettings() {
   const queryClient = useQueryClient();
@@ -33,6 +34,7 @@ export function useUpdateMemoryCompanionSettings() {
         });
         if (getActiveBackend().backend.id !== backend.id)
           throw new Error("Micho backend changed.");
+        await ensureMichoIdentity();
       }
       return getMemoryServiceClient().setCompanionSettings({
         analysisEnabled: settings.analysisEnabled,

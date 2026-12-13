@@ -1186,7 +1186,8 @@ test("the first question in a newly discovered conversation triggers once, inclu
 
     assert.equal(result.status, "generated", result.reason);
     assert.equal(result.timeline.userRef.sessionId, sessionId);
-    assert.equal(result.timeline.directDelivery.status, "pending");
+    assert.equal(result.timeline.directDelivery, undefined);
+    assert.equal(result.timeline.chat.status, "unopened");
     assert.equal(user.turnComplete, false);
     await sync();
     assert.equal((await worker.processTurn(user)).reason, "duplicate");

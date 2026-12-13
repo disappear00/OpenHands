@@ -1,6 +1,9 @@
 import { companionSettingsValid } from "./emotional/settings.mjs";
 import { MICHO_RELATIONSHIP_DIMENSIONS } from "./emotional/personality-state.mjs";
-export { MICHO_EXECUTION_TAG } from "./companion-constants.mjs";
+export {
+  MICHO_EXECUTION_TAG,
+  MICHO_AGENT_NAME,
+} from "./companion-constants.mjs";
 export { DEFAULT_EMOTION_KEYWORDS } from "./emotional/settings.mjs";
 export {
   buildMichoPersona,
@@ -19,6 +22,7 @@ export {
 
 const PREFIX = "/api/agent-memory/v1";
 const MAX_BYTES = 1024 * 1024;
+const CARD_CHAT_PATH = "/companion/personality/chat";
 const MESSAGES = {
   VALIDATION: "Invalid memory service data.",
   UNAUTHORIZED: "Memory service authentication required.",
@@ -139,13 +143,14 @@ function statusCode(status) {
 }
 
 /** Local companion client. Never includes untrusted response bodies in errors. */
-function transport({ baseUrl, token, timeoutMs = 2000 }, anonymous = false) {
+function transport({ baseUrl, token, timeoutMs }, anonymous = false) {
   const base = endpoint(baseUrl);
+  const readTimeoutMs = timeoutMs === undefined ? 2000 : timeoutMs;
   if (
     (!anonymous && (!id(token) || /[\r\n]/.test(token))) ||
-    !Number.isInteger(timeoutMs) ||
-    timeoutMs < 1 ||
-    timeoutMs > 60000
+    !Number.isInteger(readTimeoutMs) ||
+    readTimeoutMs < 1 ||
+    readTimeoutMs > 60000
   )
     throw new MemoryError("VALIDATION");
   let verified = false;
@@ -198,7 +203,14 @@ function transport({ baseUrl, token, timeoutMs = 2000 }, anonymous = false) {
         new TextEncoder().encode(encoded).byteLength > MAX_BYTES)
     )
       throw new MemoryError("VALIDATION");
-    const deadline = AbortSignal.timeout(timeoutMs);
+    // Opening a card creates a full-profile chat and writes its first message.
+    // Keep ordinary reads fast, without reporting a slow successful creation as
+    // a failure. Explicit caller deadlines still apply to every operation.
+    const deadline = AbortSignal.timeout(
+      path === CARD_CHAT_PATH && timeoutMs === undefined
+        ? 60000
+        : readTimeoutMs,
+    );
     const signal = externalSignal
       ? AbortSignal.any([deadline, externalSignal])
       : deadline;
@@ -378,6 +390,13 @@ const michoSessionValid = (value) =>
     id(value.profileId) &&
     (value.backendId === null || id(value.backendId)) &&
     string(value.updatedAt));
+const michoIdentityValid = (value) =>
+  value === null ||
+  (object(value) &&
+    id(value.profileId) &&
+    (value.backendId === null || id(value.backendId)) &&
+    string(value.updatedAt) &&
+    Number.isFinite(Date.parse(value.updatedAt)));
 const michoTimelineValid = (value) =>
   object(value) &&
   id(value.id) &&
@@ -398,18 +417,48 @@ const michoTimelineValid = (value) =>
   ) &&
   (value.nextEligibleAt === null ||
     (string(value.nextEligibleAt) &&
-      Number.isFinite(Date.parse(value.nextEligibleAt))));
+      Number.isFinite(Date.parse(value.nextEligibleAt)))) &&
+  (value.chat === undefined ||
+    (object(value.chat) &&
+      id(value.chat.conversationId) &&
+      ["unopened", "creating", "failed", "ready"].includes(value.chat.status)));
 export function createMemoryAdminClient(options) {
   const request = transport(options);
   return Object.freeze({
     ...createMemoryClient(options),
+    getMichoIdentity: () =>
+      request("/companion/identity", undefined, michoIdentityValid),
+    setMichoIdentity(input) {
+      if (!input || !michoIdentityValid(input) || !id(input.backendId))
+        throw new MemoryError("VALIDATION");
+      return request("/companion/identity", input, michoIdentityValid, "PUT");
+    },
+    openMichoCardChat(eventId, identity) {
+      if (
+        !id(eventId) ||
+        !identity ||
+        !michoIdentityValid(identity) ||
+        !id(identity.backendId)
+      )
+        throw new MemoryError("VALIDATION");
+      return request(
+        CARD_CHAT_PATH,
+        { id: eventId, identity },
+        (value) =>
+          object(value) &&
+          id(value.conversationId) &&
+          value.profileId === identity.profileId &&
+          value.backendId === identity.backendId,
+      );
+    },
     getMichoPersonality() {
       return request(
         "/companion/personality",
         undefined,
         (value) =>
           object(value) &&
-          michoSessionValid(value.binding) &&
+          (michoIdentityValid(value.binding) ||
+            michoSessionValid(value.binding)) &&
           object(value.state) &&
           Number.isFinite(value.state.closeness) &&
           value.state.closeness >= 0 &&
@@ -440,7 +489,9 @@ export function createMemoryAdminClient(options) {
     setMichoCloseness(input) {
       if (
         !object(input) ||
-        !michoSessionValid(input.binding) ||
+        !(
+          michoIdentityValid(input.binding) || michoSessionValid(input.binding)
+        ) ||
         !input.binding ||
         !Number.isFinite(input.score) ||
         input.score < 0 ||

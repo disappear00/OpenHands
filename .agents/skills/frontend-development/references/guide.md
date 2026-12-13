@@ -107,12 +107,31 @@ listeners and portal ownership unchanged.
 
 ### Micho proactive care presentation
 
-- The Memory binding owns one persistent direct Micho chat. A second profile conversation must not replace it on ordinary navigation. A verified fork of the bound chat may explicitly take over its relationship state; deletion releases only the matching backend/conversation binding. Profile lookup follows the bound stable ID after rename and must not substitute a same-name replacement for a missing bound profile.
+- Micho is a normal multi-session OpenHands profile. Memory owns one stable
+  backend/profile identity, not an active/main conversation. Relationship, manual
+  score epochs, cooldown and timeline span every authorized session of that
+  profile. Legacy session metadata migrates atomically without rewriting SDK
+  transcripts. Creating, navigating, forking and deleting sessions never adopts
+  or resets the role. Profile lookup follows its stable ID after rename.
+- The expanded sidebar's Micho banner opens a dedicated session list on hover,
+  focus or click, with Escape dismissal, pagination, new-chat and confirmed-delete
+  controls. Ordinary sidebar categories exclude Micho by launched profile ID;
+  leave global conversation APIs and other backends unchanged. Historical recall
+  uses Memory MCP with `agentName: micho`, not one fixed session ID.
+  The canonical name resolves to the stable role after rename. A missing profile
+  leaves old sessions accessible and disables new launches, never choosing a
+  same-name replacement. Backend-pinned links support opening in new tabs;
+  delete confirmation captures its original backend and cancels on scope changes.
+- Proactive generation saves a card only. Its authenticated Chat with Micho button
+  creates a normal profile-based session and appends the same public text, without
+  a user turn or another model run. A persisted association and server-owned
+  deterministic conversation ID make retries/reopens idempotent. Never recreate
+  an intentionally deleted opened chat. Opening is not implicit helpful feedback.
 - Direct Micho chats inherit the local `default` OpenHands profile's task tools,
   public-skill selection, skill deny-list and tool concurrency. Do not use an empty
   tool/skill list to restrict the main chat. Preserve Micho's own LLM, persona,
   condenser, MCP/secret/integration refs and stable profile identity when syncing.
-  Ordinary navigation to the bound chat and the explicit open action repair
+   Ordinary navigation to any Micho chat repairs
   legacy tool snapshots through the SDK's `conversation_capability_updates_v1`
   command, `run: false`, without creating another chat or adding a user turn.
   A busy chat is not interrupted; unsupported recovery fails explicitly. Do not
@@ -146,9 +165,9 @@ listeners and portal ownership unchanged.
    general Agent's answer; assistant completion must never trigger another action.
   Direct Micho exchanges can shorten or extend cooling, never beyond 30 minutes.
   Actions follow the user's persona, including teasing or impatience; low scores
-  must not suppress them. Every new action retains its card and always appends
-  the same public text as a direct assistant message, with one durable UUID. Show
-  pending/failed/sent delivery separately from the card. The UI shows cooldown, or ready/no-cooldown, and a
+   must not suppress them. Every new action retains its public card;
+   the same text enters a new session only after the user's click,
+   with one durable UUID. The UI shows cooldown, or ready/no-cooldown, and a
   distinct off label when consent is disabled; legacy `contactPaused` must not
   hide a valid timestamp. Use an effect-owned clock, not `Date.now()` during
   render. Presentation never writes relationship state or invents a schedule.
@@ -156,7 +175,7 @@ listeners and portal ownership unchanged.
   model assessment or generated card. Render its source request without a score
   delta or another chat turn. Same-ID reopens retain the binding timestamp.
 
-- Branch adoption uses Memory's admin-only compare-and-swap migration, not a
+- Legacy single-session branch-adoption compatibility used Memory's admin-only compare-and-swap migration, not a
   clear-and-rebind sequence. Preserve scores, manual baseline/epoch, timeline,
   timing, feedback, permissions and original transcript references. Existing
   destination state must not be overwritten. Advance the state revision so old
@@ -171,7 +190,9 @@ listeners and portal ownership unchanged.
   views. Refresh the Memory binding and dependent personality/care projections.
   Relationship adoption does not refresh the SDK agent's persona or system prompt.
 
-- `micho-read-store.ts` is the sole durable owner of read intent IDs, scoped by
+- Legacy `micho-read-store.ts` remains the durable owner of old intent read IDs,
+  but new cards use Memory's card/session status for the banner indicator. The
+  old read compatibility is scoped by
   bound conversation. The shared sidebar hook acknowledges dispatched IDs only
   while the bound conversation is open and the document is visible. Do not seed
   a read timestamp on first fetch: that suppresses the first care notification,
@@ -196,11 +217,12 @@ listeners and portal ownership unchanged.
   saving. Re-read the profile and merge the persona/internal suffix before whole-profile save,
   preserving model/tools/refs and rejecting a changed profile identity or backend.
    Saving neither activates the profile nor changes permissions or binding.
-   Canvas applies the saved persona to the bound and last-viewed conversations
+   Canvas applies the saved persona to the last-viewed conversation
    of the same stable Micho profile through the SDK's capability-gated
    `PersonaUpdate` configuration command (`run: false`). It does not send a chat
    turn, rewrite the original root prompt or reset relationship state. Re-read
-   target identity and the applied agent configuration, fail explicitly on old
+   target identity and the applied agent configuration. Other Micho sessions
+   synchronize the saved persona when opened. Fail explicitly on old
    servers or busy conversations, and retain the draft. The apply-saved control
    re-reads the saved profile and retries without another whole-profile save.
    Keep profile-save errors distinct from saved-but-not-fully-applied errors.

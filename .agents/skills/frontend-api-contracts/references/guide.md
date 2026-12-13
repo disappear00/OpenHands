@@ -131,6 +131,21 @@ return new ConversationClient(getAgentServerClientOptions()).someMethod(...);
 
 ## Backend and Contract Invariants
 
+- Micho multi-session identity and card/session associations belong to Memory's
+  admin API (`/companion/identity`, `/companion/personality/chat`), not Agent
+  Server. Reuse ordinary profile launches. The click-only card controller uses
+  the existing `conversation_id` creation field and idempotent AssistantMessage
+  command, with no synthetic user turn or model run. No dependency change or new
+  global version floor is needed beyond the existing capability gate. The old
+  session binding is migration/read compatibility, not a selected-chat writer;
+  relationship ownership excludes conversation ID.
+  Card opens have a 60-second default Memory transport deadline, independent of
+  ordinary 2-second reads; explicit caller deadlines still apply. With no initial
+  user turn, autotitle cannot name the chat. Save a bounded public-card preview
+  through `ConversationClient.updateConversation`, only when its title is empty,
+  including recovery/reopen paths. Preserve renamed titles and never run a model
+  or create another session merely to assign a name.
+
 - Local onboarding edits an LLM profile, the way the LLM profile editor does. It fills the form from the active LLM profile, else from the one the `default` agent profile points at, read with `X-Expose-Secrets: encrypted` once the backend's health probe reports it connected; listing the agent profiles first runs the Agent Server's one-time backfill of legacy raw LLM settings into a `default` LLM profile, and that listing is best-effort for backends without agent profiles. With neither, it starts a fresh profile with the onboarding default model; an existing profile keeps its own model. A failed read shows an error with a retry, never a fresh form. On Next an unchanged existing profile is kept as is; otherwise the form's changes are merged over that profile with `buildProfileLlmConfig` (`src/components/features/settings/llm-profiles/llm-profile-form.ts`), which also resolves a subscription profile's model to a loaded subscription model, and the result is saved and activated. It never reads or PATCHes raw `agent_settings.llm`; activating the profile syncs it on the server. A form's dirty fields alone are not a complete profile, because the profile endpoint replaces the whole LLM configuration. Cloud onboarding still saves through its settings path.
 
 - Use `@openhands/typescript-client` classes directly for agent-server-backed REST/workspace/event/VS Code calls. Centralize host/session API key/working-directory option assembly through `src/api/agent-server-client-options.ts`; the backend fallback policy itself lives in `src/api/backend-registry/active-store.ts`.

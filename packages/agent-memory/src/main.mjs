@@ -27,7 +27,7 @@ import {
 } from "@openhands/typescript-client/clients";
 import { createMichoModelAnalyzer } from "./emotional/model-analyzer.mjs";
 import { createMichoPersonalityWorker } from "./emotional/personality-worker.mjs";
-import { createMichoDirectDispatcher } from "./emotional/dispatcher.mjs";
+import { createMichoCardChat } from "./emotional/card-chat.mjs";
 import { authorizeConversation } from "./search.mjs";
 
 function options(argv) {
@@ -168,7 +168,8 @@ export async function main(argv = process.argv.slice(2)) {
       }),
     });
     let personality;
-    let directDispatcher;
+    let cardChat;
+    store.getMichoIdentity();
     const scheduleEmotionWork = () => {
       if (emotionStopped) return;
       emotionTimer = setTimeout(async () => {
@@ -176,11 +177,10 @@ export async function main(argv = process.argv.slice(2)) {
           emotionRun = (async () => {
             // Independent durable jobs must survive one another's failures.
             // Keep serial execution and shutdown draining, but never let a
-            // failed assessment starve a pending action or published outbox.
+            // failed assessment starve a previously authorized pending action.
             for (const [stage, work] of [
               ["message_change", () => emotionWorker.processOne()],
               ["pending_action", () => personality?.processDue()],
-              ["direct_delivery", () => directDispatcher?.processOne()],
             ]) {
               if (emotionStopped) break;
               try {
@@ -269,7 +269,7 @@ export async function main(argv = process.argv.slice(2)) {
             JSON.stringify({ type: "micho-model-error", ...failure }),
           ),
       });
-      directDispatcher = createMichoDirectDispatcher({
+      cardChat = createMichoCardChat({
         store,
         accessProvider,
         client: new ConversationClient({
@@ -311,6 +311,10 @@ export async function main(argv = process.argv.slice(2)) {
       port: config.port,
       allowedOrigins: config.allowedOrigins,
       collectorStatuses: () => collector?.statuses() ?? [],
+      openMichoCardChat: (id, identity) =>
+        cardChat
+          ? cardChat.open(id, identity)
+          : Promise.reject(new MemoryError("UNAVAILABLE")),
     });
     const ready = {
       type: "ready",

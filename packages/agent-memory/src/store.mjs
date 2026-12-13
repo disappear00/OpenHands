@@ -1248,7 +1248,7 @@ export function openMemoryStore({ databasePath }) {
     ).run(JSON.stringify(normalized));
     if (
       JSON.stringify(previous) !== JSON.stringify(normalized) &&
-      getMichoSession()
+      getMichoOwner()
     ) {
       const state = getMichoPersonality();
       state.revision++;
@@ -1375,6 +1375,74 @@ export function openMemoryStore({ databasePath }) {
     return row ? JSON.parse(row.value) : null;
   }
 
+  // Legacy session APIs remain readable, but the role is the durable state owner.
+  // Migration is explicit/lazy and never rewrites Agent Server transcript files.
+  function getMichoOwner() {
+    const row = statement(
+      "SELECT value FROM companion_meta WHERE key='micho-identity'",
+    ).get();
+    return row ? JSON.parse(row.value) : getMichoSession();
+  }
+
+  function setMichoIdentity(value) {
+    if (
+      !value ||
+      !id(value.profileId) ||
+      !id(value.backendId) ||
+      typeof value.updatedAt !== "string" ||
+      !Number.isFinite(Date.parse(value.updatedAt))
+    )
+      throw new MemoryError("VALIDATION");
+    const identity = {
+      profileId: value.profileId,
+      backendId: value.backendId,
+      updatedAt: new Date(value.updatedAt).toISOString(),
+    };
+    const existing = getMichoOwner();
+    if (
+      existing &&
+      (existing.profileId !== identity.profileId ||
+        (existing.backendId !== null &&
+          existing.backendId !== identity.backendId))
+    )
+      throw new MemoryError("CONFLICT");
+    return transaction(() => {
+      if (
+        existing &&
+        !existing.conversationId &&
+        michoBindingKey(existing) === michoBindingKey(identity)
+      )
+        return structuredClone(existing);
+      if (existing) moveMichoBinding(existing, identity);
+      statement(
+        "INSERT INTO companion_meta(key,value) VALUES('micho-identity',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      ).run(JSON.stringify(identity));
+      return structuredClone(identity);
+    });
+  }
+
+  function getMichoIdentity() {
+    const owner = getMichoOwner();
+    if (!owner || !owner.conversationId) return owner;
+    if (!owner.backendId)
+      return {
+        profileId: owner.profileId,
+        backendId: null,
+        updatedAt: owner.updatedAt,
+      };
+    return setMichoIdentity(owner);
+  }
+
+  function isMichoConversation(sourceId, sessionId) {
+    const owner = getMichoOwner();
+    if (!owner) return false;
+    return (
+      conversation(sourceId, sessionId)?.agentIdentity?.id ===
+        owner.profileId ||
+      (!!owner.conversationId && sessionId === owner.conversationId)
+    );
+  }
+
   function clearMichoSession(expectedConversationId, backendId) {
     if (!id(expectedConversationId) || !(backendId === null || id(backendId)))
       throw new MemoryError("VALIDATION");
@@ -1389,7 +1457,7 @@ export function openMemoryStore({ databasePath }) {
   }
 
   function getMichoPersonality() {
-    const binding = getMichoSession();
+    const binding = getMichoOwner();
     return (
       storedMichoPersonality(michoBindingKey(binding)) ??
       initialMichoPersonality(binding)
@@ -1490,7 +1558,6 @@ export function openMemoryStore({ databasePath }) {
       !Number.isInteger(input.expectedRevision) ||
       input.expectedRevision < 0 ||
       !input.binding ||
-      !id(input.binding.conversationId) ||
       !id(input.binding.profileId) ||
       !id(input.binding.backendId)
     )
@@ -1606,7 +1673,7 @@ export function openMemoryStore({ databasePath }) {
     )
       throw new MemoryError("VALIDATION");
     const clauses = ["binding_key=?"],
-      args = [michoBindingKey(getMichoSession())];
+      args = [michoBindingKey(getMichoOwner())];
     for (const [column, value] of [
       ["source_id", sourceId],
       ["session_id", sessionId],
@@ -1641,7 +1708,7 @@ export function openMemoryStore({ databasePath }) {
     return parse(
       statement(
         "SELECT data FROM micho_timeline WHERE binding_key=? AND event_key=?",
-      ).get(michoBindingKey(getMichoSession()), eventKey),
+      ).get(michoBindingKey(getMichoOwner()), eventKey),
     );
   }
 
@@ -1855,7 +1922,7 @@ export function openMemoryStore({ databasePath }) {
           !settings.analysisEnabled ||
           !request ||
           user.role !== "user" ||
-          user.sessionId !== getMichoSession()?.conversationId ||
+          !isMichoConversation(user.sourceId, user.sessionId) ||
           user.ingestionMode !== "live" ||
           user.completion !== "complete" ||
           user.historyKind === "replay" ||
@@ -1927,13 +1994,9 @@ export function openMemoryStore({ databasePath }) {
           ),
         ).toISOString();
       if (event.kind === "care" && event.status === "generated") {
-        event.directDelivery = {
-          status: "pending",
-          destination: getMichoSession(),
-          eventId: event.id,
-          attempt: 0,
-          nextAttemptAt: 0,
-        };
+        // Reserving an ID is not creating a conversation. Only an explicit
+        // authenticated card-open request can create this normal Micho chat.
+        event.chat = { status: "unopened", conversationId: event.id };
       }
       const growth = (window) =>
         statement(
@@ -1996,7 +2059,7 @@ export function openMemoryStore({ databasePath }) {
       const event = parse(
         statement(
           "SELECT data FROM micho_timeline WHERE id=? AND binding_key=?",
-        ).get(eventId, michoBindingKey(getMichoSession())),
+        ).get(eventId, michoBindingKey(getMichoOwner())),
       );
       if (
         !event ||
@@ -2047,6 +2110,44 @@ export function openMemoryStore({ databasePath }) {
     );
   }
 
+  function prepareMichoCardChat(eventId, identity) {
+    return transaction(() => {
+      const event = parse(
+        statement("SELECT data FROM micho_timeline WHERE id=?").get(eventId),
+      );
+      const settings = normalizeCompanionSettings(getCompanionSettings());
+      if (
+        !event ||
+        event.kind !== "care" ||
+        event.status !== "generated" ||
+        !event.response ||
+        !settings.analysisEnabled ||
+        !settings.proactiveContactEnabled ||
+        !michoEvidenceAvailable(event)
+      )
+        throw new MemoryError("FORBIDDEN");
+      if (
+        michoBindingKey(identity) !== michoBindingKey(getMichoOwner()) ||
+        event.bindingKey !== michoBindingKey(identity)
+      )
+        throw new MemoryError("CONFLICT");
+      event.chat ??= { status: "unopened", conversationId: event.id };
+      if (event.chat.status !== "ready") event.chat.status = "creating";
+      writeMichoTimelineEvent(event);
+      return structuredClone(event);
+    });
+  }
+
+  function finishMichoCardChat(eventId, status) {
+    const event = parse(
+      statement("SELECT data FROM micho_timeline WHERE id=?").get(eventId),
+    );
+    if (!event?.chat || !["ready", "failed"].includes(status))
+      throw new MemoryError("CONFLICT");
+    event.chat.status = status;
+    writeMichoTimelineEvent(event);
+  }
+
   function michoDirectDeliveryAllowed(event) {
     const settings = normalizeCompanionSettings(getCompanionSettings());
     return (
@@ -2054,7 +2155,7 @@ export function openMemoryStore({ databasePath }) {
       settings.analysisEnabled &&
       settings.proactiveContactEnabled &&
       michoBindingKey(event.directDelivery?.destination) ===
-        michoBindingKey(getMichoSession()) &&
+        michoBindingKey(getMichoOwner()) &&
       michoEvidenceAvailable(event)
     );
   }
@@ -2582,6 +2683,12 @@ export function openMemoryStore({ databasePath }) {
     setCompanionSettings,
     getCompanionSettings,
     setMichoSession,
+    getMichoOwner,
+    getMichoIdentity,
+    setMichoIdentity,
+    isMichoConversation,
+    prepareMichoCardChat,
+    finishMichoCardChat,
     migrateMichoSession,
     getMichoSession,
     clearMichoSession,

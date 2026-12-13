@@ -91,18 +91,19 @@ export function useSaveMichoPersona() {
         const memory = sessionStorage.getItem(MEMORY_ADMIN_TOKEN_KEY)
           ? getMemoryServiceClient()
           : null;
-        const binding = memory ? await memory.getMichoSession() : null;
+        const binding = memory ? await memory.getMichoIdentity() : null;
         assertBackend();
-        const boundId =
-          binding?.backendId === backend.id && binding.profileId === profileId
-            ? binding.conversationId
-            : null;
+        if (
+          binding &&
+          (binding.backendId !== backend.id || binding.profileId !== profileId)
+        )
+          throw new Error("Micho profile owner changed.");
         const lastId = getLastConversationId(backend.id, orgId ?? null);
         const options = getAgentServerClientOptions();
         const conversations = new ConversationClient(options);
         const targets: string[] = [];
         for (const id of new Set(
-          [boundId, lastId].filter(
+          [lastId].filter(
             (value): value is string => !!value && !value.startsWith("task-"),
           ),
         )) {
@@ -114,11 +115,8 @@ export function useSaveMichoPersona() {
               profileId
             )
               targets.push(id);
-            else if (id === boundId)
-              throw new Error("Bound Micho profile changed.");
           } catch (error) {
-            if (id === boundId || (error as { status?: number }).status !== 404)
-              throw error;
+            if ((error as { status?: number }).status !== 404) throw error;
             assertBackend();
           }
         }
@@ -144,14 +142,13 @@ export function useSaveMichoPersona() {
             if ((updated.agent as { persona?: unknown }).persona !== encoded)
               throw new Error("Micho persona was not applied.");
           }
-          const latest = memory ? await memory.getMichoSession() : null;
+          const latest = memory ? await memory.getMichoIdentity() : null;
           assertBackend();
           if (
-            latest?.conversationId !== binding?.conversationId ||
             latest?.backendId !== binding?.backendId ||
             latest?.profileId !== binding?.profileId
           )
-            throw new Error("Micho binding changed during persona update.");
+            throw new Error("Micho identity changed during persona update.");
         }
         return saved;
       } catch (error) {

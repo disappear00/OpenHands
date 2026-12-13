@@ -7,10 +7,11 @@ import ProfilesService from "#/api/profiles-service/profiles-service.api";
 import {
   buildMichoPersona,
   MICHO_INTERNAL_SUFFIX,
+  MICHO_AGENT_NAME,
 } from "@openhands/agent-memory";
 import { mergeAgentProfileSaveInput } from "#/components/features/settings/agent-profiles/merge-agent-profile-save-input";
 
-export const MICHO_PROFILE_NAME = "micho";
+export const MICHO_PROFILE_NAME = MICHO_AGENT_NAME;
 export { MICHO_AVATAR_PATH } from "#/constants/micho";
 
 export const MICHO_PERSONA =
@@ -87,14 +88,28 @@ export async function ensureMichoProfile(
     const { profile } = await AgentProfilesService.getProfile(existing.name);
     if (profile.agent_kind !== "openhands" || profile.id !== existing.id)
       throw new Error("Micho profile changed.");
+    const suffix = profile.system_message_suffix ?? "";
+    const systemMessageSuffix = suffix.includes(MICHO_INTERNAL_SUFFIX)
+      ? suffix
+      : [suffix, MICHO_INTERNAL_SUFFIX].filter(Boolean).join("\n");
+    const mcpServerRefs =
+      profile.mcp_server_refs == null
+        ? null
+        : [...new Set([...profile.mcp_server_refs, "agent-memory"])];
     if (
-      JSON.stringify(capabilitiesOf(profile)) !== JSON.stringify(capabilities)
+      JSON.stringify(capabilitiesOf(profile)) !==
+        JSON.stringify(capabilities) ||
+      systemMessageSuffix !== suffix ||
+      JSON.stringify(mcpServerRefs) !==
+        JSON.stringify(profile.mcp_server_refs ?? null)
     ) {
       await AgentProfilesService.saveProfile(
         existing.name,
         mergeAgentProfileSaveInput(profile, {
           agent_kind: "openhands",
           ...capabilities,
+          system_message_suffix: systemMessageSuffix,
+          mcp_server_refs: mcpServerRefs,
         }),
       );
     }

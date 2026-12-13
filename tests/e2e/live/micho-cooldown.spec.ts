@@ -118,7 +118,7 @@ test("real Micho handles the first question of new conversations before and afte
     await analysis.click();
     await expect(analysis).toBeChecked();
     await page
-      .getByRole("button", { name: /Chat with Micho|和米粥聊聊/ })
+      .getByRole("button", { name: /New Micho chat|新建米粥聊天/ })
       .click();
     await expect(page).toHaveURL(/\/conversations\/(?!task-)[^/]+$/, {
       timeout: 60000,
@@ -280,17 +280,28 @@ test("real Micho handles the first question of new conversations before and afte
       const initial = personality!.timeline.find(
         (event) => event.id === cardId,
       )!;
-      expect(initial.directDelivery?.status).not.toBe("skipped");
+      expect(initial.directDelivery).toBeUndefined();
+      expect(initial.chat?.status).toBe("unopened");
+      await expect(conversations.getConversation(cardId)).rejects.toThrow();
+      await page
+        .getByRole("complementary", {
+          name: /Micho's proactive action|米粥的主动动作/,
+        })
+        .getByRole("button", { name: /Chat with Micho|和米粥聊聊/ })
+        .click();
+      await expect(page).toHaveURL(new RegExp(`/conversations/${cardId}$`), {
+        timeout: 60000,
+      });
       await expect
         .poll(
           () =>
-            personality?.timeline.find((event) => event.id === cardId)
-              ?.directDelivery?.status,
+            personality?.timeline.find((event) => event.id === cardId)?.chat
+              ?.status,
           { timeout: 90000, intervals: [5000] },
         )
-        .toBe("dispatched");
+        .toBe("ready");
       const delivered = (await conversations.getEvent(
-        id,
+        cardId,
         cardId,
       )) as MessageEvent;
       expect(delivered.llm_message.role).toBe("assistant");
@@ -299,6 +310,25 @@ test("real Micho handles the first question of new conversations before and afte
           ?.map((block) => (block.type === "text" ? block.text : ""))
           .join("\n"),
       ).toBe(initial.response);
+      const created = await conversations.getConversation(cardId);
+      expect(created.launched_agent_profile?.agent_profile_id).toBe(
+        first.binding!.profileId,
+      );
+      await page
+        .getByRole("complementary", {
+          name: /Micho's proactive action|米粥的主动动作/,
+        })
+        .getByRole("button", { name: /Chat with Micho|和米粥聊聊/ })
+        .click();
+      await expect(page).toHaveURL(new RegExp(`/conversations/${cardId}$`));
+      expect(
+        (
+          await conversations.searchEvents(cardId, {
+            kind: "MessageEvent",
+            limit: 100,
+          })
+        ).items,
+      ).toHaveLength(1);
       return true;
     };
     const firstDirect = await settleDelivery(firstCard.id);
