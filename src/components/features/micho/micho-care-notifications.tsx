@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import type { CareFeedback } from "@openhands/agent-memory";
+import { MemoryError, type CareFeedback } from "@openhands/agent-memory";
 import { useMichoPersonality } from "#/hooks/query/use-micho-personality";
 import { useMemoryCompanionSettings } from "#/hooks/query/use-memory-companion";
 import {
@@ -41,6 +41,8 @@ export default function MichoCareNotifications() {
         )
       : undefined;
   if (!care || !view.data?.binding) return null;
+  const cardChatUnsupported =
+    open.error instanceof MemoryError && open.error.status === 426;
   return (
     <aside
       aria-label={t(I18nKey.MICHO$CARE_CARD)}
@@ -86,7 +88,11 @@ export default function MichoCareNotifications() {
       </div>
       {(feedback.isError || open.isError) && (
         <p role="alert" className="mt-2 text-xs text-status-error">
-          {t(I18nKey.ERROR$GENERIC)}
+          {t(
+            cardChatUnsupported
+              ? I18nKey.MICHO$CARD_CHAT_UNSUPPORTED
+              : I18nKey.ERROR$GENERIC,
+          )}
         </p>
       )}
     </aside>

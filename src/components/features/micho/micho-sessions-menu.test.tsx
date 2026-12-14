@@ -1,4 +1,10 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
@@ -131,14 +137,20 @@ describe("Micho session entry", () => {
     await userEvent.hover(
       screen.getByRole("button", { name: I18nKey.MICHO$SESSIONS }),
     );
-    await screen.findByRole("link", { name: "Original Micho chat" });
+    await screen.findByRole("link", { name: /Original Micho chat/ });
     expect(screen.queryByText("General task")).not.toBeInTheDocument();
+    const layouts = screen.getByRole("button", {
+      name: I18nKey.CONVERSATION_PANEL$LAYOUTS_HEADING,
+    });
+    await userEvent.click(layouts);
+    expect(layouts).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(layouts);
     await userEvent.click(
-      screen.getByRole("button", { name: I18nKey.MICHO$MORE_SESSIONS }),
+      screen.getByRole("button", { name: I18nKey.CONVERSATION$LOAD_MORE }),
     );
-    await screen.findByRole("link", { name: "Earlier Micho chat" });
+    await screen.findByRole("link", { name: /Earlier Micho chat/ });
     await userEvent.click(
-      screen.getByRole("link", { name: "Original Micho chat" }),
+      screen.getByRole("link", { name: /Original Micho chat/ }),
     );
 
     expect(navigate).toHaveBeenCalledWith(
@@ -159,7 +171,7 @@ describe("Micho session entry", () => {
     );
     const button = screen.getByRole("button", { name: I18nKey.MICHO$SESSIONS });
     fireEvent.focus(button);
-    await screen.findByRole("link", { name: "Original Micho chat" });
+    await screen.findByRole("link", { name: /Original Micho chat/ });
     fireEvent.keyDown(button, { key: "Escape" });
     await waitFor(() =>
       expect(button).toHaveAttribute("aria-expanded", "false"),
@@ -215,6 +227,7 @@ describe("Micho session entry", () => {
       await userEvent.click(
         await screen.findByRole("button", { name: I18nKey.MICHO$NEW_CHAT }),
       );
+      await userEvent.click(await screen.findByTestId("launch-no-workspace"));
       await waitFor(() =>
         expect(navigate).toHaveBeenCalledWith(`/conversations/new-${count}`),
       );
@@ -251,7 +264,7 @@ describe("Micho session entry", () => {
     await userEvent.hover(
       screen.getByRole("button", { name: I18nKey.MICHO$SESSIONS }),
     );
-    await screen.findByRole("link", { name: "Original Micho chat" });
+    await screen.findByRole("link", { name: /Original Micho chat/ });
 
     await screen.findByText(I18nKey.MICHO$PROFILE_UNAVAILABLE);
     expect(
@@ -279,11 +292,11 @@ describe("Micho session entry", () => {
       await userEvent.hover(
         screen.getByRole("button", { name: I18nKey.MICHO$SESSIONS }),
       );
-      await userEvent.click(
-        await screen.findByRole("button", {
-          name: `${I18nKey.BUTTON$DELETE} Original Micho chat`,
-        }),
-      );
+      const row = await screen.findByRole("link", {
+        name: /Original Micho chat/,
+      });
+      await userEvent.click(within(row).getByTestId("ellipsis-button"));
+      await userEvent.click(await screen.findByTestId("delete-button"));
       await screen.findByRole("button", {
         name: I18nKey.ACTION$CONFIRM_DELETE,
       });
@@ -309,5 +322,35 @@ describe("Micho session entry", () => {
         setActiveSelection(selection);
       });
     }
+  });
+
+  it("deletes only Micho sessions across all pages from the shared layout menu", async () => {
+    fixture();
+    const deleted: string[] = [];
+    server.use(
+      http.delete("*/api/conversations/:id", ({ params }) => {
+        deleted.push(String(params.id));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderWithProviders(
+      <ActiveBackendProvider>
+        <MichoSessionsMenu />
+      </ActiveBackendProvider>,
+    );
+
+    await userEvent.hover(
+      screen.getByRole("button", { name: I18nKey.MICHO$SESSIONS }),
+    );
+    await screen.findByRole("link", { name: /Original Micho chat/ });
+    await userEvent.click(screen.getByTestId("conversation-layouts-toggle"));
+    await userEvent.click(screen.getByTestId("delete-all-conversations"));
+    const confirm = await screen.findByRole("button", {
+      name: I18nKey.ACTION$CONFIRM_DELETE,
+    });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+
+    await waitFor(() => expect(deleted.sort()).toEqual(["first", "older"]));
   });
 });

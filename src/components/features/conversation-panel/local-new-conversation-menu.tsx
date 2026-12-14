@@ -30,6 +30,7 @@ import { StyledTooltip } from "#/components/shared/buttons/styled-tooltip";
 import { Divider } from "#/ui/divider";
 import { NEW_CONVERSATION_DROPDOWN_SURFACE } from "./new-conversation-dropdown-styles";
 import { usePopoverFixedPlacement } from "#/hooks/use-popover-fixed-placement";
+import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 
 export type LocalNewConversationMenuTriggerProps = {
   onClick: () => void;
@@ -51,6 +52,8 @@ export interface LocalNewConversationMenuProps {
    * sidebar overflow (conversation panel header).
    */
   useFixedPlacement?: boolean;
+  onLaunch?: (workingDir?: string) => void;
+  launchDisabled?: boolean;
 }
 
 /**
@@ -64,6 +67,8 @@ export function LocalNewConversationMenu({
   popoverClassName,
   popoverTestId = "new-conversation-popover",
   useFixedPlacement = false,
+  onLaunch,
+  launchDisabled = false,
 }: LocalNewConversationMenuProps) {
   const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
@@ -94,6 +99,7 @@ export function LocalNewConversationMenu({
   const { mutate: createConversation, isPending } = useCreateConversation();
   const isCreatingElsewhere = useIsCreatingConversation();
   const isCreating = isPending || isCreatingElsewhere;
+  const canLaunch = !isCreating && !launchDisabled;
 
   React.useEffect(() => {
     if (!open || browserOpen || manageOpen) return undefined;
@@ -109,19 +115,15 @@ export function LocalNewConversationMenu({
     return () => document.removeEventListener("mousedown", onDown);
   }, [open, browserOpen, manageOpen]);
 
-  React.useEffect(() => {
-    if (!open || browserOpen || manageOpen) return undefined;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, browserOpen, manageOpen]);
+  useCloseOnEscape(open && !browserOpen && !manageOpen, () => setOpen(false));
 
   const launch = (workingDir?: string) => {
-    if (isCreating || (workingDir && workspaceActionsDisabled)) return;
+    if (!canLaunch || (workingDir && workspaceActionsDisabled)) return;
+    if (onLaunch) {
+      setOpen(false);
+      onLaunch(workingDir);
+      return;
+    }
     createConversation(
       { workingDir, entryPoint: "sidebar_local_menu" },
       {
@@ -196,7 +198,7 @@ export function LocalNewConversationMenu({
           onClick: toggleOpen,
           "aria-expanded": open,
           "aria-haspopup": "menu",
-          disabled: isCreating,
+          disabled: !canLaunch,
         })}
       </span>
 
@@ -224,7 +226,7 @@ export function LocalNewConversationMenu({
             <li>
               <button
                 type="button"
-                disabled={isCreating}
+                disabled={!canLaunch}
                 data-testid="launch-no-workspace"
                 onClick={() => launch()}
                 className={itemClass}
@@ -242,7 +244,7 @@ export function LocalNewConversationMenu({
               <li key={w.id}>
                 <button
                   type="button"
-                  disabled={isCreating || workspaceActionsDisabled}
+                  disabled={!canLaunch || workspaceActionsDisabled}
                   title={workspacesUnsupportedMessage ?? undefined}
                   data-testid="launch-workspace"
                   data-workspace-path={w.path}

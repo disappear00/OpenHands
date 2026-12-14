@@ -683,6 +683,24 @@
     "ca": "Parla amb Micho",
     "id": "Mengobrol dengan Micho"
   },
+  "MICHO$CARD_CHAT_UNSUPPORTED": {
+    "en": "This Agent Server cannot open a chat from a Micho card. Switch to a compatible server, or start a regular Micho chat from the sidebar.",
+    "ja": "この Agent Server では、米粥のカードからチャットを開けません。対応するサーバーに切り替えるか、サイドバーから通常の米粥チャットを始めてください。",
+    "zh-CN": "当前 Agent Server 不支持从米粥卡片开启聊天。请切换到支持此功能的服务，或从侧栏新建普通米粥聊天。",
+    "zh-TW": "目前的 Agent Server 不支援從米粥卡片開啟聊天。請切換到支援此功能的伺服器，或從側欄新增一般米粥聊天。",
+    "ko-KR": "현재 Agent Server에서는 미초 카드로 대화를 열 수 없습니다. 지원 서버로 전환하거나 사이드바에서 일반 미초 대화를 시작하세요.",
+    "no": "Denne Agent Server kan ikke åpne en chat fra et Micho-kort. Bytt til en kompatibel server, eller start en vanlig Micho-chat fra sidemenyen.",
+    "it": "Questo Agent Server non può aprire una chat da una scheda di Micho. Passa a un server compatibile o avvia una chat normale con Micho dalla barra laterale.",
+    "pt": "Este Agent Server não pode abrir uma conversa a partir de um cartão da Micho. Mude para um servidor compatível ou inicie uma conversa normal com a Micho na barra lateral.",
+    "es": "Este Agent Server no puede abrir un chat desde una tarjeta de Micho. Cambia a un servidor compatible o inicia un chat normal con Micho desde la barra lateral.",
+    "ar": "لا يدعم Agent Server الحالي فتح دردشة من بطاقة Micho. انتقل إلى خادم متوافق أو ابدأ دردشة عادية مع Micho من الشريط الجانبي.",
+    "fr": "Cet Agent Server ne peut pas ouvrir de discussion depuis une carte de Micho. Passez à un serveur compatible ou démarrez une discussion ordinaire avec Micho depuis la barre latérale.",
+    "tr": "Bu Agent Server, Micho kartından sohbet açamaz. Uyumlu bir sunucuya geçin veya kenar çubuğundan normal bir Micho sohbeti başlatın.",
+    "de": "Dieser Agent Server kann keinen Chat über eine Micho-Karte öffnen. Wechsle zu einem kompatiblen Server oder starte einen normalen Micho-Chat über die Seitenleiste.",
+    "uk": "Цей Agent Server не може відкрити чат із картки Micho. Перейдіть на сумісний сервер або почніть звичайний чат із Micho з бічної панелі.",
+    "ca": "Aquest Agent Server no pot obrir un xat des d’una targeta de Micho. Canvia a un servidor compatible o inicia un xat normal amb Micho des de la barra lateral.",
+    "id": "Agent Server ini tidak dapat membuka obrolan dari kartu Micho. Beralihlah ke server yang kompatibel atau mulai obrolan biasa dengan Micho dari bilah sisi."
+  },
   "MICHO$NEW_CHAT": {
     "en": "New Micho chat",
     "ja": "新しい米粥チャット",

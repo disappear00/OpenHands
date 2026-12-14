@@ -1123,7 +1123,7 @@ describe("Micho settings page", () => {
     expect(feedback).toEqual([{ id: "care-one", feedback: "not_now" }]);
   });
 
-  it("opens a card's new session only after clicking and reopens it without automatically treating the click as helpful feedback", async () => {
+  it("explains an unsupported card chat and can retry and reopen it after the backend supports it", async () => {
     const f = installPersonaFixture();
     f.enable();
     const card = {
@@ -1155,6 +1155,7 @@ describe("Micho settings page", () => {
       updatedAt: new Date().toISOString(),
     };
     const requests: unknown[] = [];
+    let supportsCardChat = false;
     const navigate = vi.fn();
     server.use(
       http.get(`${endpoint}/companion/identity`, () =>
@@ -1167,6 +1168,7 @@ describe("Micho settings page", () => {
         `${endpoint}/companion/personality/chat`,
         async ({ request }) => {
           requests.push(await request.json());
+          if (!supportsCardChat) return HttpResponse.json({}, { status: 426 });
           card.chat.status = "ready";
           return HttpResponse.json({
             conversationId: "new-card-chat",
@@ -1194,14 +1196,23 @@ describe("Micho settings page", () => {
     expect(requests).toHaveLength(0);
 
     await userEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      I18nKey.MICHO$CARD_CHAT_UNSUPPORTED,
+    );
+    expect(navigate).not.toHaveBeenCalled();
+    expect(button).toBeEnabled();
+
+    supportsCardChat = true;
+    await userEvent.click(button);
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith("/conversations/new-card-chat"),
     );
     await waitFor(() => expect(button).toBeEnabled());
     await userEvent.click(button);
-    await waitFor(() => expect(requests).toHaveLength(2));
+    await waitFor(() => expect(requests).toHaveLength(3));
 
     expect(requests).toEqual([
+      { id: card.id, identity },
       { id: card.id, identity },
       { id: card.id, identity },
     ]);

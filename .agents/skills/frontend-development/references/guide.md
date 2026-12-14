@@ -115,7 +115,10 @@ listeners and portal ownership unchanged.
   or resets the role. Profile lookup follows its stable ID after rename.
 - The expanded sidebar's Micho banner opens a dedicated session list on hover,
   focus or click, with Escape dismissal, pagination, new-chat and confirmed-delete
-  controls. Ordinary sidebar categories exclude Micho by launched profile ID;
+  controls. It reuses `ConversationPanel` and the workspace picker. Scope rows,
+  pending tasks and bulk deletion to the stable Micho profile, and use the Micho
+  launch flow even when starting from a workspace group. Ordinary sidebar
+  categories exclude Micho by launched profile ID;
   leave global conversation APIs and other backends unchanged. Historical recall
   uses Memory MCP with `agentName: micho`, not one fixed session ID.
   The canonical name resolves to the stable role after rename. A missing profile

@@ -4,7 +4,10 @@ import { getActiveBackend } from "#/api/backend-registry/active-store";
 import { getManagedMemoryRuntimeConfig } from "#/api/memory-service/memory-service.api";
 import { getAgentServerWorkingDir } from "#/api/agent-server-config";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import { useCreateConversation } from "./use-create-conversation";
+import {
+  useCreateConversation,
+  type CreateConversationVariables,
+} from "./use-create-conversation";
 import { getSettingsQueryFn } from "#/hooks/query/use-settings";
 import { findMichoProfile } from "#/utils/micho-profile";
 import { ensureMichoIdentity } from "#/api/memory-service/micho-identity.api";
@@ -16,7 +19,9 @@ export function useOpenMicho() {
   const { backend } = environment;
   const create = useCreateConversation({ disableToast: true });
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (
+      options?: Pick<CreateConversationVariables, "workingDir" | "repository">,
+    ) => {
       const checkBackend = () => {
         assertActiveEnvironment(environment);
         if (
@@ -37,7 +42,9 @@ export function useOpenMicho() {
       // No initial user message: only the user's direct chat belongs in this transcript.
       const result = await create.mutateAsync({
         agentProfileId: current.id,
+        repository: options?.repository,
         workingDir:
+          options?.workingDir ??
           getManagedMemoryRuntimeConfig()?.VITE_WORKING_DIR ??
           getAgentServerWorkingDir(),
       });

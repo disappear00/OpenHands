@@ -89,6 +89,7 @@ import type { SandboxStatus } from "#/api/conversation-service/agent-server-conv
 import { isMichoConversation } from "#/utils/micho-conversations";
 import { MICHO_PROFILE_NAME } from "#/utils/micho-profile";
 import { useMemoryMichoIdentity } from "#/hooks/query/use-memory-companion";
+import { assertActiveEnvironment } from "#/utils/assert-active-environment";
 
 interface ConversationPanelProps {
   onClose?: () => void;
@@ -99,6 +100,14 @@ interface ConversationPanelProps {
    */
   compact?: boolean;
   excludeMicho?: boolean;
+  profileScope?: {
+    id?: string;
+    title: string;
+    launchLabel: string;
+    launchDisabled: boolean;
+    onLaunch: (options: ConversationGroupLaunch) => void;
+    onNavigate: () => void;
+  };
 }
 
 const noop = () => {};
@@ -109,11 +118,15 @@ export function ConversationPanel({
   onClose,
   compact = false,
   excludeMicho = false,
+  profileScope,
 }: ConversationPanelProps) {
   const { t } = useTranslation("openhands");
   const { conversationId: currentConversationId, navigate } = useNavigation();
   const { backend: activeBackend, orgId } = useActiveBackend();
   const backendScopedPath = useBackendScopedPath();
+  const isProfileScoped = profileScope !== undefined;
+  const profileId = profileScope?.id;
+  const closeAfterNavigation = profileScope?.onNavigate ?? onClose;
   const prefetchConversation = usePrefetchUserConversation();
   // Click-outside is only relevant in the legacy drawer mode where an
   // onClose handler is provided. When the panel is rendered inline (e.g.
@@ -146,7 +159,7 @@ export function ConversationPanel({
   React.useEffect(() => {
     deleteAllRequest.current += 1;
     setConfirmDeleteAllVisible(false);
-  }, [activeBackend.id, orgId]);
+  }, [activeBackend.id, activeBackend.connectionRevision, orgId, profileId]);
   const showOlderConversations = useConversationPanelPreferencesStore(
     (state) => state.showOlderConversations,
   );
@@ -351,6 +364,7 @@ export function ConversationPanel({
     isFetching,
     isFetchingNextPage,
     fetchNextPage,
+    isError,
   } = usePaginatedConversations();
   const { workspaces: knownWorkspaces } = useResolvedWorkspaces();
 
@@ -383,6 +397,7 @@ export function ConversationPanel({
   // every remaining page so neither pagination nor hidden rows shrink its scope.
   const allLoadedConversations = React.useMemo(() => {
     if (
+      !isProfileScoped &&
       excludeMicho &&
       activeBackend.kind === "local" &&
       (agentProfilesLoading || michoIdentity.isLoading)
@@ -394,14 +409,23 @@ export function ConversationPanel({
     // page fetches, a later page can overlap an earlier one and surface the
     // same conversation twice. Dedupe by id (keeping the first/freshest copy)
     // so the rendered count reflects real growth and React keys stay unique.
-    return uniqueById(all).filter(
-      (item) =>
+    return uniqueById(all).filter((item) => {
+      if (isProfileScoped) {
+        return (
+          !!profileId &&
+          item.launched_agent_profile?.agent_profile_id === profileId
+        );
+      }
+      return (
         !excludeMicho ||
         activeBackend.kind !== "local" ||
-        !isMichoConversation(item, michoProfileId),
-    );
+        !isMichoConversation(item, michoProfileId)
+      );
+    });
   }, [
     data,
+    isProfileScoped,
+    profileId,
     excludeMicho,
     activeBackend.kind,
     michoProfileId,
@@ -682,7 +706,7 @@ export function ConversationPanel({
           // Keep legacy entries intact when persistence fails.
         });
     }
-    if (legacyPinnedIds.length > 0) {
+    if (legacyPinnedIds.length > 0 && !isProfileScoped) {
       pruneMissingPinnedConversations(
         backendId,
         allLoadedConversations.map((conversation) => conversation.id),
@@ -692,6 +716,7 @@ export function ConversationPanel({
     activeBackend.id,
     allLoadedConversations,
     isFetched,
+    isProfileScoped,
     legacyArchivedIds,
     legacyPinnedIds,
     migrateConversationTagFlags,
@@ -1074,7 +1099,9 @@ export function ConversationPanel({
   const showLoadMore = !!hasNextPage && !olderHidden && !compact;
 
   const { mutate: createConversation } = useCreateConversation();
-  const isCreatingConversationFlow = useIsCreatingConversation();
+  const isCreatingConversation = useIsCreatingConversation();
+  const isCreatingConversationFlow =
+    isCreatingConversation || !!profileScope?.launchDisabled;
   // Keep row actions stable while still checking the latest navigation/mutation state.
   const isCreatingConversationRef = React.useRef(isCreatingConversationFlow);
   React.useLayoutEffect(() => {
@@ -1084,6 +1111,10 @@ export function ConversationPanel({
   const launchFromGroup = React.useCallback(
     (launch: ConversationGroupLaunch) => {
       if (isCreatingConversationFlow) return;
+      if (profileScope) {
+        profileScope.onLaunch(launch);
+        return;
+      }
       createConversation(
         {
           workingDir: launch.workingDir,
@@ -1097,7 +1128,7 @@ export function ConversationPanel({
         },
       );
     },
-    [createConversation, isCreatingConversationFlow, navigate],
+    [createConversation, isCreatingConversationFlow, navigate, profileScope],
   );
 
   // Mirrors the `/new` command: the new conversation reuses the row's sandbox
@@ -1227,12 +1258,29 @@ export function ConversationPanel({
   const handleConfirmDelete = () => {
     if (selectedConversationId) {
       const conversationId = selectedConversationId;
+      const environment = { backend: activeBackend, orgId };
+      let deletionScope;
+      if (isProfileScoped) {
+        if (!allLoadedConversations.some((row) => row.id === conversationId))
+          return;
+        try {
+          assertActiveEnvironment(environment);
+          deletionScope =
+            AgentServerConversationService.createConversationDeletionScope();
+        } catch {
+          return;
+        }
+      }
       const broken = allLoadedConversations.some(
         (conversation) =>
           conversation.id === conversationId && conversation.broken_reason,
       );
       deleteConversation(
-        broken ? { conversationId, broken } : { conversationId },
+        {
+          conversationId,
+          ...(deletionScope ? { deletionScope } : {}),
+          ...(broken ? { broken } : {}),
+        },
         {
           onError: () => {
             if (broken) {
@@ -1243,6 +1291,11 @@ export function ConversationPanel({
           },
           onSuccess: () => {
             removeArchivedConversation(activeBackend.id, conversationId);
+            try {
+              if (isProfileScoped) assertActiveEnvironment(environment);
+            } catch {
+              return;
+            }
             if (conversationId === currentConversationId) {
               navigate("/conversations");
             }
@@ -1316,6 +1369,14 @@ export function ConversationPanel({
 
   const handleConfirmDeleteAll = async () => {
     if (deleteAllPreparation !== "ready" || isDeletingAll) return;
+    const environment = { backend: activeBackend, orgId };
+    if (isProfileScoped) {
+      try {
+        assertActiveEnvironment(environment);
+      } catch {
+        return;
+      }
+    }
     // Every item, including its planning children, belongs to this confirmed
     // backend/org even if the host changes selection while requests await.
     const deletionScope =
@@ -1348,7 +1409,12 @@ export function ConversationPanel({
       currentConversationId !== null &&
       deletedIds.includes(currentConversationId)
     ) {
-      navigate("/conversations");
+      try {
+        if (isProfileScoped) assertActiveEnvironment(environment);
+        navigate("/conversations");
+      } catch {
+        // The confirmed backend can finish deleting after the user switches.
+      }
     }
 
     if (failedCount > 0) {
@@ -1465,7 +1531,7 @@ export function ConversationPanel({
                 ) ?? null)
               : undefined
           }
-          onClose={onClose}
+          onClose={closeAfterNavigation}
           prefetchConversation={prefetchConversation}
           handleDeleteProject={handleDeleteProject}
           handleArchiveProject={handleArchiveProject}
@@ -1489,6 +1555,7 @@ export function ConversationPanel({
       activeBackend.kind,
       archivedIdSet,
       compact,
+      closeAfterNavigation,
       currentConversationId,
       handleArchiveProject,
       handleConversationTitleChange,
@@ -1499,7 +1566,6 @@ export function ConversationPanel({
       handleTogglePin,
       handleUnarchiveProject,
       isRowArchived,
-      onClose,
       openContextMenuId,
       pinnedIds,
       showRepoBranchMetadata,
@@ -1561,6 +1627,7 @@ export function ConversationPanel({
   }, [displayConversationGroups]);
 
   const showConversationHeader = !compact;
+  const headerTitle = profileScope?.title ?? t(I18nKey.SIDEBAR$CONVERSATIONS);
 
   return (
     <div
@@ -1593,15 +1660,22 @@ export function ConversationPanel({
                   "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border",
                 )}
               >
-                {t(I18nKey.SIDEBAR$CONVERSATIONS)}
+                {headerTitle}
               </button>
             ) : (
               <span className="min-w-0 truncate text-sm font-medium text-muted">
-                {t(I18nKey.SIDEBAR$CONVERSATIONS)}
+                {headerTitle}
               </span>
             )}
             <div className="ml-auto flex shrink-0 items-center gap-0.5">
-              <ConversationPanelNewThreadPicker />
+              <ConversationPanelNewThreadPicker
+                label={profileScope?.launchLabel}
+                launchDisabled={profileScope?.launchDisabled}
+                onLaunch={
+                  profileScope &&
+                  ((workingDir) => profileScope.onLaunch({ workingDir }))
+                }
+              />
               <ConversationLayoutsMenu
                 menuOpen={filterMenuOpen}
                 setMenuOpen={setFilterMenuOpen}
@@ -1642,21 +1716,28 @@ export function ConversationPanel({
       >
         {showInitialSkeleton && <ConversationCardSkeleton compact={compact} />}
 
-        {!compact && showEmptyState && (
-          <div
-            data-testid="conversation-panel-empty-state"
-            className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-8"
-          >
-            <p className="text-xs text-muted">
-              {t(
-                emptyDueToAutomationFilter
-                  ? I18nKey.CONVERSATION_PANEL$NO_AUTOMATION_MATCHES
-                  : emptyDueToTagFilter
-                    ? I18nKey.CONVERSATION_PANEL$NO_TAG_MATCHES
-                    : I18nKey.CONVERSATION$NO_CONVERSATIONS,
-              )}
-            </p>
-          </div>
+        {isProfileScoped && isError ? (
+          <p role="alert" className="px-4 py-2 text-xs text-status-error">
+            {t(I18nKey.ERROR$GENERIC)}
+          </p>
+        ) : (
+          !compact &&
+          showEmptyState && (
+            <div
+              data-testid="conversation-panel-empty-state"
+              className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-8"
+            >
+              <p className="text-xs text-muted">
+                {t(
+                  emptyDueToAutomationFilter
+                    ? I18nKey.CONVERSATION_PANEL$NO_AUTOMATION_MATCHES
+                    : emptyDueToTagFilter
+                      ? I18nKey.CONVERSATION_PANEL$NO_TAG_MATCHES
+                      : I18nKey.CONVERSATION$NO_CONVERSATIONS,
+                )}
+              </p>
+            </div>
+          )
         )}
 
         {showPinnedSection ? (
@@ -1675,6 +1756,7 @@ export function ConversationPanel({
         ) : null}
 
         {!compact &&
+          !isProfileScoped &&
           Object.values(pendingLaunches)
             .filter(
               (launch) =>
@@ -1717,6 +1799,7 @@ export function ConversationPanel({
             ))}
 
         {!compact &&
+          !isProfileScoped &&
           Object.entries(pendingAttachments)
             .filter(
               ([, pending]) =>
@@ -1752,10 +1835,12 @@ export function ConversationPanel({
           startTasks
             ?.filter(
               (task) =>
-                (!excludeMicho ||
-                  activeBackend.kind !== "local" ||
-                  !michoProfileId ||
-                  task.request.agent_profile_id !== michoProfileId) &&
+                (isProfileScoped
+                  ? !!profileId && task.request.agent_profile_id === profileId
+                  : !excludeMicho ||
+                    activeBackend.kind !== "local" ||
+                    !michoProfileId ||
+                    task.request.agent_profile_id !== michoProfileId) &&
                 !pendingAttachments[task.id]?.error &&
                 !pendingAttachments[task.id]?.readError,
             )
@@ -1763,7 +1848,7 @@ export function ConversationPanel({
               <NavigationLink
                 key={task.id}
                 to={backendScopedPath(`/conversations/task-${task.id}`)}
-                onClick={onClose}
+                onClick={closeAfterNavigation}
                 className="block"
               >
                 <StartTaskCard
