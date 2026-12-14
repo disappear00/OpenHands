@@ -15,6 +15,11 @@ $env:OH_AGENT_SERVER_USE_LOCAL_VENV = "1"
 npm run desktop
 ```
 
+To make the same checkout the default for local development, put both variables
+in the Canvas checkout's gitignored `.env`. Both `npm run dev` and
+`npm run desktop` read it; environment variables set in the launching terminal
+take precedence.
+
 Run this from the Canvas source directory and keep your existing data-directory
 configuration. Use `npm run dev` instead for browser mode. This affects only the
 local Agent Server; automation retains its normal installation. A missing `.venv`

@@ -1,8 +1,9 @@
 - Electron desktop app (`npm run desktop` for dev / `npm run build:desktop` for the binary) starts the same stack as `dev-with-automation.mjs` but inside an Electron BrowserWindow. Two gotchas live here:
 
   A local SDK checkout may explicitly reuse its installed environment with
-  `OH_AGENT_SERVER_LOCAL_PATH` plus `OH_AGENT_SERVER_USE_LOCAL_VENV=1`. Electron
-  inherits these from the launching terminal; the shared launcher invokes the
+  `OH_AGENT_SERVER_LOCAL_PATH` plus `OH_AGENT_SERVER_USE_LOCAL_VENV=1`. Development
+  Electron reads the checkout's `.env` like `npm run dev`; explicit terminal
+  values take precedence. The shared launcher invokes the
   checkout's `.venv` Python directly. This does not change packaged defaults,
   automation's pinned installation, data paths or session/encryption keys.
 

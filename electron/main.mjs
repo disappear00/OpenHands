@@ -783,6 +783,14 @@ function handleServiceLog(name, line, level) {
 }
 
 async function startStack() {
+  if (!app.isPackaged) {
+    try {
+      process.loadEnvFile(join(projectRoot, ".env"));
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+
   const entryUrl = pathToFileURL(
     join(scriptsDir, "dev-with-automation.mjs"),
   ).href;
