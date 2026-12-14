@@ -48,6 +48,8 @@ export type SourceConfig = {
   allowedProjects: string[];
   allowPersonal: boolean;
   approvedRoots: string[];
+  /** Collect Agent Server conversation history regardless of workspace directory. */
+  captureAllWorkspaces?: boolean;
   scopeMappings?: Array<{ root: string; scope: Scope }>;
   eventTimeZone?: string;
 };

@@ -16,6 +16,7 @@ test("startManagedMemory preserves collector launch arguments", async () => {
       agentServerKey: "session-key",
       agentServerTimeZone: "Asia/Shanghai",
       approvedRoots: ["C:/workspace"],
+      captureAllWorkspaces: true,
       env: { OH_MEMORY_ENABLED: "true" },
     },
     {
@@ -33,6 +34,7 @@ test("startManagedMemory preserves collector launch arguments", async () => {
   assert.equal(received.agentServerKey, "session-key");
   assert.equal(received.agentServerTimeZone, "Asia/Shanghai");
   assert.deepEqual(received.approvedRoots, ["C:/workspace"]);
+  assert.equal(received.captureAllWorkspaces, true);
 });
 
 test("startManagedMemory pairs a managed companion when it reports pairing metadata", async () => {

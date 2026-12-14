@@ -548,6 +548,7 @@ async function buildConfig(args, env = process.env) {
       memoryLaunch.agentServerTimeZone =
         Intl.DateTimeFormat().resolvedOptions().timeZone;
     }
+    memoryLaunch.captureAllWorkspaces = launchAgentServer && !isPublic;
     memoryLaunch.approvedRoots = [safeConfig.workingDir];
     memoryLaunch.allowedOrigins = [
       `http://localhost:${preferredIngressPort}`,
@@ -2072,8 +2073,13 @@ async function main(options = {}) {
             ...(launch.agentServerTimeZone
               ? ["--agent-server-time-zone", launch.agentServerTimeZone]
               : []),
-            "--agent-root",
-            ...(launch.approvedRoots ?? []),
+            ...(launch.approvedRoots ?? []).flatMap((root) => [
+              "--agent-root",
+              root,
+            ]),
+            ...(launch.captureAllWorkspaces
+              ? ["--capture-all-workspaces"]
+              : []),
             ...(launch.allowedOrigins ?? []).flatMap((origin) => [
               "--allowed-origin",
               origin,

@@ -20,3 +20,12 @@ export function isWithinApprovedRoot(approvedRoots, candidate) {
     );
   });
 }
+
+/** A capture policy does not authorize opening a local directory. */
+export function isConversationWorkspaceApproved(source, cwd) {
+  if (typeof cwd !== "string" || !cwd) return false;
+  return (
+    (source.kind === "agent_server" && source.captureAllWorkspaces === true) ||
+    isWithinApprovedRoot(source.approvedRoots, cwd)
+  );
+}

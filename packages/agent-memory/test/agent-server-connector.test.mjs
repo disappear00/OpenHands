@@ -345,6 +345,64 @@ test("source session and root approval are checked before fetching private event
   );
 });
 
+test("workspace-independent capture reconciles older conversations without widening session approval", async (t) => {
+  const { syncAgentServer } =
+    await import("../src/connectors/agent-server.mjs");
+  const { startCollectors } = await import("../src/connectors/scheduler.mjs");
+  const external = (id) => ({
+    ...conversation(id),
+    workspace: { kind: "LocalWorkspace", working_dir: "/external/news" },
+  });
+  const f = await fixture(t, (url) =>
+    url.pathname.endsWith("/conversations/search")
+      ? {
+          items: [external("news"), external("unapproved")],
+          next_page_id: null,
+        }
+      : {
+          items: [message("news-message", "Build the HTML news page", "user")],
+          next_page_id: null,
+        },
+  );
+  const source = {
+    ...f.source,
+    approvedSessions: { mode: "selected", sessionIds: ["news"] },
+  };
+  f.store.setSource(source);
+  const initial = await syncAgentServer({
+    source,
+    client: f.client,
+    cursor: null,
+    now: () => Date.parse("2026-12-08T10:00:00Z"),
+  });
+  f.store.ingest(source.id, initial);
+  assert.equal(f.store.getConversation(source.id, "news"), null);
+
+  f.store.setSource({ ...source, captureAllWorkspaces: true });
+  const collectors = startCollectors({
+    sources: [source],
+    store: f.store,
+    connectors: {
+      agent_server: (input) => syncAgentServer({ ...input, client: f.client }),
+    },
+  });
+  f.cleanup(() => collectors.stop());
+  const deadline = Date.now() + 2000;
+  while (!collectors.statuses()[0].lastSyncAt && Date.now() < deadline)
+    await delay(10);
+  await collectors.stop();
+
+  const messages = f.store.findMessages({
+    sourceId: source.id,
+    sessionId: "news",
+  });
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].text, "Build the HTML news page");
+  assert.notEqual(messages[0].ingestionMode, "live");
+  assert.equal(f.store.getConversation(source.id, "unapproved"), null);
+  assert.ok(f.requests.every(({ path }) => !path.includes("/unapproved/")));
+});
+
 test("approved roots include conversation workspaces below the approved directory", async (t) => {
   const { syncAgentServer } =
     await import("../src/connectors/agent-server.mjs");

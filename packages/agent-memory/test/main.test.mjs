@@ -429,3 +429,49 @@ test("collector records a provided event timezone but never assumes one for an u
     { code: "VALIDATION" },
   );
 });
+
+test("managed capture adds the workspace policy to an existing source on restart", async (t) => {
+  const f = await memoryFixture(t);
+  const server = createServer((_req, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end('{"items":[],"next_page_id":null}');
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  f.cleanup(() => new Promise((resolve) => server.close(resolve)));
+  const args = [
+    "--agent-server-url",
+    `http://127.0.0.1:${server.address().port}`,
+    "--agent-server-key",
+    "test-key",
+    "--agent-root",
+    f.directory,
+  ];
+  const first = await start(f, args);
+  const code = (await readFile(first.ready.pairCodePath, "utf8")).trim();
+  const pair = await fetch(`${first.ready.url}/api/agent-memory/v1/pair`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  assert.equal(pair.status, 200);
+  const { token } = await pair.json();
+  const source = async (service) => {
+    const response = await fetch(
+      `${service.ready.url}/api/agent-memory/v1/sources`,
+      {
+        headers: { authorization: `Bearer ${token}` },
+      },
+    );
+    assert.equal(response.status, 200);
+    return (await response.json())[0].config;
+  };
+  assert.equal((await source(first)).captureAllWorkspaces, undefined);
+  await first.stop();
+
+  const second = await start(f, [...args, "--capture-all-workspaces"]);
+
+  const config = await source(second);
+  assert.equal(config.captureAllWorkspaces, true);
+  assert.deepEqual(config.approvedRoots, [f.directory]);
+});

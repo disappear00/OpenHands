@@ -4,7 +4,10 @@ import {
 } from "@openhands/typescript-client/clients";
 import { MemoryError } from "../client.mjs";
 import { MICHO_EXECUTION_TAG } from "../companion-constants.mjs";
-import { isWithinApprovedRoot } from "../path-authorization.mjs";
+import {
+  isConversationWorkspaceApproved,
+  isWithinApprovedRoot,
+} from "../path-authorization.mjs";
 import {
   parseEventTimestamp,
   formatEventQueryTimestamp,
@@ -93,6 +96,8 @@ function stateFor(source, cursor) {
       state.sourceId !== source.id ||
       state.connectionId !== source.connectionId ||
       (state.liveSince !== undefined && !time(state.liveSince)) ||
+      (state.allWorkspacesSince !== undefined &&
+        !time(state.allWorkspacesSince)) ||
       !state.sessions ||
       typeof state.sessions !== "object" ||
       Array.isArray(state.sessions)
@@ -137,7 +142,7 @@ export async function syncAgentServer({
       current.connectionId !== source.connectionId ||
       (sessionId &&
         (!approved(current, sessionId) ||
-          !isWithinApprovedRoot(current.approvedRoots, roots.get(sessionId))))
+          !isConversationWorkspaceApproved(current, roots.get(sessionId))))
     )
       throw new MemoryError("FORBIDDEN");
   };
@@ -161,6 +166,10 @@ export async function syncAgentServer({
   // Persist a source observation boundary, not a recency guess. A session
   // created after this boundary can have a live first question without warmup.
   state.liveSince ??= syncStartedAt;
+  // Newly included workspaces may already have history when capture is enabled.
+  if (source.captureAllWorkspaces === true)
+    state.allWorkspacesSince ??= syncStartedAt;
+  else delete state.allWorkspacesSince;
   const batch = {
     conversations: [],
     segments: [],
@@ -190,11 +199,7 @@ export async function syncAgentServer({
         conversationsSeen.add(info.id);
         if (!remaining || !approved(source, info.id)) continue;
         const cwd = info.workspace?.working_dir;
-        if (
-          typeof cwd !== "string" ||
-          !isWithinApprovedRoot(source.approvedRoots, cwd)
-        )
-          continue;
+        if (!isConversationWorkspaceApproved(source, cwd)) continue;
         roots.set(info.id, cwd);
         const selectedScope = scopeForConversation
           ? scopeForConversation(info)
@@ -275,14 +280,18 @@ export async function syncAgentServer({
         const prior = knownSession
           ? state.sessions[info.id]
           : { watermark: null, pending: null };
+        const liveSince = isWithinApprovedRoot(source.approvedRoots, cwd)
+          ? state.liveSince
+          : state.allWorkspacesSince;
         if (
           !knownSession &&
           cursor !== null &&
           createdAt !== null &&
-          Date.parse(createdAt) > Date.parse(state.liveSince) &&
+          liveSince !== undefined &&
+          Date.parse(createdAt) > Date.parse(liveSince) &&
           Date.parse(createdAt) <= Date.parse(capturedAt)
         )
-          prior.liveSince = state.liveSince;
+          prior.liveSince = liveSince;
         const previousWatermark = prior.watermark;
         const previousLiveSince = prior.liveSince;
         if (

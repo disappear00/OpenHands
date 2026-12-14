@@ -45,6 +45,8 @@ function options(argv) {
     else if (flag === "--source-id") result.sourceId = argv[++i];
     else if (flag === "--agent-root")
       (result.approvedRoots ??= []).push(argv[++i]);
+    else if (flag === "--capture-all-workspaces")
+      result.captureAllWorkspaces = true;
     else if (flag === "--allowed-project")
       (result.allowedProjects ??= []).push(argv[++i]);
     else if (flag === "--allow-personal") result.allowPersonal = true;
@@ -109,6 +111,7 @@ export function buildCollectorSource({
   allowedProjects = [],
   allowPersonal = false,
   approvedRoots = [],
+  captureAllWorkspaces,
   eventTimeZone,
 }) {
   if (typeof agentServerUrl !== "string" || !agentServerUrl)
@@ -130,6 +133,7 @@ export function buildCollectorSource({
     allowedProjects: [...allowedProjects],
     allowPersonal,
     approvedRoots: [...approvedRoots],
+    ...(captureAllWorkspaces ? { captureAllWorkspaces: true } : {}),
     ...(eventTimeZone ? { eventTimeZone } : {}),
   };
 }
@@ -215,6 +219,7 @@ export async function main(argv = process.argv.slice(2)) {
         allowedProjects: config.allowedProjects,
         allowPersonal: config.allowPersonal,
         approvedRoots: config.approvedRoots,
+        captureAllWorkspaces: config.captureAllWorkspaces,
         eventTimeZone: config.eventTimeZone,
       });
       const previousSource = store.getSource(launchSource.id);

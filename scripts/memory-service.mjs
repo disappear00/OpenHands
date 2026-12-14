@@ -107,6 +107,7 @@ export function resolveMemoryLaunch(config = {}, env = process.env) {
     ...(config.approvedRoots
       ? { approvedRoots: [...config.approvedRoots] }
       : {}),
+    ...(config.captureAllWorkspaces ? { captureAllWorkspaces: true } : {}),
     ...(config.allowedOrigins
       ? { allowedOrigins: [...config.allowedOrigins] }
       : {}),

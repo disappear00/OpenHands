@@ -292,6 +292,7 @@ function validSource(value) {
     "allowedProjects",
     "allowPersonal",
     "approvedRoots",
+    "captureAllWorkspaces",
     "scopeMappings",
     "eventTimeZone",
   ];
@@ -332,6 +333,12 @@ function validSource(value) {
   if (
     value.eventTimeZone !== undefined &&
     (value.kind !== "agent_server" || !validEventTimeZone(value.eventTimeZone))
+  )
+    throw new MemoryError("VALIDATION", 422);
+  if (
+    value.captureAllWorkspaces !== undefined &&
+    (value.kind !== "agent_server" ||
+      typeof value.captureAllWorkspaces !== "boolean")
   )
     throw new MemoryError("VALIDATION", 422);
   if (

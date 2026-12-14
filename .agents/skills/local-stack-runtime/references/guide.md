@@ -92,6 +92,11 @@ GitHub automation includes `.github/workflows/ci.yml` for `npm ci`, `npm test`, 
   gaps or uncertainty. This retry changes neither source approval nor the rule
   that initial/backfilled history cannot trigger proactive care.
 
+- Private stacks that launch their own local Agent Server enable conversation
+  capture across workspace directories. The source still enforces session and
+  scope approval. Keep approved roots for choosing directories for internal and
+  card sessions. Treat previously out-of-scope history as backfill, not live input.
+
 - Managed Memory uses the same frontend bootstrap values in Vite and static/Electron modes. Static children receive `OH_CANVAS_MEMORY_RUNTIME_CONFIG` only when the hosting key policy permits authenticated local HTML; the static server safely serializes it into `__AGENT_CANVAS_MEMORY_RUNTIME_CONFIG__` before frontend module evaluation. Public and Cloud-locked documents must not expose the Memory admin token. The injected document is `no-store`; normal assets contain no credential. Memory routes remain owned by the existing longest-prefix proxy and loopback service.
 
 - A locally launched Agent Server may publish offset-less event timestamps in

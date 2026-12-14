@@ -1,5 +1,5 @@
 import { MemoryError } from "../client.mjs";
-import { isWithinApprovedRoot } from "../path-authorization.mjs";
+import { isConversationWorkspaceApproved } from "../path-authorization.mjs";
 
 const STREAM = "agent-server-reconcile";
 const BACKOFF = [5000, 10000, 30000];
@@ -60,7 +60,7 @@ export function startCollectors({
       if (!current?.enabled) throw new MemoryError("FORBIDDEN");
       for (const conversation of batch.conversations) {
         if (
-          !isWithinApprovedRoot(current.approvedRoots, conversation.cwd) ||
+          !isConversationWorkspaceApproved(current, conversation.cwd) ||
           (conversation.scopeMapping === "project" &&
             !current.allowedProjects.includes(conversation.projectId)) ||
           (conversation.scopeMapping === "personal" && !current.allowPersonal)
