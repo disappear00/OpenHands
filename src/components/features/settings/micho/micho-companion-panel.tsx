@@ -9,8 +9,6 @@ import { MichoRulesForm } from "./micho-rules-form";
 import { MichoPersonaSettings } from "./micho-persona-settings";
 import { MichoPersonalityPanel } from "./micho-personality-panel";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import { useOpenMicho } from "#/hooks/mutation/use-open-micho";
-import { useNavigation } from "#/context/navigation-context";
 
 const TOGGLES = [
   {
@@ -32,8 +30,6 @@ export function MichoCompanionPanel() {
   const { backend } = useActiveBackend();
   const profile = useMichoProfile({ enabled: backend.kind === "local" });
   const ensureProfile = useEnsureMichoProfile();
-  const open = useOpenMicho();
-  const { navigate } = useNavigation();
   const value = settings.data;
   return (
     <section
@@ -118,20 +114,6 @@ export function MichoCompanionPanel() {
         </p>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          className="rounded-md border border-border-input px-3 py-2 text-sm hover:bg-tertiary"
-          disabled={open.isPending || backend.kind !== "local"}
-          onClick={async () => {
-            try {
-              navigate(`/conversations/${await open.mutateAsync()}`);
-            } catch {
-              /* Show retryable error, never replace history. */
-            }
-          }}
-        >
-          {t(I18nKey.MICHO$NEW_CHAT)}
-        </button>
         {profile.data ? (
           <span className="text-xs text-acp-settings-muted">
             {t(I18nKey.MEMORY$MICHO_PROFILE_READY)}
@@ -147,11 +129,6 @@ export function MichoCompanionPanel() {
           </button>
         )}
       </div>
-      {open.isError && (
-        <p role="alert" className="mt-3 text-sm text-status-error">
-          {t(I18nKey.ERROR$GENERIC)}
-        </p>
-      )}
     </section>
   );
 }

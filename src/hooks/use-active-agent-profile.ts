@@ -3,10 +3,15 @@ import type { AgentProfileSummary } from "#/api/agent-profiles-service/agent-pro
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import { useMemoryMichoIdentity } from "#/hooks/query/use-memory-companion";
+import {
+  getOrdinaryConversationProfileId,
+  getReservedMichoProfileId,
+} from "#/utils/micho-profile";
 
 /**
- * The agent profile the user has activated — the authoritative "current agent"
- * now that Settings → Agent IS the profile library (#1571). `activate` is
+ * The active profile used for ordinary conversation launches. A legacy local
+ * selection of Micho falls back to a regular profile. `activate` is
  * pointer-only and never writes `settings.agent_settings`, so the active
  * profile — not the global agent settings — is the source of truth for what
  * kind of agent (OpenHands vs ACP) is in effect.
@@ -22,10 +27,23 @@ export function useActiveAgentProfile(): {
   isLoading: boolean;
   isError: boolean;
 } {
-  const { data, isLoading, isError: queryError } = useAgentProfiles();
+  const {
+    data,
+    isLoading: profilesLoading,
+    isError: queryError,
+  } = useAgentProfiles();
   const { data: settings } = useSettings();
   const { backend } = useActiveBackend();
-  const activeId = data?.active_agent_profile_id ?? null;
+  const identity = useMemoryMichoIdentity();
+  const isLoading =
+    profilesLoading || (backend.kind === "local" && identity.isLoading);
+  const reservedId =
+    backend.kind === "local" && data
+      ? getReservedMichoProfileId(data.profiles, identity.data, backend.id)
+      : null;
+  const activeId = data
+    ? getOrdinaryConversationProfileId(data, reservedId)
+    : null;
   const activeProfile =
     data?.profiles?.find((p) => p.id != null && p.id === activeId) ?? null;
   const isError = queryError && !data;

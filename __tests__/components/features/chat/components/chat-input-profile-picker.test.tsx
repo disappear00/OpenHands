@@ -2,6 +2,8 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderWithProviders } from "test-utils";
 import { setStoredConversationMetadata } from "#/api/conversation-metadata-store";
+import { MichoConversationContext } from "#/components/features/micho/micho-conversation-context";
+import { ChatInputActions } from "#/components/features/chat/components/chat-input-actions";
 
 const useAgentProfilesMock = vi.fn();
 const useActiveConversationMock = vi.fn();
@@ -10,6 +12,10 @@ const createConversationMutate = vi.fn();
 
 vi.mock("#/hooks/query/use-agent-profiles", () => ({
   useAgentProfiles: () => useAgentProfilesMock(),
+}));
+
+vi.mock("#/hooks/use-agent-profile-availability", () => ({
+  useAgentProfileAvailability: () => true,
 }));
 
 vi.mock("#/hooks/query/use-active-conversation", () => ({
@@ -80,6 +86,24 @@ describe("ChatInputProfileMenuContent", () => {
 
     expect(activateProfileMutate).toHaveBeenCalledWith("id-codex");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("omits the reserved Micho profile even when it was the active profile", () => {
+    useAgentProfilesMock.mockReturnValue({
+      data: {
+        profiles: [
+          ...PROFILES,
+          { id: "micho-id", name: "micho", agent_kind: "openhands" },
+        ],
+        active_agent_profile_id: "micho-id",
+      },
+      isLoading: false,
+    });
+
+    renderMenu();
+
+    expect(screen.queryByText("micho")).not.toBeInTheDocument();
+    expect(screen.getByText("Codex")).toBeVisible();
   });
 
   it("does not activate when the active profile is re-selected", () => {
@@ -305,5 +329,35 @@ describe("ChatInputAgentProfilePicker", () => {
     expect(
       screen.queryByTestId("chat-input-agent-profile"),
     ).not.toBeInTheDocument();
+  });
+
+  it("does not offer an agent switch in the composer or plus menu of a blank Micho chat", () => {
+    useAgentProfilesMock.mockReturnValue({
+      data: { profiles: PROFILES, active_agent_profile_id: "id-default" },
+      isLoading: false,
+    });
+    const composer = (isMicho: boolean | null) => (
+      <MichoConversationContext.Provider value={isMicho}>
+        <ChatInputActions disabled={false} hasStartedConversation={false} />
+      </MichoConversationContext.Provider>
+    );
+    const { rerender } = renderWithProviders(composer(false), {
+      navigation: { conversationId: "blank-conversation" },
+    });
+    expect(screen.getByTestId("chat-input-agent-profile")).toBeVisible();
+    fireEvent.click(screen.getByTestId("chat-plus-button"));
+    expect(screen.getByTestId("switch-agent-profile-button")).toBeVisible();
+
+    for (const isMicho of [null, true]) {
+      rerender(composer(isMicho));
+
+      expect(
+        screen.queryByTestId("chat-input-agent-profile"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("switch-agent-profile-button"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("chat-plus-button")).toBeVisible();
+    }
   });
 });

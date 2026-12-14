@@ -103,7 +103,7 @@ interface ConversationPanelProps {
   profileScope?: {
     id?: string;
     title: string;
-    launchLabel: string;
+    headerAction?: React.ReactNode;
     launchDisabled: boolean;
     onLaunch: (options: ConversationGroupLaunch) => void;
     onNavigate: () => void;
@@ -1668,8 +1668,8 @@ export function ConversationPanel({
               </span>
             )}
             <div className="ml-auto flex shrink-0 items-center gap-0.5">
+              {profileScope?.headerAction}
               <ConversationPanelNewThreadPicker
-                label={profileScope?.launchLabel}
                 launchDisabled={profileScope?.launchDisabled}
                 onLaunch={
                   profileScope &&

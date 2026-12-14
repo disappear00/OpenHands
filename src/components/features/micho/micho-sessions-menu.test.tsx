@@ -28,6 +28,7 @@ import { I18nKey } from "#/i18n/declaration";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { DEFAULT_SETTINGS } from "#/services/settings";
+import { ChatInputProfileMenuContent } from "#/components/features/chat/components/chat-input-profile-picker";
 
 const endpoint = `${new URL(MEMORY_SERVICE_ENDPOINT).origin}/api/agent-memory/v1`;
 function fixture() {
@@ -196,6 +197,35 @@ describe("Micho session entry", () => {
     );
   });
 
+  it("hides the bound Micho profile from the normal picker even after renaming it", async () => {
+    fixture();
+    server.use(
+      http.get("*/api/agent-profiles", () =>
+        HttpResponse.json({
+          active_agent_profile_id: "micho-profile",
+          profiles: [
+            {
+              id: "micho-profile",
+              name: "renamed-micho",
+              agent_kind: "openhands",
+            },
+            { id: "default-profile", name: "default", agent_kind: "openhands" },
+          ],
+        }),
+      ),
+    );
+    renderWithProviders(
+      <ActiveBackendProvider>
+        <ul>
+          <ChatInputProfileMenuContent onClose={() => {}} />
+        </ul>
+      </ActiveBackendProvider>,
+    );
+
+    expect(await screen.findByText("default")).toBeVisible();
+    expect(screen.queryByText("renamed-micho")).not.toBeInTheDocument();
+  });
+
   it("creates separate normal profile sessions on explicit new-chat actions even with emotional analysis disabled", async () => {
     const f = fixture();
     const navigate = vi.fn();
@@ -224,10 +254,14 @@ describe("Micho session entry", () => {
       await userEvent.hover(
         screen.getByRole("button", { name: I18nKey.MICHO$SESSIONS }),
       );
+      expect(
+        screen.getByRole("button", {
+          name: I18nKey.CONVERSATION_PANEL$NEW_THREAD_FOLDER_ARIA,
+        }),
+      ).toBeInTheDocument();
       await userEvent.click(
         await screen.findByRole("button", { name: I18nKey.MICHO$NEW_CHAT }),
       );
-      await userEvent.click(await screen.findByTestId("launch-no-workspace"));
       await waitFor(() =>
         expect(navigate).toHaveBeenCalledWith(`/conversations/new-${count}`),
       );

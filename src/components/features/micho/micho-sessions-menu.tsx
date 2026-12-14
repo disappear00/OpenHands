@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Plus } from "lucide-react";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useMichoProfile } from "#/hooks/query/use-micho-profile";
 import { useMemoryMichoIdentity } from "#/hooks/query/use-memory-companion";
@@ -27,6 +28,7 @@ export function MichoSessionsMenu() {
   const hovered = useRef(false);
   const interacting = useRef(false);
   const insideClick = useRef<MouseEvent | null>(null);
+  const launchInFlight = useRef(false);
   const profile = useMichoProfile({
     enabled: open && backend.kind === "local",
   });
@@ -38,6 +40,12 @@ export function MichoSessionsMenu() {
       : null;
   const profileId = ownedIdentity?.profileId ?? profile.data?.id ?? undefined;
   const profileMissing = !!ownedIdentity && profile.isSuccess && !profile.data;
+  const launchDisabled =
+    backend.kind !== "local" ||
+    create.isPending ||
+    identity.isLoading ||
+    profileMissing ||
+    profile.isLoading;
   const personality = useMichoPersonality();
   const hasUnread = personality.data?.timeline.some(
     (event) =>
@@ -61,15 +69,23 @@ export function MichoSessionsMenu() {
   });
 
   const launch = (options: ConversationGroupLaunch) => {
+    if (launchDisabled || launchInFlight.current) return;
+    launchInFlight.current = true;
     const path = getCurrentPath?.() ?? currentPath;
-    create.mutate(options, {
-      onSuccess: (id) => {
+    create
+      .mutateAsync(options)
+      .then((id) => {
         if ((getCurrentPath?.() ?? currentPath) === path) {
           close();
           navigate(`/conversations/${id}`);
         }
-      },
-    });
+      })
+      .catch(() => {
+        // The menu renders the mutation error.
+      })
+      .finally(() => {
+        launchInFlight.current = false;
+      });
   };
 
   useEffect(
@@ -169,9 +185,19 @@ export function MichoSessionsMenu() {
               profileScope={{
                 id: profileId,
                 title: t(I18nKey.MICHO$SESSIONS),
-                launchLabel: t(I18nKey.MICHO$NEW_CHAT),
-                launchDisabled:
-                  create.isPending || profileMissing || profile.isLoading,
+                headerAction: (
+                  <button
+                    type="button"
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-raised hover:text-contrast focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border disabled:cursor-not-allowed disabled:opacity-50"
+                    aria-label={t(I18nKey.MICHO$NEW_CHAT)}
+                    title={t(I18nKey.MICHO$NEW_CHAT)}
+                    disabled={launchDisabled}
+                    onClick={() => launch({})}
+                  >
+                    <Plus className="size-4" aria-hidden />
+                  </button>
+                ),
+                launchDisabled,
                 onLaunch: launch,
                 onNavigate: close,
               }}

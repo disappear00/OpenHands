@@ -25,7 +25,7 @@ export function useMichoProfile(options: { enabled?: boolean } = {}) {
       const result = await AgentProfilesService.listProfiles();
       return findMichoProfile(result.profiles, stableId);
     },
-    enabled: options.enabled ?? true,
+    enabled: (options.enabled ?? true) && !binding.isLoading,
     retry: false,
     meta: { disableToast: true },
   });

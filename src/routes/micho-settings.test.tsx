@@ -260,6 +260,18 @@ describe("Micho settings page", () => {
     localStorage.removeItem(LAST_CONVERSATION_STORAGE_KEY);
   });
 
+  it("offers profile setup without a duplicate new Micho conversation action", async () => {
+    installMemoryFixture();
+    renderSettings();
+
+    expect(
+      await screen.findByRole("button", { name: "MEMORY$MICHO_PROFILE_SETUP" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "MICHO$NEW_CHAT" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows no initial cooldown rather than a permanent pause or unscheduled care", async () => {
     const f = installMemoryFixture();
     f.enable();

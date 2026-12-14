@@ -1,6 +1,7 @@
 import type { AgentProfileSaveInput } from "@openhands/typescript-client";
 import AgentProfilesService, {
   WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME,
+  type AgentProfileListResponse,
   type AgentProfileSummary,
 } from "#/api/agent-profiles-service/agent-profiles-service.api";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
@@ -8,6 +9,7 @@ import {
   buildMichoPersona,
   MICHO_INTERNAL_SUFFIX,
   MICHO_AGENT_NAME,
+  type MichoIdentity,
 } from "@openhands/agent-memory";
 import { mergeAgentProfileSaveInput } from "#/components/features/settings/agent-profiles/merge-agent-profile-save-input";
 
@@ -69,6 +71,38 @@ export function findMichoProfile(
       stableId ? profile.id === stableId : profile.name === MICHO_PROFILE_NAME,
     ) ?? null
   );
+}
+
+export function getOrdinaryConversationProfileId(
+  catalog: AgentProfileListResponse,
+  michoProfileId: string | null | undefined,
+): string | null {
+  const activeId = catalog.active_agent_profile_id;
+  if (!activeId || activeId !== michoProfileId) return activeId ?? null;
+  return (
+    catalog.profiles.find(
+      (profile) =>
+        profile.id !== michoProfileId &&
+        profile.name === WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME,
+    )?.id ??
+    catalog.profiles.find(
+      (profile) => profile.id && profile.id !== michoProfileId,
+    )?.id ??
+    null
+  );
+}
+
+export function getReservedMichoProfileId(
+  profiles: AgentProfileSummary[],
+  identity: MichoIdentity | null | undefined,
+  backendId: string,
+): string | null {
+  const stableId =
+    identity &&
+    (identity.backendId === null || identity.backendId === backendId)
+      ? identity.profileId
+      : null;
+  return findMichoProfile(profiles, stableId)?.id ?? null;
 }
 
 export async function ensureMichoProfile(

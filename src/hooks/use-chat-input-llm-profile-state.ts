@@ -8,6 +8,11 @@ import {
   updateAgentProfile,
 } from "#/hooks/mutation/sync-agent-profiles";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
+import { useMemoryMichoIdentity } from "#/hooks/query/use-memory-companion";
+import {
+  getOrdinaryConversationProfileId,
+  getReservedMichoProfileId,
+} from "#/utils/micho-profile";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import type { ProfileInfo } from "@openhands/typescript-client";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
@@ -229,6 +234,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const { data: agentProfiles } = useAgentProfiles({
     enabled: !conversationId,
   });
+  const michoIdentity = useMemoryMichoIdentity();
   const agentProfilesAvailable = useAgentProfileAvailability();
   const canManageOrgProfiles = useCanManageOrgProfiles();
   const { switchAndLog } = useSwitchLlmProfileAndLog();
@@ -413,11 +419,21 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
 
   // An instance with Agent Profiles off launches without the activated
   // profile, so that profile neither names nor takes the home pick.
-  const activeAgentProfile = agentProfilesAvailable
+  const reservedProfileId =
+    backend.kind === "local" && agentProfiles
+      ? getReservedMichoProfileId(
+          agentProfiles.profiles,
+          michoIdentity.data,
+          backend.id,
+        )
+      : null;
+  const activeAgentProfileId =
+    agentProfiles && agentProfilesAvailable
+      ? getOrdinaryConversationProfileId(agentProfiles, reservedProfileId)
+      : null;
+  const activeAgentProfile = activeAgentProfileId
     ? agentProfiles?.profiles?.find(
-        (profile) =>
-          profile.id != null &&
-          profile.id === agentProfiles.active_agent_profile_id,
+        (profile) => profile.id === activeAgentProfileId,
       )
     : undefined;
   const agentLlmProfile =

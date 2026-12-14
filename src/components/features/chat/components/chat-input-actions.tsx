@@ -51,6 +51,7 @@ import {
   formControlTransitionClassName,
 } from "#/utils/form-control-classes";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
+import { useConversationAgentLocked } from "#/components/features/micho/micho-conversation-context";
 
 const ConversationConfigurationModal = React.lazy(() =>
   import("../conversation-configuration-modal").then((module) => ({
@@ -84,6 +85,7 @@ export function ChatInputActions({
 }: ChatInputActionsProps) {
   const { t } = useTranslation("openhands");
   const isComposerDockedMinimal = useComposerDockedMinimal();
+  const agentLocked = useConversationAgentLocked();
   const unifiedPauseMutation = useUnifiedPauseConversation();
   const pauseConversationMutation = usePauseConversation();
   const resumeConversationMutation = useResumeConversation();
@@ -99,7 +101,8 @@ export function ChatInputActions({
   // profile submenu when it can actually be used: pre-start, not on a task
   // route, and only when the backend has profiles (#1571 fallback). Fetch is
   // limited to the pre-start window.
-  const isPreStart = !conversationId || hasStartedConversation === false;
+  const isPreStart =
+    !agentLocked && (!conversationId || hasStartedConversation === false);
   const agentProfilesForStart = useAgentProfiles({ enabled: isPreStart });
   const agentProfilesAvailable = useAgentProfileAvailability();
   const showAgentProfileSwitch =
@@ -108,7 +111,8 @@ export function ChatInputActions({
     !(conversationId?.startsWith("task-") ?? false) &&
     (agentProfilesForStart.data?.profiles?.length ?? 0) > 0;
   // to ACP conversations (which have no "plan" mode), so hide it when ACP.
-  const showChangeAgentButton = isCloud && !modelState.isAcpContext;
+  const showChangeAgentButton =
+    !agentLocked && isCloud && !modelState.isAcpContext;
   const webSocketStatus = useUnifiedWebSocketStatus();
   const { curAgentState } = useAgentState();
   const { conversationMode, setConversationMode } = useConversationStore();

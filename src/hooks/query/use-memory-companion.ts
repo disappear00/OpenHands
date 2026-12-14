@@ -68,12 +68,16 @@ export function useMemoryMichoSession() {
   });
 }
 
-export function useMemoryMichoIdentity() {
-  return useQuery({
+export function memoryMichoIdentityQuery() {
+  return {
     queryKey: MEMORY_QUERY_KEYS.michoIdentity(MEMORY_INSTANCE_ID),
     queryFn: () => getMemoryServiceClient().getMichoIdentity(),
     enabled: memoryEnabled(),
     retry: false,
     meta: { disableToast: true },
-  });
+  };
+}
+
+export function useMemoryMichoIdentity() {
+  return useQuery(memoryMichoIdentityQuery());
 }

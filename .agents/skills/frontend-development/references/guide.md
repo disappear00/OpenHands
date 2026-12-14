@@ -115,7 +115,13 @@ listeners and portal ownership unchanged.
   or resets the role. Profile lookup follows its stable ID after rename.
 - The expanded sidebar's Micho banner opens a dedicated session list on hover,
   focus or click, with Escape dismissal, pagination, new-chat and confirmed-delete
-  controls. It reuses `ConversationPanel` and the workspace picker. Scope rows,
+  controls. Its plus button starts a blank chat directly; the folder button
+  opens the workspace picker. Keep manual Micho launches in this list, not in
+  settings or the ordinary profile picker. An old local active selection of
+  Micho falls back to the ordinary default profile for implicit launches.
+  Hide agent switching in a Micho composer, including before its first message
+  and while resolving the conversation's profile.
+  The list reuses `ConversationPanel` and the workspace picker. Scope rows,
   pending tasks and bulk deletion to the stable Micho profile, and use the Micho
   launch flow even when starting from a workspace group. Ordinary sidebar
   categories exclude Micho by launched profile ID;

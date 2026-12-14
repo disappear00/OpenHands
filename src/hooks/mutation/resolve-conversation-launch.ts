@@ -26,6 +26,11 @@ import type { DeploymentCapabilities } from "#/manifests/types";
 import { ensureDefaultAgentProfileMigrated } from "#/hooks/use-migrate-default-agent-profile";
 import i18n from "#/i18n";
 import { I18nKey } from "#/i18n/declaration";
+import { memoryMichoIdentityQuery } from "#/hooks/query/use-memory-companion";
+import {
+  getOrdinaryConversationProfileId,
+  getReservedMichoProfileId,
+} from "#/utils/micho-profile";
 
 export interface ConversationLaunch {
   agentProfileId?: string;
@@ -73,8 +78,28 @@ export async function resolveConversationLaunch(
       meta: { disableToast: true },
     });
 
-  const requestedAgentProfileId =
-    agentProfileId ?? agentProfiles.active_agent_profile_id ?? undefined;
+  let requestedAgentProfileId =
+    agentProfileId ?? agentProfiles.active_agent_profile_id;
+  if (
+    !isCloud &&
+    getActiveBackend().backend.kind === "local" &&
+    !agentProfileId &&
+    requestedAgentProfileId
+  ) {
+    const identityQuery = memoryMichoIdentityQuery();
+    const identity = identityQuery.enabled
+      ? await queryClient.ensureQueryData(identityQuery).catch(() => null)
+      : null;
+    const michoProfileId = getReservedMichoProfileId(
+      agentProfiles.profiles ?? [],
+      identity,
+      backendId,
+    );
+    requestedAgentProfileId = getOrdinaryConversationProfileId(
+      agentProfiles,
+      michoProfileId,
+    );
+  }
   if (!requestedAgentProfileId) {
     if (isCloud) return {};
     throw new Error(i18n.t(I18nKey.CONVERSATION$NO_ACTIVE_AGENT_PROFILE));

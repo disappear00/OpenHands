@@ -3,8 +3,14 @@ import { useIsMutating } from "@tanstack/react-query";
 import type { AgentProfileSummary } from "#/api/agent-profiles-service/agent-profiles-service.api";
 import { getStoredConversationMetadata } from "#/api/conversation-metadata-store";
 import { useNavigation } from "#/context/navigation-context";
+import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
+import { useMemoryMichoIdentity } from "#/hooks/query/use-memory-companion";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
+import {
+  getOrdinaryConversationProfileId,
+  getReservedMichoProfileId,
+} from "#/utils/micho-profile";
 import {
   CREATE_CONVERSATION_MUTATION_KEY,
   useCreateConversation,
@@ -27,10 +33,12 @@ export interface ChatInputProfileState {
 
 export function useChatInputProfileState(): ChatInputProfileState {
   const { conversationId, navigate } = useNavigation();
+  const { backend } = useActiveBackend();
   const { data: conversation, isLoading: isLoadingConversation } =
     useActiveConversation();
   const { data: agentProfiles, isLoading: isLoadingProfiles } =
     useAgentProfiles();
+  const identity = useMemoryMichoIdentity();
   const createConversation = useCreateConversation();
   const activateProfile = useActivateAgentProfile();
   const activatingProfiles = useIsMutating({
@@ -43,15 +51,27 @@ export function useChatInputProfileState(): ChatInputProfileState {
   const isSwitching =
     isTaskRoute || activatingProfiles > 0 || creatingConversations > 0;
 
-  const profiles = agentProfiles?.profiles ?? [];
+  const allProfiles = agentProfiles?.profiles ?? [];
+  const isLoadingIdentity = backend.kind === "local" && identity.isLoading;
+  const michoProfileId =
+    backend.kind === "local"
+      ? getReservedMichoProfileId(allProfiles, identity.data, backend.id)
+      : null;
+  const profiles = isLoadingIdentity
+    ? []
+    : allProfiles.filter(
+        (profile) => !michoProfileId || profile.id !== michoProfileId,
+      );
+  const defaultProfileId = agentProfiles
+    ? getOrdinaryConversationProfileId(agentProfiles, michoProfileId)
+    : null;
   const isInConversation = Boolean(conversationId);
   const currentProfileId = isInConversation
     ? (conversation?.launched_agent_profile?.agent_profile_id ??
-      agentProfiles?.active_agent_profile_id ??
-      null)
-    : (agentProfiles?.active_agent_profile_id ?? null);
+      defaultProfileId)
+    : defaultProfileId;
   const currentProfileName =
-    profiles.find((p) => p.id != null && p.id === currentProfileId)?.name ??
+    allProfiles.find((p) => p.id != null && p.id === currentProfileId)?.name ??
     null;
 
   const selectProfile = useCallback(
@@ -116,6 +136,7 @@ export function useChatInputProfileState(): ChatInputProfileState {
     isInConversation,
     isLoading:
       isLoadingProfiles ||
+      isLoadingIdentity ||
       isTaskRoute ||
       (isInConversation && isLoadingConversation),
     isSwitching,

@@ -22,13 +22,9 @@ const triggerClassName = cn(
 export function ConversationPanelNewThreadPicker({
   onLaunch,
   launchDisabled,
-  label,
-}: Pick<LocalNewConversationMenuProps, "onLaunch" | "launchDisabled"> & {
-  label?: string;
-}) {
+}: Pick<LocalNewConversationMenuProps, "onLaunch" | "launchDisabled">) {
   const { t } = useTranslation("openhands");
-  const ariaLabel =
-    label ?? t(I18nKey.CONVERSATION_PANEL$NEW_THREAD_FOLDER_ARIA);
+  const ariaLabel = t(I18nKey.CONVERSATION_PANEL$NEW_THREAD_FOLDER_ARIA);
 
   const triggerIcon = (
     <FolderPlus className="h-4 w-4 shrink-0" aria-hidden strokeWidth={2} />

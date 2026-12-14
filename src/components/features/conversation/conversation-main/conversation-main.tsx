@@ -99,9 +99,10 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
   const { t } = useTranslation("openhands");
   const { conversationId } = useConversationId();
   const { data: conversation } = useActiveConversation();
-  const { data: michoProfile } = useMichoProfile({
-    enabled: Boolean(conversation),
-  });
+  const { data: michoProfile, isPending: isMichoProfilePending } =
+    useMichoProfile({
+      enabled: Boolean(conversation),
+    });
   const isMichoConversation =
     Boolean(michoProfile?.id) &&
     conversation?.launched_agent_profile?.agent_profile_id === michoProfile?.id;
@@ -206,7 +207,11 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
     t(I18nKey.AUTOMATION_SETUP$TITLE);
 
   return (
-    <MichoConversationContext.Provider value={isMichoConversation}>
+    <MichoConversationContext.Provider
+      value={
+        !conversation || isMichoProfilePending ? null : isMichoConversation
+      }
+    >
       <div
         className={cn(
           isMobile

@@ -143,6 +143,22 @@ describe("resolveConversationLaunch", () => {
     });
   });
 
+  it("falls back to the normal default rather than implicitly launching Micho", async () => {
+    arrange();
+    const micho = { ...DEFAULT, id: "micho-id", name: "micho" };
+    listAgentProfiles.mockResolvedValue({
+      profiles: [REVIEWER, micho, DEFAULT],
+      active_agent_profile_id: micho.id,
+    });
+
+    await expect(launch()).resolves.toMatchObject({
+      agentProfileId: DEFAULT.id,
+    });
+    await expect(launch({ agentProfileId: micho.id })).resolves.toMatchObject({
+      agentProfileId: micho.id,
+    });
+  });
+
   it("keeps an explicit pick on its own LLM", async () => {
     arrange({ activeLlm: "fast" });
 
